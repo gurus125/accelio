@@ -86,6 +86,9 @@ Apply migrations `0015`–`0019` in order (SQL Editor or `supabase db push`).
   customers reminded × average return-visit spend. It's labelled
   estimated, with a warning while groups are under 20. Aggregated in SQL
   (`money_back_report()`, migration `0024`).
+- **Security hardening** (migration `0025`): internal database functions
+  (template seeding, trigger functions) can no longer be called over the
+  API, and `create_bill` needs a signed-in user.
 - **Free "₹ you're losing" check** (`/check`, public): upload an Excel/CSV
   customer list and see the estimated ₹ per month lost to regulars who
   stopped coming. Read in the browser and never uploaded. The same
