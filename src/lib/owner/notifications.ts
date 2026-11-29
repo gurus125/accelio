@@ -39,6 +39,7 @@ import { assignDueGroups, markReminderSent } from "@/lib/proof/assignments";
 import { MAX_REMINDERS_PER_DIGEST, formatAmount, ownerFirstName, ownerSlotAt, sumEstimated, type DueCustomer } from "./digest";
 import { loadBusinessInsight } from "@/lib/intelligence/queries";
 import { pickForDay, pickReminders } from "@/lib/intelligence/reminders";
+import { eveningInsightLine } from "@/lib/intelligence/owner-lines";
 import type { BusinessRow, CustomerRow, OwnerNotificationRow } from "@/types/database";
 
 export interface OwnerRunSummary {
@@ -190,6 +191,30 @@ async function runEveningSummary(business: BusinessRow, supabase: SupabaseClient
   });
   if (result.ok) summary.summariesSent++;
   else summary.failed++;
+  if (result.ok) await sendEveningInsight(business, supabase, now, day);
+}
+
+/**
+ * Accelio Intelligence: one useful line after the evening summary
+ * ("3 regulars are slipping away: Ananya, Rohit…"). Free text, so WhatsApp
+ * only delivers it inside the owner's 24-hour window (e.g. they answered
+ * this morning's digest); outside it, it's rejected quietly, the same as
+ * the "reminders sent" note. Also refreshes the salon's learned cycles
+ * once a day. Never fails the summary.
+ */
+async function sendEveningInsight(business: BusinessRow, supabase: SupabaseClient, now: Date, day: string): Promise<void> {
+  try {
+    const insight = await loadBusinessInsight(business, { supabase, now });
+    const tomorrow = new Date(`${addDaysToDateKey(day, 1)}T12:00:00Z`).getUTCDay();
+    const line = eveningInsightLine(insight, businessTemplateLanguage(business), tomorrow);
+    const connection = await getActiveWhatsAppConnection(business.id, supabase);
+    const ownerTo = business.phone ? normalizePhoneForWhatsApp(business.phone) : null;
+    if (line && connection && ownerTo && isWhatsAppEnvConfigured) {
+      await sendWhatsAppText(connection.phone_number_id, { to: ownerTo, body: line }).catch(() => undefined);
+    }
+  } catch (err) {
+    console.warn("[owner] Evening insight skipped:", err instanceof Error ? err.message : err);
+  }
 }
 
 /** Sends the return reminders the owner approved this morning. */

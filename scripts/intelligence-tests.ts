@@ -15,6 +15,8 @@ import { analyzeCustomer, groupOccasions, serviceKeyFor, type IntelContext, type
 import { analyzeBusiness, counterSuggestions, servicePairs, staffInsights } from "../src/lib/intelligence/business";
 import { buildCounterRhythm, suggestAtCounter } from "../src/lib/intelligence/counter";
 import { pickForDay, pickReminders } from "../src/lib/intelligence/reminders";
+import { describeRhythm, dueText } from "../src/lib/intelligence/describe";
+import { eveningInsightLine } from "../src/lib/intelligence/owner-lines";
 
 let passed = 0;
 let failed = 0;
@@ -435,6 +437,40 @@ test("slow day prefers customers who usually come that weekday", () => {
   // Nobody who isn't due by then.
   const fresh = insightFor("fresh", [2, 30, 58], 400);
   assert.ok(!pickForDay([fresh], { now: NOW, timeZone: "Asia/Kolkata", targetDate: "2026-12-02" }).some((p) => p.customerId === "fresh"));
+});
+
+
+test("rhythm wording", () => {
+  assert.equal(dueText(27, 31), "due in 4 days");
+  assert.equal(dueText(30, 31), "due tomorrow");
+  assert.equal(dueText(31, 31), "due today");
+  assert.equal(dueText(32, 31), "1 day late");
+  assert.equal(dueText(43, 31), "12 days late");
+  const i = insightFor("d", MONDAYS, 650);
+  const d = describeRhythm(i);
+  assert.match(d.every ?? "", /^Usually every \d+ days$/);
+  assert.ok(d.stillYoursPct !== null && d.stillYoursPct > 50);
+  assert.match(d.value ?? "", /₹650 a visit/);
+  assert.equal(d.usualDay, "Usually comes on Mondays");
+  assert.equal(d.services[0].label, "Haircut");
+  const none = describeRhythm(analyzeCustomer({ customer: customer("n"), visits: [], ctx, learned: new Map() }));
+  assert.equal(none.every, null);
+});
+
+
+test("evening line names slipping regulars first", () => {
+  const customers = [customer("a", { name: "Ananya Das" }), customer("b", { name: "Rohit Sen" })];
+  const visits = [
+    ...[200, 172, 144, 116, 88].map((x) => visit("a", x, "Haircut", 400)),
+    ...[34, 62, 90, 118].map((x) => visit("b", x, "Haircut", 300)),
+  ];
+  const b = analyzeBusiness({ customers, visits, ctx });
+  const line = eveningInsightLine(b, "en", 1) ?? "";
+  assert.match(line, /Ananya/);
+  assert.match(line, /slipping away/);
+  assert.match(eveningInsightLine(b, "hi", 1) ?? "", /दूर हो रहे/);
+  const empty = analyzeBusiness({ customers: [], visits: [], ctx });
+  assert.equal(eveningInsightLine(empty, "en", 1), null);
 });
 
 console.log(`${passed} passed, ${failed} failed`);
