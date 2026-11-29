@@ -1,9 +1,11 @@
-import { IndianRupee, CalendarCheck, Receipt, Home, Target, Users, Megaphone, Activity, BarChart3, Settings, Globe, Zap, UserCog, CreditCard } from "lucide-react";
+import { IndianRupee, CalendarCheck, Sparkles, Receipt, Home, Target, Users, Megaphone, Activity, BarChart3, Settings, Globe, Zap, UserCog, CreditCard } from "lucide-react";
 
 export const NAV_ITEMS = [
   { href: "/dashboard", label: "Home", icon: Home },
   // Milestone 3 — the billing counter is the core daily screen.
   { href: "/counter", label: "Bill", icon: Receipt },
+  // Accelio Intelligence — owner-only: who to remind, who is slipping.
+  { href: "/insights", label: "Insights", icon: Sparkles, ownerOnly: true },
   { href: "/opportunities", label: "Opportunities", icon: Target },
   { href: "/customers", label: "Customers", icon: Users },
   { href: "/leads", label: "Leads", icon: Globe },

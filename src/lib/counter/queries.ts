@@ -10,6 +10,10 @@ import { parseCounterQuery } from "./search";
 import { summariseCustomerCard, type CustomerCardSummary, type CardBillItem } from "./customer-card";
 import { nextWalletExpiry, walletBalance, type WalletCredit } from "./loyalty";
 import type { BillItemRow, BillRow, CustomerRow, ServiceRow, StaffMemberRow } from "@/types/database";
+import { canMessageCustomer } from "@/lib/consent";
+import { DEFAULT_BUSINESS_TIMEZONE } from "@/lib/dates";
+import { normalizeServiceName } from "@/lib/intelligence/knowledge";
+import { buildCounterRhythm, type CounterRhythm } from "@/lib/intelligence/counter";
 
 export async function listServices(businessId: string, supabase: SupabaseClient = createClient(), includeInactive = false): Promise<ServiceRow[]> {
   let query = supabase.from("services").select("*").eq("business_id", businessId);
@@ -64,12 +68,20 @@ export interface CounterCustomerCard extends CustomerCardSummary {
   walletNextExpiry: string | null;
   stampCount: number;
   history: CardHistoryBill[];
+  /** Accelio Intelligence: this customer's rhythm per service (for counter suggestions). */
+  rhythm: CounterRhythm | null;
+}
+
+export interface CounterCardContext {
+  timeZone?: string | null;
+  salonType?: "salon" | "parlour" | "unisex" | null;
 }
 
 export async function getCounterCustomerCard(
   businessId: string,
   customerId: string,
-  supabase: SupabaseClient = createClient()
+  supabase: SupabaseClient = createClient(),
+  context: CounterCardContext = {}
 ): Promise<CounterCustomerCard | null> {
   const { data: customer, error } = await supabase
     .from("customers")
@@ -80,10 +92,10 @@ export async function getCounterCustomerCard(
   if (error) throw new Error(error.message);
   if (!customer) return null;
 
-  const [eventsResult, billsResult] = await Promise.all([
+  const [eventsResult, billsResult, servicesResult] = await Promise.all([
     supabase
       .from("customer_events")
-      .select("occurred_at, service, event_type")
+      .select("occurred_at, service, event_type, amount")
       .eq("customer_id", customerId)
       .eq("event_type", "visit")
       .order("occurred_at", { ascending: false })
@@ -94,6 +106,7 @@ export async function getCounterCustomerCard(
       .eq("customer_id", customerId)
       .order("billed_at", { ascending: false })
       .limit(30),
+    supabase.from("services").select("name, default_return_days").eq("business_id", businessId).limit(500),
   ]);
   if (eventsResult.error) throw new Error(eventsResult.error.message);
   if (billsResult.error) throw new Error(billsResult.error.message);
@@ -127,12 +140,36 @@ export async function getCounterCustomerCard(
     items: items.filter((i) => i.bill_id === b.id).map((i) => ({ service_name: i.service_name, staff_name: i.staff_name, note: i.note })),
   }));
 
+  const row = customer as CustomerRow;
+  const ownerReturnDays: Record<string, number> = {};
+  for (const svc of (servicesResult.data ?? []) as { name: string; default_return_days: number | null }[]) {
+    if (svc.default_return_days && svc.default_return_days > 0) ownerReturnDays[normalizeServiceName(svc.name)] = svc.default_return_days;
+  }
+  let rhythm: CounterRhythm | null = null;
+  try {
+    rhythm = buildCounterRhythm(
+      { id: row.id, name: row.name, phone: row.phone, gender: row.gender ?? null, canMessage: canMessageCustomer(row), lastMessagedAt: null },
+      ((eventsResult.data ?? []) as { occurred_at: string; service: string | null; amount: number | null }[]).map((e) => ({
+        customerId: row.id,
+        at: e.occurred_at,
+        service: e.service,
+        amount: e.amount === null ? null : Number(e.amount),
+        billId: null,
+        staff: null,
+      })),
+      { now, timeZone: context.timeZone || DEFAULT_BUSINESS_TIMEZONE, salonType: context.salonType ?? null, ownerReturnDays }
+    );
+  } catch {
+    rhythm = null; // suggestions are a nice-to-have; never block billing
+  }
+
   return {
-    customer: customer as CustomerRow,
+    customer: row,
+    rhythm,
     ...summariseCustomerCard(eventsResult.data ?? [], items),
     walletBalance: walletBalance(liveCredits, now),
     walletNextExpiry: nextWalletExpiry(liveCredits, now),
-    stampCount: Number((customer as CustomerRow).stamp_count ?? 0),
+    stampCount: Number(row.stamp_count ?? 0),
     history,
   };
 }

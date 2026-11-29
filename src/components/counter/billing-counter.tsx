@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { CheckCircle2, Minus, Plus, Search, Trash2, UserPlus, UserX, X } from "lucide-react";
+import { CheckCircle2, Minus, Plus, Search, Sparkles, Trash2, UserPlus, UserX, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { InlineError } from "@/components/inline-error";
@@ -21,6 +21,7 @@ import {
 } from "@/lib/counter/actions";
 import { rewardDiscountAmount, rewardLabel, stampStatus, type StampSettings } from "@/lib/counter/loyalty";
 import type { WhatsAppBillResult } from "@/lib/counter/whatsapp-bill";
+import { suggestAtCounter } from "@/lib/intelligence/counter";
 import type { CounterCustomerCard, CounterSearchResult } from "@/lib/counter/queries";
 import type { BillRow, ServiceRow, StaffMemberRow } from "@/types/database";
 
@@ -119,6 +120,19 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
   const parsedQuery = parseCounterQuery(query);
   const typedPhone = parsedQuery?.kind === "phone" && parsedQuery.digits.length === 10 ? parsedQuery.digits : null;
   const needsGender = requiresGender(salonType);
+  // Accelio Intelligence: what this customer is due for / usually has.
+  const suggestions = React.useMemo(
+    () =>
+      mode === "customer" && card
+        ? suggestAtCounter(
+            card.rhythm ?? null,
+            lines.map((l) => l.name),
+            services.map((s) => ({ id: s.id, name: s.name, price: Number(s.price) })),
+            { gender: card.customer.gender ?? null, salonType }
+          )
+        : [],
+    [mode, card, lines, services, salonType]
+  );
 
   const staffForNewLine = (): string | null => card?.preferredStaff?.id ?? defaultStaffId ?? (staff.length === 1 ? staff[0].id : null);
 
@@ -462,6 +476,28 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
             Change
           </button>
         </div>
+      )}
+
+      {/* Accelio suggests: due services, habits, what goes together */}
+      {billing && suggestions.length > 0 && (
+        <section className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50/60 p-3" aria-label="Suggestions">
+          <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-amber-800">
+            <Sparkles className="h-3.5 w-3.5" /> Accelio suggests / सुझाव
+          </p>
+          {suggestions.map((sug) => (
+            <button
+              key={sug.service.id}
+              onClick={() => addLine({ id: sug.service.id, name: sug.service.name, price: sug.service.price })}
+              className="flex min-h-12 w-full items-center justify-between gap-3 rounded-xl bg-white px-3 py-2 text-left shadow-sm active:bg-amber-50"
+            >
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold">+ {sug.service.name}</span>
+                <span className="block text-xs text-muted-foreground">{sug.reason}</span>
+              </span>
+              {sug.service.price > 0 && <span className="shrink-0 text-sm font-semibold">{formatINR(sug.service.price)}</span>}
+            </button>
+          ))}
+        </section>
       )}
 
       {/* 2. What did they have? */}
