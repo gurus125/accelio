@@ -7,6 +7,8 @@ import { BUSINESS } from "@/lib/mock-data";
 import { getCurrentMembership } from "@/lib/business/queries";
 import { BillingStatusBanner } from "@/components/billing/billing-status-banner";
 import type { BusinessMemberRole } from "@/types/database";
+import { ScreenLanguageProvider } from "@/components/i18n/screen-language";
+import { isScreenLanguage, type ScreenLanguage } from "@/lib/i18n/ui-labels";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   // Middleware already redirects unauthenticated requests away from this
@@ -20,6 +22,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   let businessName: string | undefined;
   let role: BusinessMemberRole | undefined;
   let businessId: string | undefined;
+  let screenLanguage: ScreenLanguage = "en";
 
   if (isSupabaseConfigured) {
     const supabase = createClient();
@@ -41,12 +44,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       businessName = membership.business.name;
       role = membership.role;
       businessId = membership.business.id;
+      if (isScreenLanguage(membership.business.screen_language)) screenLanguage = membership.business.screen_language;
     } else if (typeof user.user_metadata?.business_name === "string" && user.user_metadata.business_name) {
       businessName = user.user_metadata.business_name;
     }
   }
 
   return (
+    <ScreenLanguageProvider language={screenLanguage}>
     <div className="flex min-h-screen bg-muted/20">
       <Sidebar businessName={businessName ?? BUSINESS.name} email={email} role={role} />
       <div className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0">
@@ -55,5 +60,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       </div>
       <MobileNav role={role} />
     </div>
+    </ScreenLanguageProvider>
   );
 }

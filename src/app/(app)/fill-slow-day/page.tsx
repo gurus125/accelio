@@ -12,7 +12,7 @@ export default async function FillSlowDayPage() {
   if (!isSupabaseConfigured) {
     return (
       <>
-        <TopBar title="Fill my slow day / धीमा दिन भरें" />
+        <TopBar title="Fill my slow day" />
         <p className="p-4 text-sm text-muted-foreground sm:p-8">This needs your Supabase project connected.</p>
       </>
     );
@@ -36,7 +36,7 @@ export default async function FillSlowDayPage() {
 
   return (
     <>
-      <TopBar title="Fill my slow day / धीमा दिन भरें" />
+      <TopBar title="Fill my slow day" />
       <div className="mx-auto w-full max-w-xl flex-1 p-4 sm:p-8">
         <p className="mb-5 text-sm text-muted-foreground">
           Pick a quiet day and an offer. Accelio prepares a WhatsApp campaign to every customer who&apos;ll be due by then — you

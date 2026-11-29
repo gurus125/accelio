@@ -72,7 +72,7 @@ export function CustomerForm({ customerId, initial, onDone }: CustomerFormProps)
         {optedOutAt ? (
           <p className="text-sm text-muted-foreground">
             Opted out of WhatsApp on {new Date(optedOutAt).toLocaleDateString("en-IN")} (replied STOP). They can reply
-            START to opt back in. / ग्राहक ने STOP भेजकर मना किया है।
+            START to opt back in.
           </p>
         ) : (
           <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm">
@@ -84,7 +84,6 @@ export function CustomerForm({ customerId, initial, onDone }: CustomerFormProps)
             />
             <span>
               <span className="font-medium">Customer agreed to WhatsApp reminders &amp; offers</span>
-              <span className="block text-muted-foreground">ग्राहक ने WhatsApp पर मैसेज के लिए हाँ कहा</span>
             </span>
           </label>
         )}

@@ -39,14 +39,14 @@ export function OwnerWhatsAppCard({ ownerPhone, digest, summary }: { ownerPhone:
         <input type="checkbox" className="mt-0.5 h-5 w-5 accent-brand-600" checked={d} onChange={(e) => setD(e.target.checked)} />
         <span>
           <span className="font-medium">Morning digest (9–11am)</span>
-          <span className="block text-muted-foreground">Customers due today and estimated ₹ — tap &ldquo;Send reminders&rdquo; to message them. / सुबह की रिपोर्ट</span>
+          <span className="block text-muted-foreground">Customers due today and estimated ₹ — tap &ldquo;Send reminders&rdquo; to message them.</span>
         </span>
       </label>
       <label className="flex min-h-11 items-start gap-3">
         <input type="checkbox" className="mt-0.5 h-5 w-5 accent-brand-600" checked={s} onChange={(e) => setS(e.target.checked)} />
         <span>
           <span className="font-medium">Evening summary (8–10pm)</span>
-          <span className="block text-muted-foreground">Visits, sales and customers who came back after a reminder. / शाम का हिसाब</span>
+          <span className="block text-muted-foreground">Visits, sales and customers who came back after a reminder.</span>
         </span>
       </label>
       {dirty && (

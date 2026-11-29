@@ -129,7 +129,7 @@ export default async function DashboardPage() {
 
   return (
     <>
-      <TopBar title="Today / आज" subtitle={business.name} />
+      <TopBar title="Today" subtitle={business.name} />
 
       <div className="flex-1 space-y-8 p-4 sm:p-8">
         <TodayPanel

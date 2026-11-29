@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { InlineError } from "@/components/inline-error";
 import { answerTodaysDigest } from "@/lib/owner/actions";
 import { formatINR } from "@/lib/utils";
+import { T } from "@/components/i18n/screen-language";
 
 export interface TodaysDigest {
   status: "sent" | "skipped" | "failed";
@@ -40,7 +41,7 @@ export function OwnerDigestCard({ digest }: { digest: TodaysDigest | null }) {
     <div className="space-y-3 rounded-2xl border border-border bg-white p-4">
       <div className="flex items-center gap-2">
         <MessageCircle className="h-5 w-5 text-success-600" />
-        <h2 className="font-semibold">Today&apos;s reminders / आज के रिमाइंडर</h2>
+        <h2 className="font-semibold"><T>{"Today's reminders"}</T></h2>
       </div>
       <InlineError message={error} />
       {!digest ? (

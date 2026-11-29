@@ -188,7 +188,7 @@ exact text that will go out, and why.
 - **Customer and owner WhatsApp templates in Bengali** for all 8 templates (reminders, discreet reminder, offer, review, WhatsApp bill with Yes/No buttons, wallet expiry, morning digest with buttons, evening summary). Meta language code `bn`, same template names as English. Migration `0028` allows `bn` and seeds the Bengali drafts for every business.
 - Choose **বাংলা (Bengali)** in Settings → WhatsApp templates, then submit the templates to Meta.
 - The WhatsApp bill's stamp/wallet line, the owner's "reminders sent" note, and the owner's typed replies (হ্যাঁ / আজ নয়) work in Bengali.
-- **Counter labels**: when the salon's WhatsApp language is Bengali, the counter's second-language labels switch from Hindi to Bengali (`src/lib/i18n/staff-labels.ts`).
+- **Screen language** (Settings → Screen language, migration `0031`): screens are in **English only** by default; the owner can show **Hindi or Bengali next to the English** ("New bill / নতুন বিল"). Labels live in one dictionary, `src/lib/i18n/ui-labels.ts`, and a test fails if a screen label is missing from it. Customer WhatsApp messages keep their own language (Settings → WhatsApp templates).
 
 ## Homepage (photos and videos)
 

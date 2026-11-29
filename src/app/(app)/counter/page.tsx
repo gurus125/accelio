@@ -1,4 +1,3 @@
-import { staffLanguageFor } from "@/lib/i18n/staff-labels";
 import Link from "next/link";
 import { TopBar } from "@/components/layout/topbar";
 import { BillingCounter } from "@/components/counter/billing-counter";
@@ -48,7 +47,7 @@ export default async function CounterPage() {
 
   return (
     <>
-      <TopBar title="New bill / नया बिल" />
+      <TopBar title="New bill" />
       <BillingCounter
         services={services}
         staff={staff}

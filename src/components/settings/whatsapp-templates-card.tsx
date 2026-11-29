@@ -22,6 +22,7 @@ import {
   type TemplateVariable,
 } from "@/lib/templates/catalog";
 import type { MessageTemplateRow } from "@/types/database";
+import { T } from "@/components/i18n/screen-language";
 
 const VARIABLE_LABELS: Record<TemplateVariable, string> = {
   customer_first_name: "customer's first name",
@@ -120,7 +121,7 @@ export function WhatsAppTemplatesCard({
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="flex flex-col gap-1.5 text-sm">
           <span className="font-medium">
-            Message language <span className="font-normal text-muted-foreground">/ मैसेज की भाषा</span>
+            <T>Message language</T>
           </span>
           <select
             value={language}
@@ -146,8 +147,7 @@ export function WhatsAppTemplatesCard({
           <span>
             <span className="font-medium">Discreet reminders</span>
             <span className="block text-muted-foreground">
-              Reminders never name the service (e.g. waxing, threading). Recommended for parlours. / रिमाइंडर में सर्विस
-              का नाम नहीं आएगा।
+              Reminders never name the service (e.g. waxing, threading). Recommended for parlours.
             </span>
           </span>
         </label>

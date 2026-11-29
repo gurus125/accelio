@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { MoreHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Modal } from "@/components/ui/modal";
+import { T } from "@/components/i18n/screen-language";
 import { NAV_ITEMS, SETTINGS_ITEM, TEAM_ITEM, BILLING_ITEM } from "./nav-items";
 import type { BusinessMemberRole } from "@/types/database";
 
@@ -99,8 +100,7 @@ export function MobileNav({ role }: MobileNavProps) {
               >
                 <Icon className="h-5 w-5" />
                 <span>
-                  {item.label}
-                  {"hi" in item && <span className="block text-[10px] font-normal text-muted-foreground">{item.hi}</span>}
+                  <T>{item.label}</T>
                 </span>
               </Link>
             );

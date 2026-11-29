@@ -1,4 +1,6 @@
 import { DemoSalonCard } from "@/components/settings/demo-salon-card";
+import { ScreenLanguageCard } from "@/components/settings/screen-language-card";
+import { isScreenLanguage } from "@/lib/i18n/ui-labels";
 import { FileText, Gift, Scissors, Store, MessageCircle, Database, Bell, CreditCard, Server, UserCircle, Wrench, Globe, Zap, CalendarClock } from "lucide-react";
 import { headers } from "next/headers";
 import { TopBar } from "@/components/layout/topbar";
@@ -83,7 +85,7 @@ export default async function SettingsPage() {
 
   return (
     <>
-      <TopBar title="Settings / सेटिंग" />
+      <TopBar title="Settings" />
       <div className="mx-auto w-full max-w-3xl flex-1 space-y-6 p-4 sm:p-8">
         {email && (
           <Card>
@@ -161,6 +163,10 @@ export default async function SettingsPage() {
             )}
           </CardContent>
         </Card>
+
+        {isSupabaseConfigured && business && (
+          <ScreenLanguageCard current={isScreenLanguage(business.screen_language) ? business.screen_language : "en"} />
+        )}
 
         <Card>
           <CardHeader className="flex-row items-center gap-3 space-y-0">

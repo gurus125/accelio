@@ -8,6 +8,7 @@ import { getDayEndReport } from "@/lib/counter/queries";
 import { addDaysToDateKey, businessDateKey, getBusinessTimeZone, zonedTimeToUtc } from "@/lib/dates";
 import { PAYMENT_MODE_LABELS, PAYMENT_MODES } from "@/lib/counter/bill";
 import { formatINR } from "@/lib/utils";
+import { T } from "@/components/i18n/screen-language";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +21,7 @@ export default async function DayReportPage({ searchParams }: { searchParams: { 
   if (!isSupabaseConfigured) {
     return (
       <>
-        <TopBar title="Day report / आज का हिसाब" />
+        <TopBar title="Day report" />
         <p className="p-4 text-sm text-muted-foreground sm:p-8">The day-end report needs your Supabase project connected.</p>
       </>
     );
@@ -29,7 +30,7 @@ export default async function DayReportPage({ searchParams }: { searchParams: { 
   if (!business) {
     return (
       <>
-        <TopBar title="Day report / आज का हिसाब" />
+        <TopBar title="Day report" />
         <p className="p-4 text-sm text-muted-foreground sm:p-8">Finish setting up your business first.</p>
       </>
     );
@@ -45,7 +46,7 @@ export default async function DayReportPage({ searchParams }: { searchParams: { 
 
   return (
     <>
-      <TopBar title="Day report / आज का हिसाब" />
+      <TopBar title="Day report" />
       <div className="mx-auto w-full max-w-2xl flex-1 space-y-4 p-4 sm:p-8">
         <div className="flex items-center justify-between">
           <Link aria-label="Previous day" href={`/reports/day?date=${addDaysToDateKey(day, -1)}`} className="flex h-11 w-11 items-center justify-center rounded-lg border border-border">
@@ -67,7 +68,7 @@ export default async function DayReportPage({ searchParams }: { searchParams: { 
           <>
             <div className="grid grid-cols-2 gap-3">
               <Card className="p-4">
-                <p className="text-xs text-muted-foreground">Total sales / कुल बिक्री</p>
+                <p className="text-xs text-muted-foreground"><T>Total sales</T></p>
                 <p className="text-2xl font-semibold">{formatINR(Number(report.total_sales))}</p>
                 <p className="text-xs text-muted-foreground">
                   {report.bill_count} bill{report.bill_count === 1 ? "" : "s"}
@@ -112,7 +113,7 @@ export default async function DayReportPage({ searchParams }: { searchParams: { 
 
             <Card>
               <CardHeader className="pb-2">
-                <CardTitle className="text-base">Sales per staff / स्टाफ</CardTitle>
+                <CardTitle className="text-base"><T>Sales per staff</T></CardTitle>
               </CardHeader>
               <CardContent>
                 {report.by_staff.length === 0 ? (

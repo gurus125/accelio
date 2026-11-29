@@ -56,6 +56,8 @@ export interface BusinessRow {
   holdout_percent?: number | null;
   /** Demo salon (migration 0029): sample data, WhatsApp permanently off. */
   is_demo?: boolean | null;
+  /** Screen language (migration 0031): English only, or English + Hindi / Bengali. */
+  screen_language?: "en" | "hi" | "bn" | null;
   created_at: string;
   updated_at: string;
 }

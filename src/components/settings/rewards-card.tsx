@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { InlineError } from "@/components/inline-error";
 import { saveRewardSettings, type RewardSettingsInput } from "@/lib/counter/actions";
 import { rewardLabel } from "@/lib/counter/loyalty";
+import { T } from "@/components/i18n/screen-language";
 
 /** Settings → Customer rewards (Milestone 4): WhatsApp bills, wallet
  * cashback, stamp card. */
@@ -45,13 +46,13 @@ export function RewardsCard({ initial }: { initial: RewardSettingsInput }) {
         <span>
           <span className="font-medium">Send a WhatsApp bill after every bill</span>
           <span className="block text-muted-foreground">
-            With a &ldquo;Get reminders and offers? Yes / No&rdquo; button that records the customer&apos;s choice. / हर बिल WhatsApp पर
+            With a &ldquo;Get reminders and offers? Yes / No&rdquo; button that records the customer&apos;s choice.
           </span>
         </span>
       </label>
 
       <fieldset className="space-y-2 rounded-xl border border-border p-3">
-        <legend className="px-1 font-medium">Wallet cashback / कैशबैक</legend>
+        <legend className="px-1 font-medium"><T>Wallet cashback</T></legend>
         <div className="grid grid-cols-2 gap-2">
           <label className="flex flex-col gap-1">
             <span className="text-muted-foreground">₹ per visit (0 = off)</span>
@@ -68,7 +69,7 @@ export function RewardsCard({ initial }: { initial: RewardSettingsInput }) {
       </fieldset>
 
       <fieldset className="space-y-2 rounded-xl border border-border p-3">
-        <legend className="px-1 font-medium">Stamp card / स्टैम्प कार्ड</legend>
+        <legend className="px-1 font-medium"><T>Stamp card</T></legend>
         <div className="grid grid-cols-3 gap-2">
           <label className="flex flex-col gap-1">
             <span className="text-muted-foreground">Reward on visit no. (0 = off)</span>

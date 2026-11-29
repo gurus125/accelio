@@ -3,6 +3,7 @@ import { ArrowRight, BellRing, CalendarDays, IndianRupee, Receipt, Sparkles, Use
 import { Card, CardContent } from "@/components/ui/card";
 import type { ExpectedCustomer } from "@/lib/intelligence/expected";
 import { formatINR } from "@/lib/utils";
+import { T } from "@/components/i18n/screen-language";
 
 export interface TodayPanelData {
   salesToday: number | null;
@@ -26,7 +27,9 @@ export function TodayPanel({ data }: { data: TodayPanelData }) {
         <span className="flex items-center gap-3">
           <Receipt className="h-6 w-6" />
           <span>
-            <span className="block text-lg font-semibold">New bill / नया बिल</span>
+            <span className="block text-lg font-semibold">
+              <T>New bill</T>
+            </span>
             <span className="block text-xs text-brand-100">Phone number first · about 10 seconds for a regular</span>
           </span>
         </span>
@@ -34,8 +37,8 @@ export function TodayPanel({ data }: { data: TodayPanelData }) {
       </Link>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Tile icon={IndianRupee} label="Sales today / आज की बिक्री" value={data.salesToday === null ? "—" : formatINR(data.salesToday)} href="/reports/day" />
-        <Tile icon={Receipt} label="Bills today / आज के बिल" value={data.billsToday === null ? "—" : String(data.billsToday)} href="/reports/day" />
+        <Tile icon={IndianRupee} label="Sales today" value={data.salesToday === null ? "—" : formatINR(data.salesToday)} href="/reports/day" />
+        <Tile icon={Receipt} label="Bills today" value={data.billsToday === null ? "—" : String(data.billsToday)} href="/reports/day" />
         <Tile icon={CalendarDays} label="Likely this week" value={data.likelyThisWeek === null ? "—" : String(data.likelyThisWeek)} href={data.isOwner ? "/insights" : undefined} />
         {data.isOwner ? (
           <Tile icon={BellRing} label="₹ at risk / month" value={data.monthlyAtRisk === null ? "—" : formatINR(data.monthlyAtRisk)} href="/insights" tone="warning" />
@@ -47,7 +50,7 @@ export function TodayPanel({ data }: { data: TodayPanelData }) {
       {data.expected.length > 0 && (
         <Card>
           <CardContent className="p-4">
-            <p className="mb-2 text-sm font-semibold">Expected today / आज आ सकते हैं</p>
+            <p className="mb-2 text-sm font-semibold"><T>Expected today</T></p>
             <ul className="grid gap-2 sm:grid-cols-2">
               {data.expected.map((e) => (
                 <li key={e.id}>
@@ -97,7 +100,9 @@ function Tile({
         <span className={`mb-2 flex h-8 w-8 items-center justify-center rounded-lg ${tone === "warning" ? "bg-amber-50 text-amber-700" : "bg-brand-50 text-brand-700"}`}>
           <Icon className="h-4 w-4" />
         </span>
-        <p className="text-xs text-muted-foreground">{label}</p>
+        <p className="text-xs text-muted-foreground">
+          <T>{label}</T>
+        </p>
         <p className="text-xl font-semibold tabular-nums">{value}</p>
       </CardContent>
     </Card>

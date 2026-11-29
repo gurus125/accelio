@@ -51,7 +51,7 @@ async function RealActivityPage() {
   if (!business) {
     return (
       <>
-        <TopBar title="Activity / गतिविधि" />
+        <TopBar title="Activity" />
         <div className="flex-1 p-4 sm:p-8">
           <p className="text-sm text-muted-foreground">Finish setting up your business in Settings first.</p>
         </div>
@@ -78,7 +78,7 @@ async function RealActivityPage() {
 
   return (
     <>
-      <TopBar title="Activity / गतिविधि" />
+      <TopBar title="Activity" />
       <div className="flex-1 space-y-8 p-4 sm:p-8">
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">
           {summaryTiles.map((s) => (
@@ -197,7 +197,7 @@ function MockActivityPage() {
 
   return (
     <>
-      <TopBar title="Activity / गतिविधि" />
+      <TopBar title="Activity" />
       <div className="flex-1 space-y-8 p-4 sm:p-8">
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           {summary.map((s) => (

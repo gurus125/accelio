@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { InlineError } from "@/components/inline-error";
 import { createSlowDayCampaign, previewSlowDay } from "@/lib/owner/actions";
 import { cn, formatINR } from "@/lib/utils";
+import { T } from "@/components/i18n/screen-language";
 
 /** "Fill my slow day" (Milestone 5): pick a day, write an offer, and get a
  * review-ready campaign to every customer due by then. */
@@ -46,7 +47,7 @@ export function SlowDayForm({ days }: { days: { key: string; label: string }[] }
     <div className="space-y-5">
       <InlineError message={error} />
       <section className="space-y-2">
-        <h2 className="text-sm font-medium">1. Which day is slow? / कौन सा दिन खाली है?</h2>
+        <h2 className="text-sm font-medium"><T>1. Which day is slow?</T></h2>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {days.map((d) => (
             <button
@@ -68,7 +69,7 @@ export function SlowDayForm({ days }: { days: { key: string; label: string }[] }
       </section>
 
       <section className="space-y-2">
-        <h2 className="text-sm font-medium">2. What&apos;s the offer? / ऑफ़र क्या है?</h2>
+        <h2 className="text-sm font-medium"><T>{"2. What's the offer?"}</T></h2>
         <Input className="h-12" value={offer} onChange={(e) => setOffer(e.target.value)} placeholder="e.g. 15% off all services" maxLength={200} />
         <p className="text-xs text-muted-foreground">
           Sent with your approved offer template: &ldquo;…has a special offer for you: <em>{offer || "your offer"} on {days.find((d) => d.key === day)?.label ?? "that day"}</em>.&rdquo;

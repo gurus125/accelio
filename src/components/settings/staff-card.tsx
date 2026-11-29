@@ -7,10 +7,12 @@ import { Input } from "@/components/ui/input";
 import { InlineError } from "@/components/inline-error";
 import { saveStaffMember } from "@/lib/counter/actions";
 import type { StaffMemberRow } from "@/types/database";
+import { T, useT } from "@/components/i18n/screen-language";
 
 /** Settings → Staff for bills (Milestone 3): just names, so each bill line
  * can say who did the work. Staff don't need an Accelio login. */
 export function StaffCard({ staff }: { staff: StaffMemberRow[] }) {
+  const t = useT();
   const router = useRouter();
   const [name, setName] = React.useState("");
   const [busy, setBusy] = React.useState(false);
@@ -51,7 +53,7 @@ export function StaffCard({ staff }: { staff: StaffMemberRow[] }) {
           });
         }}
       >
-        <Input className="h-11" value={name} onChange={(e) => setName(e.target.value)} placeholder="Staff name / स्टाफ का नाम" aria-label="New staff name" />
+        <Input className="h-11" value={name} onChange={(e) => setName(e.target.value)} placeholder={t("Staff name")} aria-label="New staff name" />
         <Button type="submit" className="min-h-11" disabled={busy || !name.trim()}>
           Add
         </Button>
