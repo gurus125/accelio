@@ -187,7 +187,10 @@ export async function counterSearch(query: string): Promise<Result<{ results: Co
 export async function counterCustomerCard(customerId: string): Promise<Result<{ card: CounterCustomerCard }>> {
   try {
     const { business } = await requireStaffOrOwner();
-    const card = await getCounterCustomerCard(business.id, customerId);
+    const card = await getCounterCustomerCard(business.id, customerId, undefined, {
+      timeZone: business.timezone,
+      salonType: business.salon_type ?? null,
+    });
     return card ? { card } : { error: "Customer not found." };
   } catch (err) {
     return { error: errorMessage(err, "Couldn't load the customer.") };

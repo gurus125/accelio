@@ -177,6 +177,7 @@ exact text that will go out, and why.
 - **Learned cycles** (`models.ts`, `engine.ts`): each customer's rhythm per service, blended with this salon's measured cycle once 5+ customers repeat a service (else the owner's return days in Settings, else the standard). Gives a due window, not a single day.
 - **Still with us**: the probability a customer hasn't left, given their visits and how long it's been. Allows for an occasional skipped cycle, and a customer counts as still yours if any of their service rhythms says so.
 - **Who to remind today**: ranked by expected extra ₹ = average bill × still-with-us × reminder effect × timing. Skips customers without consent or messaged in the last 7 days. The reminder effect comes from the Money back hold-back group once it has 20+ customers on each side (else 15%).
+- **At the counter** (`counter.ts`): when staff pick a customer, an "Accelio suggests" box offers up to 2 one-tap services from the price list: what they're due for ("Due: last time 41 days ago, usually every 40"), what they usually have, or what usually goes with what's on the bill. It never repeats a service already on the bill.
 - **Also**: regulars slipping away (with a call button), status mix, this salon's real cycles vs the standard, staff "came back" rate, slow weekdays, yesterday and last-7-days pulse, and services often done together.
 
 ## Homepage (photos and videos)

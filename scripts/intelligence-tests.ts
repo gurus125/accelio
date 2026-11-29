@@ -13,6 +13,7 @@ import {
 } from "../src/lib/intelligence/models";
 import { analyzeCustomer, groupOccasions, serviceKeyFor, type IntelContext, type IntelCustomer, type IntelVisit } from "../src/lib/intelligence/engine";
 import { analyzeBusiness, counterSuggestions, servicePairs, staffInsights } from "../src/lib/intelligence/business";
+import { buildCounterRhythm, suggestAtCounter } from "../src/lib/intelligence/counter";
 
 let passed = 0;
 let failed = 0;
@@ -324,6 +325,39 @@ test("counter suggests what's due, never what's on the bill", () => {
   assert.equal(s[0].key, "hair_colour");
   assert.match(s[0].reason, /Due/);
   assert.ok(!s.some((x) => x.key === "haircut_men"));
+});
+
+
+/* ------------------------------- Counter ------------------------------- */
+
+const PRICE_LIST = [
+  { id: "s1", name: "Haircut", price: 200 },
+  { id: "s2", name: "Beard trim", price: 100 },
+  { id: "s3", name: "Hair colour", price: 500 },
+  { id: "s4", name: "Threading (eyebrows)", price: 50 },
+];
+
+test("counter suggests the due service from the price list, one tap", () => {
+  const v = [
+    visit("q", 90, "Haircut"), visit("q", 62, "Haircut"), visit("q", 34, "Haircut"),
+    visit("q", 120, "Hair colour", 500), visit("q", 80, "Hair colour", 500), visit("q", 42, "Hair colour", 500),
+  ];
+  const rhythm = buildCounterRhythm(customer("q"), v, ctx);
+  const chips = suggestAtCounter(rhythm, [], PRICE_LIST, { gender: "male" });
+  assert.ok(chips.length >= 1 && chips.length <= 2);
+  assert.ok(chips.some((c) => c.service.id === "s3" && c.kind === "due"), JSON.stringify(chips));
+  // Once colour is on the bill it isn't suggested again.
+  const after = suggestAtCounter(rhythm, ["Hair colour"], PRICE_LIST, { gender: "male" });
+  assert.ok(!after.some((c) => c.service.id === "s3"));
+});
+
+test("counter pairs respect who the customer is and the price list", () => {
+  const forMan = suggestAtCounter(null, ["Haircut"], PRICE_LIST, { gender: "male" });
+  assert.deepEqual(forMan.map((c) => c.service.id), ["s2"]);
+  assert.equal(forMan[0].kind, "pair");
+  const forWoman = suggestAtCounter(null, ["Haircut"], PRICE_LIST, { gender: "female" });
+  assert.ok(!forWoman.some((c) => c.service.id === "s2"), "no beard trim for women");
+  assert.deepEqual(suggestAtCounter(null, [], PRICE_LIST), []);
 });
 
 console.log(`${passed} passed, ${failed} failed`);
