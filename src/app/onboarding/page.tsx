@@ -6,10 +6,7 @@ import {
   Sparkles,
   Scissors,
   Wand2,
-  Wrench,
-  Stethoscope,
-  Dumbbell,
-  Shirt,
+  Users,
   MoreHorizontal,
   FileSpreadsheet,
   Receipt,
@@ -22,16 +19,16 @@ import {
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ensureBusinessForCurrentUser } from "@/lib/business/actions";
+import { applyOnboardingSalonType } from "@/lib/counter/actions";
+import type { SalonType } from "@/lib/counter/presets";
 
+// Milestone 3 — Accelio is for salons and beauty parlours only; the type
+// picks the preset price list (and discreet reminders for parlours).
 const BUSINESS_TYPES = [
   { id: "salon", label: "Salon", icon: Scissors },
   { id: "parlour", label: "Parlour", icon: Wand2 },
-  { id: "garage", label: "Garage", icon: Wrench },
-  { id: "clinic", label: "Clinic", icon: Stethoscope },
-  { id: "gym", label: "Gym", icon: Dumbbell },
-  { id: "boutique", label: "Boutique", icon: Shirt },
-  { id: "other", label: "Other", icon: MoreHorizontal },
-];
+  { id: "unisex", label: "Unisex salon", icon: Users },
+] as const;
 
 const RECORD_OPTIONS = [
   { id: "sheets", label: "Excel / Google Sheets", icon: FileSpreadsheet },
@@ -46,7 +43,7 @@ const TOTAL_STEPS = 4;
 export default function OnboardingPage() {
   const router = useRouter();
   const [step, setStep] = React.useState(1);
-  const [businessType, setBusinessType] = React.useState("salon");
+  const [businessType, setBusinessType] = React.useState<SalonType>("salon");
   const [recordMethod, setRecordMethod] = React.useState("sheets");
   const [settingUpBusiness, setSettingUpBusiness] = React.useState(false);
   const [finishing, setFinishing] = React.useState(false);
@@ -68,6 +65,7 @@ export default function OnboardingPage() {
     setSettingUpBusiness(true);
     try {
       await ensureBusinessForCurrentUser({ businessType: BUSINESS_TYPES.find((t) => t.id === businessType)?.label });
+      await applyOnboardingSalonType(businessType);
     } catch {
       // Non-fatal — worst case /customers/import shows its own "finish
       // setting up your business" message and the user can retry from there.
@@ -85,6 +83,7 @@ export default function OnboardingPage() {
     setFinishing(true);
     try {
       await ensureBusinessForCurrentUser({ businessType: BUSINESS_TYPES.find((t) => t.id === businessType)?.label });
+      await applyOnboardingSalonType(businessType);
     } catch {
       // Non-fatal: worst case, the business row gets created lazily the
       // next time a page needs it. Never block navigation on this.
@@ -118,7 +117,9 @@ export default function OnboardingPage() {
         {step === 1 && (
           <div className="animate-fade-in-up">
             <h1 className="text-2xl font-semibold tracking-tight">What type of business do you run?</h1>
-            <p className="mt-1.5 text-sm text-muted-foreground">This helps Accelio tailor its suggestions.</p>
+            <p className="mt-1.5 text-sm text-muted-foreground">
+              We&apos;ll load a starting price list for you — you can change every price later.
+            </p>
             <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3">
               {BUSINESS_TYPES.map((type) => (
                 <button
