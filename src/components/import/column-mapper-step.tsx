@@ -33,8 +33,8 @@ export function ColumnMapperStep({ headers, mapping, onChange, onBack, onContinu
 
       {!ready && <InlineError message="Please map Name and Phone before continuing." />}
 
-      <div className="overflow-hidden rounded-2xl border border-border">
-        <table className="w-full text-sm">
+      <div className="overflow-x-auto rounded-2xl border border-border">
+        <table className="w-full min-w-[300px] text-sm">
           <thead>
             <tr className="border-b border-border bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
               <th className="px-4 py-3 font-medium">Your column</th>
@@ -47,7 +47,7 @@ export function ColumnMapperStep({ headers, mapping, onChange, onBack, onContinu
               const current = mapping[header] ?? null;
               return (
                 <tr key={header} className="border-b border-border last:border-0">
-                  <td className="px-4 py-3 font-medium">{header}</td>
+                  <td className="break-words px-3 py-3 font-medium sm:px-4">{header}</td>
                   <td className="px-2 py-3 text-muted-foreground">
                     <ArrowRight className="h-4 w-4" />
                   </td>
@@ -55,7 +55,7 @@ export function ColumnMapperStep({ headers, mapping, onChange, onBack, onContinu
                     <select
                       value={current ?? ""}
                       onChange={(e) => onChange(header, (e.target.value || null) as AccelioField | null)}
-                      className="flex h-9 w-full max-w-[220px] rounded-lg border border-border bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+                      className="flex h-11 w-full min-w-[9rem] max-w-[220px] rounded-lg border border-border bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
                     >
                       <option value="">Don&apos;t import</option>
                       {ACCELIO_FIELDS.map((field) => (

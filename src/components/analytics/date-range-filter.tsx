@@ -54,7 +54,7 @@ export function DateRangeFilter({ activeKey, from, to }: DateRangeFilterProps) {
           type="button"
           onClick={() => applyRange(option.key)}
           className={cn(
-            "rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors",
+            "min-h-10 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors",
             activeKey === option.key
               ? "border-brand-500 bg-brand-50 text-brand-700"
               : "border-border bg-white text-muted-foreground transition-colors hover:bg-muted"
@@ -66,7 +66,7 @@ export function DateRangeFilter({ activeKey, from, to }: DateRangeFilterProps) {
 
       <div
         className={cn(
-          "flex items-center gap-2 rounded-lg border px-2 py-1.5",
+          "flex flex-wrap items-center gap-2 rounded-lg border px-2 py-1.5",
           activeKey === "custom" ? "border-brand-500 bg-brand-50" : "border-border bg-white"
         )}
       >
@@ -74,7 +74,7 @@ export function DateRangeFilter({ activeKey, from, to }: DateRangeFilterProps) {
           type="date"
           value={customFrom}
           onChange={(e) => setCustomFrom(e.target.value)}
-          className="h-7 w-[135px] border-0 bg-transparent p-0 text-sm shadow-none focus-visible:ring-0"
+          className="h-9 w-[7.5rem] border-0 bg-transparent p-0 text-sm shadow-none focus-visible:ring-0 sm:w-[135px]"
           aria-label="From date"
         />
         <span className="text-xs text-muted-foreground">to</span>
@@ -82,7 +82,7 @@ export function DateRangeFilter({ activeKey, from, to }: DateRangeFilterProps) {
           type="date"
           value={customTo}
           onChange={(e) => setCustomTo(e.target.value)}
-          className="h-7 w-[135px] border-0 bg-transparent p-0 text-sm shadow-none focus-visible:ring-0"
+          className="h-9 w-[7.5rem] border-0 bg-transparent p-0 text-sm shadow-none focus-visible:ring-0 sm:w-[135px]"
           aria-label="To date"
         />
         <Button type="button" size="sm" variant={activeKey === "custom" ? "default" : "outline"} onClick={applyCustomRange}>

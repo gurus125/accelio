@@ -14,7 +14,7 @@ export default async function OpportunitiesPage() {
   if (!isSupabaseConfigured) {
     return (
       <>
-        <TopBar title="Customer opportunities" subtitle="People who may be worth contacting today." />
+        <TopBar title="Customer opportunities / मौके" subtitle="People who may be worth contacting today." />
         <Suspense fallback={null}>
           <OpportunitiesContent />
         </Suspense>
@@ -26,7 +26,7 @@ export default async function OpportunitiesPage() {
   if (!business) {
     return (
       <>
-        <TopBar title="Customer opportunities" subtitle="People who may be worth contacting today." />
+        <TopBar title="Customer opportunities / मौके" subtitle="People who may be worth contacting today." />
         <div className="flex-1 p-4 sm:p-8">
           <p className="text-sm text-muted-foreground">
             Finish setting up your business in{" "}
@@ -53,7 +53,7 @@ export default async function OpportunitiesPage() {
 
   return (
     <>
-      <TopBar title="Customer opportunities" subtitle="People who may be worth contacting today." />
+      <TopBar title="Customer opportunities / मौके" subtitle="People who may be worth contacting today." />
       <RealOpportunitiesContent opportunities={opportunities} hasEvaluableCustomers={hasEvaluableCustomers} />
     </>
   );

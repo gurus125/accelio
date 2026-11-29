@@ -15,8 +15,6 @@ import type { OwnerNotificationRow } from "@/types/database";
 import { listCustomers, listEventsForBusiness } from "@/lib/customers/queries";
 import { calculateOpportunities, groupEventsByCustomer } from "@/lib/opportunities/calculate";
 import { listServiceBaselines } from "@/lib/opportunities/baselines";
-import { getDashboardAnalyticsSummary } from "@/lib/analytics/dashboard";
-import { UserCheck as ReturnedIcon, MessageSquare as RepliesIcon, CheckCheck, Eye } from "lucide-react";
 import { getDailyRecommendations } from "@/lib/recommendations/dailyRecommendations";
 import { TodaysRecommendations } from "@/components/recommendations/todays-recommendations";
 import { listLeadsForBusiness } from "@/lib/leads/queries";
@@ -25,7 +23,11 @@ import { MAX_LEAD_FOLLOWUPS_SHOWN } from "@/lib/leads/constants";
 import { WebsiteLeadFollowUps } from "@/components/leads/website-lead-follow-ups";
 import { AutomationsSummaryCard } from "@/components/automations/automations-summary-card";
 import { getAutomationDashboardSummary } from "@/lib/automations/queries";
-import { businessDateKey, getBusinessTimeZone } from "@/lib/dates";
+import { addDaysToDateKey, businessDateKey, getBusinessTimeZone, zonedTimeToUtc } from "@/lib/dates";
+import { TodayPanel } from "@/components/dashboard/today-panel";
+import { getDayEndReport } from "@/lib/counter/queries";
+import { loadBusinessInsight } from "@/lib/intelligence/queries";
+import { expectedToday } from "@/lib/intelligence/expected";
 
 export default async function DashboardPage() {
   if (!isSupabaseConfigured) {
@@ -54,14 +56,21 @@ export default async function DashboardPage() {
     );
   }
 
-  const [customers, events, analyticsSummary, dailyRecommendations, leads, automationsSummary, serviceBaselines] = await Promise.all([
+  const timeZone = getBusinessTimeZone(business);
+  const todayKey = businessDateKey(new Date(), timeZone);
+  const [customers, events, dailyRecommendations, leads, automationsSummary, serviceBaselines, todayReport, insight] = await Promise.all([
     listCustomers(business.id),
     listEventsForBusiness(business.id),
-    getDashboardAnalyticsSummary(business.id, getBusinessTimeZone(business)),
     getDailyRecommendations(business),
     listLeadsForBusiness(business.id),
-    getAutomationDashboardSummary(business.id, undefined, undefined, getBusinessTimeZone(business)),
+    getAutomationDashboardSummary(business.id, undefined, undefined, timeZone),
     listServiceBaselines(business.id),
+    getDayEndReport(
+      business.id,
+      zonedTimeToUtc(todayKey, "00:00", timeZone).toISOString(),
+      zonedTimeToUtc(addDaysToDateKey(todayKey, 1), "00:00", timeZone).toISOString()
+    ),
+    loadBusinessInsight(business).catch(() => null),
   ]);
   const leadFollowUps = buildLeadFollowUps(leads).slice(0, MAX_LEAD_FOLLOWUPS_SHOWN);
   const eventsByCustomerId = groupEventsByCustomer(events);
@@ -83,13 +92,7 @@ export default async function DashboardPage() {
     followUp: statusCounts.follow_up,
   };
   const recent = customers.slice(0, 5);
-  const opportunityCounts = {
-    total: opportunities.length,
-    dueToReturn: opportunities.filter((o) => o.type === "due_to_return").length,
-    highValueInactive: opportunities.filter((o) => o.type === "high_value_inactive").length,
-    inactive: opportunities.filter((o) => o.type === "inactive").length,
-    serviceReminder: opportunities.filter((o) => o.type === "service_reminder").length,
-  };
+
 
   // Milestone 5 — today's morning digest (owners only).
   const role = await getCurrentRole();
@@ -117,11 +120,30 @@ export default async function DashboardPage() {
       : null;
   }
 
+  const withVisits = insight?.customers.filter((c) => c.occasions > 0) ?? [];
+  const slippingNames = withVisits
+    .filter((c) => c.occasions >= 3 && (c.status === "slipping" || c.status === "overdue"))
+    .sort((a, b) => b.monthlyAtRisk - a.monthlyAtRisk)
+    .slice(0, 3)
+    .map((c) => c.customer.name.split(/\s+/)[0]);
+
   return (
     <>
-      <TopBar title="Welcome back 👋" subtitle="Here's an overview of your customers." />
+      <TopBar title="Today / आज" subtitle={business.name} />
 
       <div className="flex-1 space-y-8 p-4 sm:p-8">
+        <TodayPanel
+          data={{
+            salesToday: todayReport ? Number(todayReport.total_sales) : null,
+            billsToday: todayReport ? Number(todayReport.bill_count) : null,
+            totalCustomers: counts.total,
+            likelyThisWeek: insight ? withVisits.filter((c) => c.returnThisWeek >= 0.35).length : null,
+            monthlyAtRisk: insight ? Math.round(insight.monthlyAtRisk) : null,
+            expected: insight ? expectedToday(insight.customers) : [],
+            slippingNames,
+            isOwner: role === "owner",
+          }}
+        />
         {role === "owner" && <OwnerDigestCard digest={todaysDigest} />}
         {/* Phase 12 — the dashboard's primary action area: "here's what
             you should do today," ranked from the same Phase 6 opportunity
@@ -140,34 +162,10 @@ export default async function DashboardPage() {
             "what to do today" section competing for attention. */}
         <AutomationsSummaryCard summary={automationsSummary} />
 
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <StatCard icon={Users} value={counts.total} label="Total customers" tone="brand" />
-          <StatCard icon={Clock} value={opportunityCounts.dueToReturn} label="Due to return" tone="warning" />
-          <StatCard icon={UserX} value={opportunityCounts.inactive + opportunityCounts.highValueInactive} label="Inactive" tone="danger" />
-          <StatCard icon={UserCheck} value={counts.active} label="Active" tone="muted" />
-        </div>
-
-        <div>
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-lg font-semibold tracking-tight">Customer reactivation (last 30 days)</h2>
-            <Link
-              href="/analytics"
-              className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-600 hover:underline"
-            >
-              View full analytics
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-          </div>
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <StatCard icon={Users} value={analyticsSummary.contacted} label="Contacted" tone="brand" />
-            <StatCard icon={ReturnedIcon} value={analyticsSummary.returnedAfterOutreach} label="Returned after outreach" tone="muted" />
-            <StatCard icon={RepliesIcon} value={analyticsSummary.repliesTotal} label="Replies" tone="muted" />
-            <div className="grid grid-cols-2 gap-4">
-              <StatCard icon={CheckCheck} value={analyticsSummary.delivered} label="Delivered" tone="muted" />
-              <StatCard icon={Eye} value={analyticsSummary.read} label="Read" tone="muted" />
-            </div>
-          </div>
-        </div>
+        <Link href="/analytics" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-brand-600 hover:underline">
+          Reminders, replies and returns: see Analytics
+          <ArrowRight className="h-4 w-4" />
+        </Link>
 
         <div>
           <div className="mb-4 flex items-center justify-between">
