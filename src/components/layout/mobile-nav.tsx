@@ -98,7 +98,10 @@ export function MobileNav({ role }: MobileNavProps) {
                 )}
               >
                 <Icon className="h-5 w-5" />
-                {item.label}
+                <span>
+                  {item.label}
+                  {"hi" in item && <span className="block text-[10px] font-normal text-muted-foreground">{item.hi}</span>}
+                </span>
               </Link>
             );
           })}

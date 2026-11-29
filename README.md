@@ -1,5 +1,7 @@
 # Accelio
 
+> **Going live?** Follow [docs/LAUNCH.md](docs/LAUNCH.md): Supabase, Vercel, the scheduler, Meta WhatsApp, Razorpay, error alerts, and the go-live and pilot checklists.
+
 A customer marketing assistant for local businesses. This repo currently
 contains **Phase 1** (a frontend prototype on mock data), **Phase 2** (a
 clean, scalable technical foundation), **Phase 3** (real Supabase Auth),
@@ -175,7 +177,18 @@ exact text that will go out, and why.
 - **Still with us**: the probability a customer hasn't left, given their visits and how long it's been. Allows for an occasional skipped cycle, and a customer counts as still yours if any of their service rhythms says so.
 - **Who to remind today**: ranked by expected extra ₹ = average bill × still-with-us × reminder effect × timing. Skips customers without consent or messaged in the last 7 days. The reminder effect comes from the Money back hold-back group once it has 20+ customers on each side (else 15%).
 - **At the counter** (`counter.ts`): when staff pick a customer, an "Accelio suggests" box offers up to 2 one-tap services from the price list: what they're due for ("Due: last time 41 days ago, usually every 40"), what they usually have, or what usually goes with what's on the bill. It never repeats a service already on the bill.
+- **Reminders** (`reminders.ts`): the morning digest and the due-for-return / service-reminder automations pick customers with the same engine, ranked by expected ₹. A just-due customer waits up to 3 days for the day before they usually come in; overdue customers never wait. Consent, opt-out, unanswered replies, the 7-day cooldown, the hold-back group and the plan's message limit all still apply. "Fill my slow day" projects customers to the chosen date and prefers people who usually come that weekday.
+- **Customer page**: an "Accelio insight" card, e.g. "Usually every 31 days · due in 4 days · 92% still yours", with per-service rhythm.
+- **Evening summary**: one extra line from the engine after the summary (slipping regulars by name, tomorrow being a slow day, or how many are due). It's free text, so it reaches the owner only inside their 24-hour WhatsApp window.
+- **Learned cycles saved** (migration `0027`, table `service_cycle_stats`): refreshed when the owner opens Insights and each evening, and used by the counter and customer page.
 - **Also**: regulars slipping away (with a call button), status mix, this salon's real cycles vs the standard, staff "came back" rate, slow weekdays, yesterday and last-7-days pulse, and services often done together.
+
+## Bengali (বাংলা)
+
+- **Customer and owner WhatsApp templates in Bengali** for all 8 templates (reminders, discreet reminder, offer, review, WhatsApp bill with Yes/No buttons, wallet expiry, morning digest with buttons, evening summary). Meta language code `bn`, same template names as English. Migration `0028` allows `bn` and seeds the Bengali drafts for every business.
+- Choose **বাংলা (Bengali)** in Settings → WhatsApp templates, then submit the templates to Meta.
+- The WhatsApp bill's stamp/wallet line, the owner's "reminders sent" note, and the owner's typed replies (হ্যাঁ / আজ নয়) work in Bengali.
+- **Counter labels**: when the salon's WhatsApp language is Bengali, the counter's second-language labels switch from Hindi to Bengali (`src/lib/i18n/staff-labels.ts`).
 
 ## Homepage (photos and videos)
 
@@ -202,6 +215,9 @@ values (Supabase Dashboard → Project Settings → API):
 | --- | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | Optional | Without it, the app runs entirely on Phase 1 mock data — Settings shows "Not configured" instead of "Connected". |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Optional | Same as above. |
+| `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN` | Optional | Error alerts via Sentry (same DSN in both). Empty = off: no Sentry code loads. Page crashes, scheduler and webhook failures are reported; customer data isn't sent on purpose. |
+
+All production variables are listed in [docs/LAUNCH.md](docs/LAUNCH.md#2-vercel-hosting).
 
 Once you do set these, also run the Phase 4 migration (see below) — without
 it, Supabase is "connected" but the `businesses`/`customers`/`customer_events`

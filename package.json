@@ -8,29 +8,31 @@
     "start": "next start",
     "lint": "next lint",
     "test": "node scripts/run-tests.js",
-    "record:marketing": "node scripts/record-marketing-media.mjs"
+    "record:marketing": "node scripts/record-marketing-media.mjs",
+    "bench:intelligence": "tsc -p tsconfig.tests.json && TEST_BUILD_DIR=.test-build node -r ./.test-alias-register.js .test-build/scripts/bench-intelligence.js"
   },
   "dependencies": {
+    "@sentry/nextjs": "8.55.0",
+    "@supabase/ssr": "^0.5.1",
+    "@supabase/supabase-js": "^2.45.4",
+    "class-variance-authority": "^0.7.0",
+    "clsx": "^2.1.1",
+    "lucide-react": "^0.446.0",
     "next": "14.2.35",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "lucide-react": "^0.446.0",
-    "clsx": "^2.1.1",
     "tailwind-merge": "^2.5.2",
-    "class-variance-authority": "^0.7.0",
-    "@supabase/supabase-js": "^2.45.4",
-    "@supabase/ssr": "^0.5.1",
     "xlsx": "^0.18.5"
   },
   "devDependencies": {
-    "typescript": "^5.5.4",
     "@types/node": "^20.14.15",
     "@types/react": "^18.3.5",
     "@types/react-dom": "^18.3.0",
-    "tailwindcss": "^3.4.10",
-    "postcss": "^8.4.41",
     "autoprefixer": "^10.4.20",
     "eslint": "^8.57.0",
-    "eslint-config-next": "14.2.35"
+    "eslint-config-next": "14.2.35",
+    "postcss": "^8.4.41",
+    "tailwindcss": "^3.4.10",
+    "typescript": "^5.5.4"
   }
 }

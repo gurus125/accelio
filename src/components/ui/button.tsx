@@ -18,9 +18,10 @@ const buttonVariants = cva(
       },
       size: {
         default: "h-10 px-4 py-2",
-        sm: "h-8 px-3 text-xs",
+        // Touchscreens (cheap Android at the counter): at least 40px to tap.
+        sm: "h-8 px-3 text-xs [@media(pointer:coarse)]:h-10",
         lg: "h-12 px-6 text-base",
-        icon: "h-9 w-9",
+        icon: "h-9 w-9 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11",
       },
     },
     defaultVariants: {

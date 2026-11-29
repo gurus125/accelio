@@ -54,6 +54,8 @@ export interface BusinessRow {
   owner_summary_enabled?: boolean | null;
   /** Milestone 6 (migration 0024) — % of due customers held back (0–50). */
   holdout_percent?: number | null;
+  /** Demo salon (migration 0029): sample data, WhatsApp permanently off. */
+  is_demo?: boolean | null;
   created_at: string;
   updated_at: string;
 }

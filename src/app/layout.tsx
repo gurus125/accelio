@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { SentryInit } from "@/components/monitoring/sentry-init";
 
 export const metadata: Metadata = {
   title: "Accelio — Bring your customers back",
@@ -10,7 +11,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body className="min-h-screen bg-background font-sans antialiased">{children}</body>
+      <body className="min-h-screen bg-background font-sans antialiased">
+        <SentryInit />
+        {children}
+      </body>
     </html>
   );
 }
