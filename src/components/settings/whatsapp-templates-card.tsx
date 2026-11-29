@@ -37,6 +37,10 @@ const VARIABLE_LABELS: Record<TemplateVariable, string> = {
   loyalty_line: "stamps / wallet line",
   wallet_amount: "cashback ₹",
   expiry_date: "expiry date",
+  visit_count: "visits today",
+  sales_amount: "sales ₹",
+  returned_count: "customers who returned",
+  returned_amount: "₹ from returned customers",
 };
 
 const STATUS_BADGE: Record<TemplateStatus, { label: string; variant: "success" | "warning" | "danger" | "muted" }> = {

@@ -121,6 +121,10 @@ const VARIABLE_LABELS: Record<TemplateVariable, string> = {
   loyalty_line: "stamps / wallet line",
   wallet_amount: "cashback amount",
   expiry_date: "expiry date",
+  visit_count: "visit count",
+  sales_amount: "sales amount",
+  returned_count: "returned customers",
+  returned_amount: "returned amount",
 };
 
 export function planWhatsAppSend(input: PlanInput): SendPlan {
