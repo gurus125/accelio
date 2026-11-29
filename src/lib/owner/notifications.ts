@@ -20,10 +20,6 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fetchAllPages } from "@/lib/supabase/paginate";
-import { listCustomers, listEventsForBusiness } from "@/lib/customers/queries";
-import { listServiceBaselines } from "@/lib/opportunities/baselines";
-import { calculateOpportunities, groupEventsByCustomer } from "@/lib/opportunities/calculate";
-import { computeVisitPattern } from "@/lib/opportunities/stats";
 import { getOutreachContextForBusiness } from "@/lib/recommendations/utils";
 import { canMessageCustomer } from "@/lib/consent";
 import { addDaysToDateKey, businessDateKey, getBusinessTimeZone, zonedTimeToUtc } from "@/lib/dates";
@@ -40,7 +36,9 @@ import { planText } from "@/lib/templates/plan";
 import type { TemplateValues } from "@/lib/templates/render";
 import type { TemplateKey } from "@/lib/templates/catalog";
 import { assignDueGroups, markReminderSent } from "@/lib/proof/assignments";
-import { formatAmount, ownerFirstName, ownerSlotAt, pickDueCustomers, sumEstimated, type DueCandidate, type DueCustomer } from "./digest";
+import { MAX_REMINDERS_PER_DIGEST, formatAmount, ownerFirstName, ownerSlotAt, sumEstimated, type DueCustomer } from "./digest";
+import { loadBusinessInsight } from "@/lib/intelligence/queries";
+import { pickForDay, pickReminders } from "@/lib/intelligence/reminders";
 import type { BusinessRow, CustomerRow, OwnerNotificationRow } from "@/types/database";
 
 export interface OwnerRunSummary {
@@ -51,9 +49,14 @@ export interface OwnerRunSummary {
   failed: number;
 }
 
-/** Customers due today (or on `at`), messageable, with estimated ₹ —
- * minus the hold-back group (Milestone 6). With `record`, first-seen
- * hold-back assignments are stored. */
+/**
+ * Customers to remind today (or, for "Fill my slow day", due by the day of
+ * `at`), messageable, with estimated ₹, minus the hold-back group
+ * (Milestone 6). Picked and ranked by Accelio Intelligence (see
+ * src/lib/intelligence/reminders.ts); consent, opt-out, unanswered replies
+ * and the 7-day contact cooldown are enforced there, the hold-back group
+ * here. With `record`, first-seen hold-back assignments are stored.
+ */
 export async function computeDueCustomers(
   business: BusinessRow,
   supabase: SupabaseClient,
@@ -61,33 +64,24 @@ export async function computeDueCustomers(
   now: Date = at,
   options: { record?: boolean } = { record: true }
 ): Promise<DueCustomer[]> {
-  const [customers, events, baselines, outreach, servicesResult] = await Promise.all([
-    listCustomers(business.id, supabase),
-    listEventsForBusiness(business.id, supabase),
-    listServiceBaselines(business.id, supabase),
-    getOutreachContextForBusiness(business.id, supabase),
-    supabase.from("services").select("name, price").eq("business_id", business.id).limit(500),
-  ]);
-  const priceByService = new Map(((servicesResult.data ?? []) as { name: string; price: number }[]).map((s) => [s.name.toLowerCase(), Number(s.price)]));
-  const eventsByCustomer = groupEventsByCustomer(events);
-  const customerById = new Map(customers.map((c) => [c.id, c]));
-  const opportunities = calculateOpportunities(customers, eventsByCustomer, business, baselines, at);
+  const timeZone = getBusinessTimeZone(business);
+  const outreach = await getOutreachContextForBusiness(business.id, supabase);
+  const lastMessagedAt = new Map<string, string | null>();
+  for (const [id, ctx] of outreach) lastMessagedAt.set(id, ctx.lastQualifyingMessageAt);
 
-  const candidates: DueCandidate[] = opportunities.flatMap((opportunity) => {
-    const customer = customerById.get(opportunity.customerId);
-    if (!customer) return [];
-    const pattern = computeVisitPattern(customer.id, eventsByCustomer.get(customer.id) ?? [], at);
-    return [
-      {
-        opportunity,
-        customer,
-        outreach: outreach.get(customer.id),
-        averageSpend: pattern.visitCount > 0 && pattern.totalSpent > 0 ? pattern.totalSpent / pattern.visitCount : null,
-        servicePrice: opportunity.service ? priceByService.get(opportunity.service.toLowerCase()) ?? null : null,
-      },
-    ];
-  });
-  const due = pickDueCustomers(candidates, now);
+  const insight = await loadBusinessInsight(business, { supabase, now, lastMessagedAt });
+  const targetDate = businessDateKey(at, timeZone);
+  const isFutureDay = targetDate > businessDateKey(now, timeZone);
+  const picks = isFutureDay
+    ? pickForDay(insight.customers, { now, timeZone, targetDate, outreach, limit: MAX_REMINDERS_PER_DIGEST })
+    : pickReminders(insight.customers, { now, timeZone, outreach, limit: MAX_REMINDERS_PER_DIGEST }).send;
+
+  const due: DueCustomer[] = picks.map((p) => ({
+    customerId: p.customerId,
+    estimatedValue: p.estimatedValue,
+    lastVisitAt: p.lastVisitAt,
+    opportunityType: p.opportunityType,
+  }));
   const groups = await assignDueGroups(business, due, supabase, { record: options.record, now });
   return due.filter((d) => groups.get(d.customerId) !== "held_back");
 }
