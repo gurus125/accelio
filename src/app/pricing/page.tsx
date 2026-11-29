@@ -218,7 +218,7 @@ export default function PricingPage() {
             </div>
             <span className="font-medium text-foreground">Accelio</span>
           </div>
-          <p>© 2026 Accelio. Made for local businesses.</p>
+          <p>© 2026 Accelio. Made in Kolkata.</p>
         </div>
       </footer>
     </div>

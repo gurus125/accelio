@@ -6,7 +6,7 @@ const FOOTER_COLUMNS = [
     heading: "Product",
     links: [
       { href: "/#how-it-works", label: "How it works" },
-      { href: "/#use-cases", label: "Use cases" },
+      { href: "/#features", label: "Features" },
       { href: "/pricing", label: "Pricing" },
       { href: "/check", label: "Free ₹ loss check" },
     ],
@@ -40,7 +40,7 @@ export function SiteFooter() {
               <span className="font-semibold text-foreground">Accelio</span>
             </div>
             <p className="mt-3 max-w-[16rem] text-sm text-muted-foreground">
-              Helping local businesses turn existing customers into repeat customers.
+              The free billing counter for salons and beauty parlours that brings customers back on WhatsApp.
             </p>
           </div>
           {FOOTER_COLUMNS.map((column) => (
@@ -59,7 +59,7 @@ export function SiteFooter() {
           ))}
         </div>
         <div className="mt-10 flex flex-col items-center justify-between gap-4 border-t border-border/80 pt-6 text-sm text-muted-foreground sm:flex-row">
-          <p>© 2026 Accelio. Made for local businesses.</p>
+          <p>© 2026 Accelio. Made in Kolkata.</p>
           <Link href="/login" className="transition-colors hover:text-foreground">
             Log in
           </Link>

@@ -4,7 +4,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Accelio — Bring your customers back",
   description:
-    "Accelio finds the customers worth contacting, helps you write the right message, and makes it easy to reach them.",
+    "The free billing counter for salons and beauty parlours that brings customers back on WhatsApp and shows the money it recovered.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

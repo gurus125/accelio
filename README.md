@@ -166,6 +166,14 @@ connection), refreshes their review status, or lets you mark one approved
 if you created it yourself in WhatsApp Manager. The send dialog shows the
 exact text that will go out, and why.
 
+## Homepage (photos and videos)
+
+The public homepage (`src/app/page.tsx`, sections in `src/components/marketing/home`) is written for salons and parlours in Kolkata.
+
+- **Shop photos:** drop `mens.jpg`, `unisex.jpg` and `parlour.jpg` (landscape, ~1200 px, under 300 KB) into `public/marketing/photos/`. They replace the illustrations on the next build. Use only photos you have permission to use.
+- **Phone videos:** the three looping videos (`public/marketing/videos/*.mp4`, posters in `public/marketing/posters/`) are recorded from scripted scenes in `src/components/marketing/studio` that use the real template texts. To change and re-record them: run `npm run dev`, then `BASE_URL=http://localhost:3000 npm run record:marketing` (needs Playwright with Chromium and `ffmpeg`). You can preview a scene at `/studio/bill`, `/studio/customer-chat` or `/studio/owner`.
+- **Prices and limits** on the homepage come from `src/lib/billing/plans.ts`, so they change with the plans.
+
 ## Environment variables
 
 Copy `.env.example` to `.env.local` and fill in your own Supabase project's
