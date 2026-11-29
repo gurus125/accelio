@@ -75,7 +75,7 @@ export default async function SettingsPage() {
 
   return (
     <>
-      <TopBar title="Settings" />
+      <TopBar title="Settings / सेटिंग" />
       <div className="mx-auto w-full max-w-3xl flex-1 space-y-6 p-4 sm:p-8">
         {email && (
           <Card>

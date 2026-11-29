@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { CheckCircle2, Minus, Plus, Search, Sparkles, Trash2, UserPlus, UserX, X } from "lucide-react";
+import { CheckCircle2, Minus, Plus, RotateCcw, Search, Sparkles, Trash2, UserPlus, UserX, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { InlineError } from "@/components/inline-error";
@@ -22,6 +22,8 @@ import {
 import { rewardDiscountAmount, rewardLabel, stampStatus, type StampSettings } from "@/lib/counter/loyalty";
 import type { WhatsAppBillResult } from "@/lib/counter/whatsapp-bill";
 import { suggestAtCounter } from "@/lib/intelligence/counter";
+import type { ExpectedCustomer } from "@/lib/intelligence/expected";
+import { repeatLastVisitLines } from "@/lib/counter/quick";
 import type { CounterCustomerCard, CounterSearchResult } from "@/lib/counter/queries";
 import type { BillRow, ServiceRow, StaffMemberRow } from "@/types/database";
 
@@ -29,6 +31,8 @@ interface BillingCounterProps {
   services: ServiceRow[];
   staff: StaffMemberRow[];
   salonType: SalonType | null;
+  /** Regulars likely to come in today (Accelio Intelligence). */
+  expected?: ExpectedCustomer[];
   /** Milestone 4 — stamp card settings (target 0 = off). */
   stampSettings: StampSettings;
   sendWhatsAppBills: boolean;
@@ -67,7 +71,8 @@ function daysAgoLabel(iso: string | null): string {
  * needs only a name (+ gender at parlours/unisex) on top of the number
  * already typed (target ~20 seconds).
  */
-export function BillingCounter({ services, staff, salonType, stampSettings, sendWhatsAppBills }: BillingCounterProps) {
+export function BillingCounter({ services, staff, salonType, stampSettings, sendWhatsAppBills, expected = [] }: BillingCounterProps) {
+  const [numericSearch, setNumericSearch] = React.useState(true);
   const [mode, setMode] = React.useState<Mode>("search");
   const [query, setQuery] = React.useState("");
   const [results, setResults] = React.useState<CounterSearchResult[]>([]);
@@ -140,6 +145,26 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
     setLines((prev) => [
       ...prev,
       { key: `${Date.now()}-${Math.random()}`, serviceId: svc.id, name: svc.name, unitPrice: svc.price, quantity: 1, staffId: staffForNewLine() },
+    ]);
+  };
+  const repeatLines = card?.history[0]
+    ? repeatLastVisitLines(
+        card.history[0].items,
+        services.map((s) => ({ id: s.id, name: s.name, price: Number(s.price) })),
+        staff.map((s) => ({ id: s.id, name: s.name }))
+      )
+    : [];
+  const repeatLastVisit = () => {
+    setLines((prev) => [
+      ...prev,
+      ...repeatLines.map((q) => ({
+        key: `${Date.now()}-${Math.random()}`,
+        serviceId: q.serviceId,
+        name: q.name,
+        unitPrice: q.price,
+        quantity: 1,
+        staffId: q.staffId ?? staffForNewLine(),
+      })),
     ]);
   };
   const updateLine = (key: string, patch: Partial<Line>) => setLines((prev) => prev.map((l) => (l.key === key ? { ...l, ...patch } : l)));
@@ -279,10 +304,40 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Phone or name / फ़ोन या नाम"
               aria-label="Search customer by phone or name"
-              className="h-14 pl-10 text-lg"
+              className="h-14 pl-10 pr-16 text-lg"
               autoComplete="off"
+              inputMode={numericSearch ? "numeric" : "text"}
             />
+            <button
+              type="button"
+              onClick={() => {
+                setNumericSearch((v) => !v);
+                setTimeout(() => searchRef.current?.focus(), 0);
+              }}
+              className="absolute right-2 top-1/2 h-10 -translate-y-1/2 rounded-lg border border-border bg-muted/60 px-2.5 text-xs font-semibold text-muted-foreground"
+              aria-label={numericSearch ? "Type a name instead" : "Type a phone number instead"}
+            >
+              {numericSearch ? "ABC" : "123"}
+            </button>
           </label>
+          {query.trim() === "" && expected.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Expected today / आज आ सकते हैं</p>
+              <ul className="grid gap-2 sm:grid-cols-2">
+                {expected.map((e) => (
+                  <li key={e.id}>
+                    <button
+                      onClick={() => pickCustomer(e.id)}
+                      className="flex min-h-14 w-full flex-col items-start justify-center rounded-xl border border-amber-200 bg-amber-50/50 px-4 py-2 text-left active:bg-amber-100"
+                    >
+                      <span className="font-medium">{e.name}</span>
+                      <span className="text-xs text-muted-foreground">{e.hint || formatPhone(e.phone)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {searching && <p className="text-sm text-muted-foreground">Searching…</p>}
           <ul className="space-y-2">
             {results.map((c) => (
@@ -448,6 +503,18 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
                 ))}
               </ul>
             </details>
+          )}
+          {lines.length === 0 && repeatLines.length > 0 && (
+            <button
+              onClick={repeatLastVisit}
+              className="flex min-h-12 w-full items-center gap-2 rounded-xl border-2 border-brand-500 bg-brand-50 px-4 py-2 text-left text-sm font-semibold text-brand-700 active:bg-brand-100"
+            >
+              <RotateCcw className="h-4 w-4 shrink-0" />
+              <span className="min-w-0">
+                Repeat last visit / पिछली बार जैसा
+                <span className="block truncate text-xs font-normal text-brand-700/80">{repeatLines.map((q) => q.name).join(", ")}</span>
+              </span>
+            </button>
           )}
           {card.usualServices.length > 0 && (
             <div className="flex flex-wrap gap-2">

@@ -17,7 +17,7 @@ export default async function CustomersPage() {
   if (!isSupabaseConfigured) {
     return (
       <>
-        <TopBar title="Customers" />
+        <TopBar title="Customers / ग्राहक" />
         <CustomersContent />
       </>
     );
@@ -28,7 +28,7 @@ export default async function CustomersPage() {
   if (!business) {
     return (
       <>
-        <TopBar title="Customers" />
+        <TopBar title="Customers / ग्राहक" />
         <div className="flex-1 p-4 sm:p-8">
           <div className="rounded-2xl border border-dashed border-border bg-muted/30 p-8 text-center">
             <p className="font-medium">Your business profile isn&apos;t set up yet.</p>
@@ -69,7 +69,7 @@ export default async function CustomersPage() {
 
   return (
     <>
-      <TopBar title="Customers" />
+      <TopBar title="Customers / ग्राहक" />
       {phoneIssues.length > 0 && (
         <div className="px-4 pt-4 sm:px-8 sm:pt-8">
           <PhoneIssuesCard issues={phoneIssues} />

@@ -20,7 +20,7 @@ export default async function DayReportPage({ searchParams }: { searchParams: { 
   if (!isSupabaseConfigured) {
     return (
       <>
-        <TopBar title="Day report" />
+        <TopBar title="Day report / आज का हिसाब" />
         <p className="p-4 text-sm text-muted-foreground sm:p-8">The day-end report needs your Supabase project connected.</p>
       </>
     );
@@ -29,7 +29,7 @@ export default async function DayReportPage({ searchParams }: { searchParams: { 
   if (!business) {
     return (
       <>
-        <TopBar title="Day report" />
+        <TopBar title="Day report / आज का हिसाब" />
         <p className="p-4 text-sm text-muted-foreground sm:p-8">Finish setting up your business first.</p>
       </>
     );
