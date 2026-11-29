@@ -66,7 +66,7 @@ export function redactServiceNames(text: string, services: (string | null | unde
 
 export type PlannerTemplate = Pick<
   MessageTemplateRow,
-  "key" | "language" | "variant" | "name" | "meta_language_code" | "body" | "variables" | "status"
+  "key" | "language" | "variant" | "name" | "meta_language_code" | "body" | "variables" | "status" | "buttons"
 >;
 
 export interface PlanInput {
@@ -102,6 +102,8 @@ export type SendPlan =
       usedFallbackLanguage: boolean;
       /** True when free text was supplied but this template has no slot for it. */
       ignoredFreeformText: boolean;
+      /** Quick-reply payloads, one per template button, in order. */
+      buttonPayloads: string[];
     }
   | { ok: false; error: string; code: "discreet_service_named" | "no_approved_template" | "missing_variable" | "empty_message" };
 
@@ -116,6 +118,9 @@ const VARIABLE_LABELS: Record<TemplateVariable, string> = {
   owner_first_name: "owner's name",
   due_count: "number of customers due",
   estimated_amount: "estimated amount",
+  loyalty_line: "stamps / wallet line",
+  wallet_amount: "cashback amount",
+  expiry_date: "expiry date",
 };
 
 export function planWhatsAppSend(input: PlanInput): SendPlan {
@@ -184,6 +189,7 @@ export function planWhatsAppSend(input: PlanInput): SendPlan {
     renderedText: renderTemplateBody(template.body, built.parameters),
     usedFallbackLanguage: !preferred,
     ignoredFreeformText: Boolean(freeform) && !variables.includes("offer_text"),
+    buttonPayloads: (template.buttons ?? []).map((b) => b.payload),
   };
 }
 

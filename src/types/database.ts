@@ -6,6 +6,7 @@ import type {
   TemplateKey,
   TemplateLanguage,
   TemplateStatus,
+  TemplateButton,
   TemplateVariable,
   TemplateVariant,
 } from "@/lib/templates/catalog";
@@ -308,6 +309,8 @@ export interface MessageTemplateRow {
   category: TemplateCategory;
   body: string;
   variables: TemplateVariable[];
+  /** Milestone 4 (migration 0022) — quick-reply buttons. */
+  buttons?: TemplateButton[] | null;
   status: TemplateStatus;
   provider_template_id: string | null;
   rejection_reason: string | null;
