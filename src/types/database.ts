@@ -49,6 +49,9 @@ export interface BusinessRow {
   stamp_target?: number | null;
   stamp_reward_type?: "percent" | "amount" | null;
   stamp_reward_value?: number | null;
+  /** Milestone 5 (migration 0023) */
+  owner_digest_enabled?: boolean | null;
+  owner_summary_enabled?: boolean | null;
   created_at: string;
   updated_at: string;
 }
@@ -400,4 +403,23 @@ export interface BillItemRow {
   staff_name: string | null;
   note: string | null;
   created_at: string;
+}
+
+/** Milestone 5 — `owner_notifications`. */
+export interface OwnerNotificationRow {
+  id: string;
+  business_id: string;
+  kind: "morning_digest" | "evening_summary";
+  local_date: string;
+  status: "sent" | "skipped" | "failed";
+  detail: string | null;
+  provider_message_id: string | null;
+  customer_ids: string[];
+  estimated_amount: number | null;
+  approved_at: string | null;
+  declined_at: string | null;
+  processed_at: string | null;
+  processed_count: number | null;
+  created_at: string;
+  updated_at: string;
 }

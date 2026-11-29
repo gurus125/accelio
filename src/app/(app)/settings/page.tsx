@@ -18,6 +18,7 @@ import { listServices, listStaff } from "@/lib/counter/queries";
 import { ServicesCard } from "@/components/settings/services-card";
 import { StaffCard } from "@/components/settings/staff-card";
 import { RewardsCard } from "@/components/settings/rewards-card";
+import { OwnerWhatsAppCard } from "@/components/settings/owner-whatsapp-card";
 import { businessTemplateLanguage } from "@/lib/templates/prepare";
 import { LeadWidgetCard } from "@/components/settings/lead-widget-card";
 import { AutomationsPauseAllCard } from "@/components/settings/automations-pause-all-card";
@@ -243,6 +244,27 @@ export default async function SettingsPage() {
             </CardHeader>
             <CardContent>
               <StaffCard staff={staff} />
+            </CardContent>
+          </Card>
+        )}
+
+        {isSupabaseConfigured && business && (
+          <Card id="owner-whatsapp">
+            <CardHeader className="flex-row items-center gap-3 space-y-0">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-success-50 text-success-600">
+                <Bell className="h-4 w-4" />
+              </div>
+              <div>
+                <CardTitle>Your WhatsApp updates</CardTitle>
+                <CardDescription>A morning digest and an evening summary on your own WhatsApp.</CardDescription>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <OwnerWhatsAppCard
+                ownerPhone={business.phone}
+                digest={business.owner_digest_enabled !== false}
+                summary={business.owner_summary_enabled !== false}
+              />
             </CardContent>
           </Card>
         )}

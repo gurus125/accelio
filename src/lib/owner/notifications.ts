@@ -1,0 +1,353 @@
+/**
+ * Milestone 5 — the owner on WhatsApp. Runs on every scheduler tick
+ * (POST /api/automations/run) with the service-role client, and from the
+ * webhook / app when the owner answers.
+ *
+ *  - Morning (9–11 local): digest to the owner's number (businesses.phone):
+ *    customers due today and the estimated ₹, with "Send reminders" /
+ *    "Not today" buttons. The due list is saved on owner_notifications.
+ *  - When the owner taps "Send reminders" (or replies SEND, or approves in
+ *    the app), the next tick sends the approved return reminder to each of
+ *    those customers — re-checking consent and cooldown first — and tells
+ *    the owner how many went out.
+ *  - Evening (20–22 local): summary — visits, sales, customers who came
+ *    back after a reminder and their ₹.
+ *
+ * Each message goes at most once per business per local day (unique
+ * owner_notifications row). Owner messages aren't customer conversations,
+ * so they are not stored in `messages` (same as automation Test Mode).
+ */
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { fetchAllPages } from "@/lib/supabase/paginate";
+import { listCustomers, listEventsForBusiness } from "@/lib/customers/queries";
+import { listServiceBaselines } from "@/lib/opportunities/baselines";
+import { calculateOpportunities, groupEventsByCustomer } from "@/lib/opportunities/calculate";
+import { computeVisitPattern } from "@/lib/opportunities/stats";
+import { getOutreachContextForBusiness } from "@/lib/recommendations/utils";
+import { canMessageCustomer } from "@/lib/consent";
+import { addDaysToDateKey, businessDateKey, getBusinessTimeZone, zonedTimeToUtc } from "@/lib/dates";
+import { REACTIVATION_ATTRIBUTION_DAYS } from "@/lib/analytics/reactivation";
+import { getActiveWhatsAppConnection, markMessageFailed, markMessageSent, reserveWhatsAppMessage } from "@/lib/whatsapp/queries";
+import { isWhatsAppEnvConfigured } from "@/lib/whatsapp/config";
+import { normalizePhoneForWhatsApp } from "@/lib/whatsapp/phone";
+import { sendWhatsAppText } from "@/lib/whatsapp/client";
+import { dispatchWhatsAppMessage, messageRecordFields } from "@/lib/whatsapp/send";
+import { getWhatsAppReservationContext } from "@/lib/billing/limits";
+import { businessTemplateLanguage, prepareWhatsAppSend } from "@/lib/templates/prepare";
+import { listMessageTemplates } from "@/lib/templates/queries";
+import { planText } from "@/lib/templates/plan";
+import type { TemplateValues } from "@/lib/templates/render";
+import type { TemplateKey } from "@/lib/templates/catalog";
+import { formatAmount, ownerFirstName, ownerSlotAt, pickDueCustomers, sumEstimated, type DueCandidate, type DueCustomer } from "./digest";
+import type { BusinessRow, CustomerRow, OwnerNotificationRow } from "@/types/database";
+
+export interface OwnerRunSummary {
+  digestsSent: number;
+  summariesSent: number;
+  remindersSent: number;
+  skipped: number;
+  failed: number;
+}
+
+/** Customers due today (or on `at`), messageable, with estimated ₹. */
+export async function computeDueCustomers(business: BusinessRow, supabase: SupabaseClient, at: Date, now: Date = at): Promise<DueCustomer[]> {
+  const [customers, events, baselines, outreach, servicesResult] = await Promise.all([
+    listCustomers(business.id, supabase),
+    listEventsForBusiness(business.id, supabase),
+    listServiceBaselines(business.id, supabase),
+    getOutreachContextForBusiness(business.id, supabase),
+    supabase.from("services").select("name, price").eq("business_id", business.id).limit(500),
+  ]);
+  const priceByService = new Map(((servicesResult.data ?? []) as { name: string; price: number }[]).map((s) => [s.name.toLowerCase(), Number(s.price)]));
+  const eventsByCustomer = groupEventsByCustomer(events);
+  const customerById = new Map(customers.map((c) => [c.id, c]));
+  const opportunities = calculateOpportunities(customers, eventsByCustomer, business, baselines, at);
+
+  const candidates: DueCandidate[] = opportunities.flatMap((opportunity) => {
+    const customer = customerById.get(opportunity.customerId);
+    if (!customer) return [];
+    const pattern = computeVisitPattern(customer.id, eventsByCustomer.get(customer.id) ?? [], at);
+    return [
+      {
+        opportunity,
+        customer,
+        outreach: outreach.get(customer.id),
+        averageSpend: pattern.visitCount > 0 && pattern.totalSpent > 0 ? pattern.totalSpent / pattern.visitCount : null,
+        servicePrice: opportunity.service ? priceByService.get(opportunity.service.toLowerCase()) ?? null : null,
+      },
+    ];
+  });
+  return pickDueCustomers(candidates, now);
+}
+
+async function sendToOwner(
+  business: BusinessRow,
+  supabase: SupabaseClient,
+  purpose: TemplateKey,
+  values: TemplateValues,
+  now: Date
+): Promise<{ ok: true; providerMessageId: string } | { ok: false; error: string }> {
+  const to = business.phone ? normalizePhoneForWhatsApp(business.phone) : null;
+  if (!to) return { ok: false, error: "Add your own WhatsApp number in Settings → Business profile." };
+  const connection = await getActiveWhatsAppConnection(business.id, supabase);
+  if (!connection) return { ok: false, error: "WhatsApp isn't connected." };
+  const language = businessTemplateLanguage(business);
+  const plan = await prepareWhatsAppSend({
+    business,
+    recipient: { name: business.owner_name },
+    purpose,
+    forceTemplate: true,
+    lastInboundAt: null,
+    supabase,
+    now,
+    extraValues: { owner_first_name: ownerFirstName(business.owner_name, language), ...values },
+  });
+  if (!plan.ok) return { ok: false, error: plan.error };
+  return dispatchWhatsAppMessage({ phoneNumberId: connection.phone_number_id, to, plan });
+}
+
+async function recordNotification(
+  supabase: SupabaseClient,
+  row: Pick<OwnerNotificationRow, "business_id" | "kind" | "local_date" | "status"> & Partial<OwnerNotificationRow>
+): Promise<void> {
+  const { error } = await supabase.from("owner_notifications").insert(row);
+  // 23505: another tick already recorded today's — fine, nothing to do.
+  if (error && error.code !== "23505") console.error("[owner] Couldn't record notification.", error.message);
+}
+
+async function alreadyHandled(supabase: SupabaseClient, businessId: string, kind: string, day: string): Promise<boolean> {
+  const { data } = await supabase.from("owner_notifications").select("id").eq("business_id", businessId).eq("kind", kind).eq("local_date", day).maybeSingle();
+  return Boolean(data);
+}
+
+async function runMorningDigest(business: BusinessRow, supabase: SupabaseClient, now: Date, day: string, summary: OwnerRunSummary) {
+  const due = await computeDueCustomers(business, supabase, now);
+  if (due.length === 0) {
+    await recordNotification(supabase, { business_id: business.id, kind: "morning_digest", local_date: day, status: "skipped", detail: "No customers due today." });
+    summary.skipped++;
+    return;
+  }
+  const estimated = sumEstimated(due);
+  const result = await sendToOwner(business, supabase, "owner_daily_digest", { due_count: String(due.length), estimated_amount: formatAmount(estimated) }, now);
+  await recordNotification(supabase, {
+    business_id: business.id,
+    kind: "morning_digest",
+    local_date: day,
+    status: result.ok ? "sent" : "failed",
+    detail: result.ok ? null : result.error,
+    provider_message_id: result.ok ? result.providerMessageId : null,
+    customer_ids: due.map((d) => d.customerId),
+    estimated_amount: estimated,
+  });
+  if (result.ok) summary.digestsSent++;
+  else summary.failed++;
+}
+
+async function runEveningSummary(business: BusinessRow, supabase: SupabaseClient, now: Date, day: string, summary: OwnerRunSummary) {
+  const timeZone = getBusinessTimeZone(business);
+  const { data, error } = await supabase.rpc("owner_day_summary", {
+    p_business_id: business.id,
+    p_from: zonedTimeToUtc(day, "00:00", timeZone).toISOString(),
+    p_to: zonedTimeToUtc(addDaysToDateKey(day, 1), "00:00", timeZone).toISOString(),
+    p_attribution_days: REACTIVATION_ATTRIBUTION_DAYS,
+  });
+  if (error || !data) {
+    console.error("[owner] Day summary failed.", error?.message);
+    summary.failed++;
+    return;
+  }
+  const s = data as { visit_count: number; sales_amount: number; returned_count: number; returned_amount: number };
+  if (Number(s.visit_count) === 0) {
+    await recordNotification(supabase, { business_id: business.id, kind: "evening_summary", local_date: day, status: "skipped", detail: "No visits today." });
+    summary.skipped++;
+    return;
+  }
+  const result = await sendToOwner(
+    business,
+    supabase,
+    "owner_evening_summary",
+    {
+      visit_count: String(s.visit_count),
+      sales_amount: formatAmount(Number(s.sales_amount)),
+      returned_count: String(s.returned_count),
+      returned_amount: formatAmount(Number(s.returned_amount)),
+    },
+    now
+  );
+  await recordNotification(supabase, {
+    business_id: business.id,
+    kind: "evening_summary",
+    local_date: day,
+    status: result.ok ? "sent" : "failed",
+    detail: result.ok ? JSON.stringify(s) : result.error,
+    provider_message_id: result.ok ? result.providerMessageId : null,
+  });
+  if (result.ok) summary.summariesSent++;
+  else summary.failed++;
+}
+
+/** Sends the return reminders the owner approved this morning. */
+export async function processApprovedDigest(
+  business: BusinessRow,
+  digest: OwnerNotificationRow,
+  supabase: SupabaseClient,
+  now: Date
+): Promise<{ sent: number; skipped: number; failed: number }> {
+  const result = { sent: 0, skipped: 0, failed: 0 };
+  // Claim it first so two overlapping ticks can't both send.
+  const { data: claimed } = await supabase
+    .from("owner_notifications")
+    .update({ processed_at: now.toISOString() })
+    .eq("id", digest.id)
+    .is("processed_at", null)
+    .select("id")
+    .maybeSingle();
+  if (!claimed) return result;
+
+  const connection = await getActiveWhatsAppConnection(business.id, supabase);
+  const reservationContext = await getWhatsAppReservationContext(business.id, supabase);
+  const templates = await listMessageTemplates(business.id, supabase);
+  const outreach = await getOutreachContextForBusiness(business.id, supabase);
+  if (!connection || !reservationContext || !isWhatsAppEnvConfigured) {
+    await supabase.from("owner_notifications").update({ processed_count: 0, detail: "WhatsApp isn't connected or billing couldn't be verified." }).eq("id", digest.id);
+    return result;
+  }
+
+  for (const customerId of digest.customer_ids) {
+    const { data } = await supabase.from("customers").select("*").eq("business_id", business.id).eq("id", customerId).maybeSingle();
+    const customer = data as CustomerRow | null;
+    const to = customer ? normalizePhoneForWhatsApp(customer.phone) : null;
+    const ctx = outreach.get(customerId);
+    // Re-check: they may have opted out, visited, or been messaged since 9am.
+    const recentlyContacted = Boolean(
+      ctx?.lastQualifyingMessageAt && new Date(ctx.lastQualifyingMessageAt).getTime() >= new Date(digest.created_at).getTime()
+    );
+    if (!customer || !to || !canMessageCustomer(customer) || recentlyContacted) {
+      result.skipped++;
+      continue;
+    }
+    const plan = await prepareWhatsAppSend({ business, recipient: { customerId, name: customer.name }, purpose: "return_reminder", templates, supabase, now });
+    if (!plan.ok) {
+      result.skipped++;
+      continue;
+    }
+    const { messageType, templateName } = messageRecordFields(plan);
+    const reservation = await reserveWhatsAppMessage(
+      {
+        businessId: business.id,
+        customerId,
+        opportunityType: "due_to_return",
+        messageType,
+        templateName,
+        content: planText(plan),
+        periodStart: reservationContext.periodStart,
+        limit: reservationContext.limit,
+      },
+      supabase
+    );
+    if (!reservation) {
+      result.skipped += 1;
+      break; // plan's WhatsApp limit reached
+    }
+    if (!reservation.isNewReservation) {
+      result.skipped++;
+      continue;
+    }
+    const sent = await dispatchWhatsAppMessage({ phoneNumberId: connection.phone_number_id, to, plan });
+    if (sent.ok) {
+      await markMessageSent(reservation.message.id, sent.providerMessageId, supabase);
+      result.sent++;
+    } else {
+      await markMessageFailed(reservation.message.id, sent.error, supabase);
+      result.failed++;
+    }
+  }
+
+  await supabase.from("owner_notifications").update({ processed_count: result.sent }).eq("id", digest.id);
+
+  // Tell the owner. They usually just tapped the button (inside the 24h
+  // window), so a plain text works; if not, WhatsApp rejects it quietly.
+  const ownerTo = business.phone ? normalizePhoneForWhatsApp(business.phone) : null;
+  if (ownerTo) {
+    const lang = businessTemplateLanguage(business);
+    const text =
+      lang === "hi"
+        ? `✅ ${result.sent} ग्राहकों को रिमाइंडर भेज दिया गया।${result.skipped ? ` ${result.skipped} छोड़े गए (मना किया / पहले ही मैसेज किया)।` : ""}`
+        : lang === "hinglish"
+          ? `✅ ${result.sent} customers ko reminder bhej diya.${result.skipped ? ` ${result.skipped} skip kiye (opt-out / pehle hi message).` : ""}`
+          : `✅ Reminders sent to ${result.sent} customers.${result.skipped ? ` ${result.skipped} skipped (opted out or already messaged).` : ""}`;
+    await sendWhatsAppText(connection.phone_number_id, { to: ownerTo, body: text }).catch(() => undefined);
+  }
+  return result;
+}
+
+/** Records the owner's answer to today's digest (WhatsApp button / reply,
+ * or the in-app button). Returns false when there's no open digest today. */
+export async function recordDigestAnswer(supabase: SupabaseClient, business: BusinessRow, answer: "send" | "skip", at: Date): Promise<boolean> {
+  const day = businessDateKey(at, getBusinessTimeZone(business));
+  const { data } = await supabase
+    .from("owner_notifications")
+    .update(answer === "send" ? { approved_at: at.toISOString() } : { declined_at: at.toISOString() })
+    .eq("business_id", business.id)
+    .eq("kind", "morning_digest")
+    .eq("local_date", day)
+    .eq("status", "sent")
+    .is("approved_at", null)
+    .is("declined_at", null)
+    .select("id")
+    .maybeSingle();
+  return Boolean(data);
+}
+
+/** One scheduler tick for every business with an owner number. */
+export async function runOwnerNotifications(admin: SupabaseClient, now: Date = new Date()): Promise<OwnerRunSummary> {
+  const summary: OwnerRunSummary = { digestsSent: 0, summariesSent: 0, remindersSent: 0, skipped: 0, failed: 0 };
+  if (!isWhatsAppEnvConfigured) return summary;
+
+  let businesses: BusinessRow[];
+  try {
+    businesses = await fetchAllPages<BusinessRow>((from, to) => admin.from("businesses").select("*").not("phone", "is", null).order("id").range(from, to));
+  } catch (err) {
+    console.error("[owner] Couldn't list businesses.", err instanceof Error ? err.message : err);
+    return summary;
+  }
+
+  for (const business of businesses) {
+    try {
+      const timeZone = getBusinessTimeZone(business);
+      const day = businessDateKey(now, timeZone);
+
+      // 1. Approved digests waiting to be sent (today's only — a stale
+      //    approval never fires the next day).
+      const { data: pending } = await admin
+        .from("owner_notifications")
+        .select("*")
+        .eq("business_id", business.id)
+        .eq("kind", "morning_digest")
+        .eq("local_date", day)
+        .not("approved_at", "is", null)
+        .is("processed_at", null)
+        .maybeSingle();
+      if (pending) {
+        const r = await processApprovedDigest(business, pending as OwnerNotificationRow, admin, now);
+        summary.remindersSent += r.sent;
+        summary.skipped += r.skipped;
+        summary.failed += r.failed;
+      }
+
+      // 2. Morning digest / evening summary in their windows.
+      const slot = ownerSlotAt(now, timeZone);
+      if (slot === "morning_digest" && business.owner_digest_enabled !== false && !(await alreadyHandled(admin, business.id, slot, day))) {
+        await runMorningDigest(business, admin, now, day, summary);
+      }
+      if (slot === "evening_summary" && business.owner_summary_enabled !== false && !(await alreadyHandled(admin, business.id, slot, day))) {
+        await runEveningSummary(business, admin, now, day, summary);
+      }
+    } catch (err) {
+      summary.failed++;
+      console.error("[owner] Tick failed for a business.", err instanceof Error ? err.message : err);
+    }
+  }
+  return summary;
+}

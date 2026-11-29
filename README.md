@@ -70,6 +70,31 @@ Apply migrations `0015`–`0019` in order (SQL Editor or `supabase db push`).
   per staff, top services, new vs returning customers, for any day in the
   business's time zone (aggregated in SQL by `day_end_report()`).
 
+## Owner on WhatsApp (Milestone 5)
+
+Sent to the owner's own number (Settings → Business profile → phone), on
+the scheduler tick (`/api/automations/run`):
+
+- **Morning digest (9–11am local):** customers due today (consented, not
+  contacted recently) and the estimated ₹, with **Send reminders** /
+  **Not today** buttons (`owner_daily_digest` v2). The owner can also reply
+  "SEND" / "haan" / "भेजो", or tap the buttons on the dashboard card. Once
+  approved, the next tick sends the approved return reminder to each of
+  those customers (re-checking consent and recent contact) and confirms
+  the count to the owner.
+- **Evening summary (8–10pm local):** visits, sales, and customers who came
+  back after a reminder with their ₹ (`owner_evening_summary`,
+  `owner_day_summary()` in SQL).
+- **Fill my slow day** (`/fill-slow-day`, linked from the dashboard): pick
+  a day in the next week and an offer. Accelio creates a review-ready offer
+  campaign to every customer who'll be due by then.
+
+**The scheduler must tick at least hourly** for the digest and summary
+windows to be hit. Vercel's Hobby plan only allows daily crons, so there,
+point an external cron (cron-job.org, GitHub Actions, …) at
+`GET /api/automations/run` with `Authorization: Bearer $CRON_SECRET` every
+10–30 minutes.
+
 ## Customer benefits (Milestone 4)
 
 - **WhatsApp bill** after every bill with a customer (Settings → Customer
