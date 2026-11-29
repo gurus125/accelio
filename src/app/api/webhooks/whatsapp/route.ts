@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { reportError } from "@/lib/monitoring";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { whatsappEnv } from "@/lib/whatsapp/config";
 import { handleStatusEvent } from "@/lib/whatsapp/webhooks/status";
@@ -72,7 +73,7 @@ export async function POST(request: Request) {
   } catch (error) {
     // Never let a processing error surface Meta's payload or our internals
     // back to the caller — just log and still acknowledge receipt.
-    console.error("[webhook/whatsapp] Failed to process payload.", error instanceof Error ? error.message : error);
+    reportError(error, { where: "webhook/whatsapp" });
   }
 
   return NextResponse.json({ ok: true });

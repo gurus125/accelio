@@ -1,5 +1,7 @@
 # Accelio
 
+> **Going live?** Follow [docs/LAUNCH.md](docs/LAUNCH.md): Supabase, Vercel, the scheduler, Meta WhatsApp, Razorpay, error alerts, and the go-live and pilot checklists.
+
 A customer marketing assistant for local businesses. This repo currently
 contains **Phase 1** (a frontend prototype on mock data), **Phase 2** (a
 clean, scalable technical foundation), **Phase 3** (real Supabase Auth),
@@ -210,6 +212,9 @@ values (Supabase Dashboard → Project Settings → API):
 | --- | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | Optional | Without it, the app runs entirely on Phase 1 mock data — Settings shows "Not configured" instead of "Connected". |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Optional | Same as above. |
+| `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN` | Optional | Error alerts via Sentry (same DSN in both). Empty = off: no Sentry code loads. Page crashes, scheduler and webhook failures are reported; customer data isn't sent on purpose. |
+
+All production variables are listed in [docs/LAUNCH.md](docs/LAUNCH.md#2-vercel-hosting).
 
 Once you do set these, also run the Phase 4 migration (see below) — without
 it, Supabase is "connected" but the `businesses`/`customers`/`customer_events`

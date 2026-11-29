@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { reportError } from "@/lib/monitoring";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isRazorpayWebhookConfigured, razorpayEnv } from "@/lib/billing/config";
 import { verifyWebhookSignature, type RazorpaySubscriptionWebhookEvent } from "@/lib/billing/razorpay";
@@ -135,7 +136,7 @@ export async function POST(request: Request) {
       .eq("provider_event_id", eventId)
       .eq("provider", "razorpay");
   } catch (error) {
-    console.error("[webhook/razorpay] Failed to apply event to subscription.", error instanceof Error ? error.message : error);
+    reportError(error, { where: "webhook/razorpay" });
     // Returning 500 here (unlike the WhatsApp webhook's always-200) is
     // deliberate: a missed subscription status update is a billing
     // correctness issue, and Razorpay's exponential-backoff retry (up to

@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import Link from "next/link";
 import { AlertTriangle } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { reportError } from "@/lib/monitoring";
 
 export default function GlobalError({
   error,
@@ -13,9 +14,8 @@ export default function GlobalError({
   reset: () => void;
 }) {
   useEffect(() => {
-    // In a later phase this reports to a real error-tracking service.
-    // For now, keep it visible in the server/browser console during development.
-    console.error(error);
+    // Sent to Sentry when NEXT_PUBLIC_SENTRY_DSN is set; always logged.
+    reportError(error, { digest: error.digest ?? null, where: "page" });
   }, [error]);
 
   return (
