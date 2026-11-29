@@ -3,7 +3,7 @@
  * Pure (no Supabase).
  */
 
-import { addDaysToDateKey, businessDateKey, daysBetweenDateKeys, getZonedParts, parseDateKey, type DateKey } from "@/lib/dates";
+import { addDaysToDateKey, businessDateKeyFast as businessDateKey, daysBetweenDateKeys, getZonedPartsFast as getZonedParts, parseDateKey, type DateKey } from "@/lib/dates";
 import { getServiceKnowledge } from "./knowledge";
 import {
   WEEKDAY_NAMES,

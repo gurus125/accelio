@@ -8,10 +8,25 @@
     "resolveJsonModule": true,
     "outDir": ".test-build",
     "baseUrl": ".",
-    "paths": { "@/*": ["./src/*"] },
+    "paths": {
+      "@/*": [
+        "./src/*"
+      ]
+    },
     "strict": true,
-    "lib": ["ES2019", "dom"]
+    "lib": [
+      "ES2019",
+      "dom"
+    ]
   },
-  "include": ["scripts/*-tests.ts", "src/**/*.ts"],
-  "exclude": ["node_modules", "src/app/**/*.tsx", "src/components/**/*.tsx"]
+  "include": [
+    "scripts/*-tests.ts",
+    "scripts/bench-*.ts",
+    "src/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "src/app/**/*.tsx",
+    "src/components/**/*.tsx"
+  ]
 }
