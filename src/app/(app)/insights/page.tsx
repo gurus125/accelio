@@ -1,0 +1,76 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { Sparkles } from "lucide-react";
+import { TopBar } from "@/components/layout/topbar";
+import { Card, CardContent } from "@/components/ui/card";
+import { InsightsBody } from "@/components/insights/insights-body";
+import { isSupabaseConfigured } from "@/lib/config";
+import { getCurrentMembership } from "@/lib/business/queries";
+import { loadBusinessInsight } from "@/lib/intelligence/queries";
+import type { BusinessInsight } from "@/lib/intelligence/business";
+
+export const dynamic = "force-dynamic";
+
+/** Accelio Intelligence for the owner: who to remind, who is slipping, what the salon's data says. */
+export default async function InsightsPage() {
+  if (!isSupabaseConfigured) {
+    return (
+      <>
+        <TopBar title="Insights" />
+        <p className="p-4 text-sm text-muted-foreground sm:p-8">Insights need your Supabase project connected.</p>
+      </>
+    );
+  }
+  const membership = await getCurrentMembership();
+  if (!membership) redirect("/onboarding");
+  if (membership.role !== "owner") redirect("/dashboard");
+
+  let insight: BusinessInsight | null = null;
+  let loadError: string | null = null;
+  try {
+    insight = await loadBusinessInsight(membership.business);
+  } catch (err) {
+    loadError = err instanceof Error ? err.message : "Couldn't load insights.";
+  }
+
+  return (
+    <>
+      <TopBar title="Insights / समझ" subtitle="What your bills say about your customers" />
+      <div className="mx-auto w-full max-w-3xl flex-1 space-y-4 p-4 sm:p-8">
+        {loadError || !insight ? (
+          <Card>
+            <CardContent className="p-5 text-sm text-danger-600">{loadError ?? "Couldn't load insights."}</CardContent>
+          </Card>
+        ) : insight.customers.every((c) => c.occasions === 0) ? (
+          <EmptyState />
+        ) : (
+          <InsightsBody insight={insight} />
+        )}
+      </div>
+    </>
+  );
+}
+
+function EmptyState() {
+  return (
+    <Card>
+      <CardContent className="space-y-3 p-6 text-center">
+        <Sparkles className="mx-auto h-8 w-8 text-brand-500" />
+        <p className="text-lg font-semibold">Insights start with your first bills</p>
+        <p className="text-sm text-muted-foreground">
+          Bill customers at the counter or import your customer list. Accelio learns each customer&apos;s rhythm from their
+          visits and shows who to remind here.
+        </p>
+        <div className="flex flex-col justify-center gap-2 sm:flex-row">
+          <Link href="/counter" className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white">
+            Make a bill
+          </Link>
+          <Link href="/customers/import" className="inline-flex min-h-11 items-center justify-center rounded-lg border border-border px-4 text-sm font-semibold">
+            Import customers
+          </Link>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+

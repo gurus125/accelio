@@ -169,6 +169,16 @@ connection), refreshes their review status, or lets you mark one approved
 if you created it yourself in WhatsApp Manager. The send dialog shows the
 exact text that will go out, and why.
 
+## Accelio Intelligence (Insights)
+
+`/insights` (owner only, "Insights" in the menu) shows what the salon's own bills say. The engine is pure TypeScript in `src/lib/intelligence` (tested in `scripts/intelligence-tests.ts`): statistics learned from the salon's bills, not a chatbot.
+
+- **Service knowledge** (`knowledge.ts`): men's salon, parlour and unisex services with normal return ranges, who they're for, which are private (discreet), what goes together, and the spellings staff type ("cutting", "dari", "chul kata", "bhuru", "fesiyal", "rica"…).
+- **Learned cycles** (`models.ts`, `engine.ts`): each customer's rhythm per service, blended with this salon's measured cycle once 5+ customers repeat a service (else the owner's return days in Settings, else the standard). Gives a due window, not a single day.
+- **Still with us**: the probability a customer hasn't left, given their visits and how long it's been. Allows for an occasional skipped cycle, and a customer counts as still yours if any of their service rhythms says so.
+- **Who to remind today**: ranked by expected extra ₹ = average bill × still-with-us × reminder effect × timing. Skips customers without consent or messaged in the last 7 days. The reminder effect comes from the Money back hold-back group once it has 20+ customers on each side (else 15%).
+- **Also**: regulars slipping away (with a call button), status mix, this salon's real cycles vs the standard, staff "came back" rate, slow weekdays, yesterday and last-7-days pulse, and services often done together.
+
 ## Homepage (photos and videos)
 
 The public homepage (`src/app/page.tsx`, sections in `src/components/marketing/home`) is written for salons and parlours in Kolkata.

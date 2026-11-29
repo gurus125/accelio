@@ -27,9 +27,9 @@ export interface StaffInsight {
   sales90: number;
   visits90: number;
   averageTicket: number | null;
-  /** Customers they served whose normal return window has passed. */
+  /** Customers whose latest visit with them is older than their normal return window. */
   eligible: number;
-  /** Of those, how many came back in time. */
+  /** Of those, how many came back in time after it. */
   returned: number;
   /** returned / eligible, when eligible >= MIN_STAFF_ELIGIBLE. */
   retention: number | null;
@@ -46,12 +46,14 @@ export interface WeekdayProfile {
 }
 
 export interface Pulse {
-  today: DateKey;
-  todaySales: number;
-  todayVisits: number;
-  /** Median sales on the same weekday over the previous 8 weeks. */
+  /** Yesterday: the last complete business day. */
+  day: DateKey;
+  daySales: number;
+  dayVisits: number;
+  /** Median sales on the same weekday over the 8 weeks before. */
   usualSales: number | null;
   changePct: number | null;
+  /** The last 7 complete days. */
   last7Sales: number;
   /** Average 7-day sales over the 4 weeks before that. */
   usual7Sales: number | null;
@@ -215,12 +217,13 @@ export function staffInsights(visits: IntelVisit[], insights: CustomerInsight[],
       if (!insight?.cycle) continue;
       const window = Math.round(insight.cycle.high * 1.25);
       const all = datesByCustomer.get(customerId) ?? [];
-      // Judge each time they served this customer, once the window has passed.
-      for (const served of servedDays) {
-        if (daysBetweenDateKeys(served, today) <= window) continue;
+      // Judge the latest time they served this customer, once its window has
+      // passed: did the customer come back after that, in time?
+      const latest = [...servedDays].sort().pop() as DateKey;
+      if (daysBetweenDateKeys(latest, today) > window) {
         eligible++;
-        const next = all.find((d) => d > served);
-        if (next && daysBetweenDateKeys(served, next) <= window) returned++;
+        const next = all.find((d) => d > latest);
+        if (next && daysBetweenDateKeys(latest, next) <= window) returned++;
       }
     }
     const visits90 = a.visitDays.size;
@@ -306,29 +309,31 @@ export function pulse(occasionsByCustomer: Map<string, Occasion[]>, ctx: IntelCo
     }
   }
 
+  // Today isn't over yet, so compare complete days only.
+  const day = addDaysToDateKey(today, -1);
   const sameWeekday: number[] = [];
   for (let w = 1; w <= 8; w++) {
-    const d = addDaysToDateKey(today, -7 * w);
+    const d = addDaysToDateKey(day, -7 * w);
     if (firstDay && d >= firstDay) sameWeekday.push(salesByDay.get(d) ?? 0);
   }
   const usualSales = sameWeekday.length >= 3 ? (median(sameWeekday) as number) : null;
-  const todaySales = salesByDay.get(today) ?? 0;
+  const daySales = salesByDay.get(day) ?? 0;
 
   const sumRange = (fromDaysAgo: number, toDaysAgo: number) => {
     let s = 0;
     for (let i = fromDaysAgo; i >= toDaysAgo; i--) s += salesByDay.get(addDaysToDateKey(today, -i)) ?? 0;
     return s;
   };
-  const last7Sales = sumRange(6, 0);
-  const coversPrior4Weeks = firstDay != null && firstDay <= addDaysToDateKey(today, -34);
-  const usual7Sales = coversPrior4Weeks ? sumRange(34, 7) / 4 : null;
+  const last7Sales = sumRange(7, 1);
+  const coversPrior4Weeks = firstDay != null && firstDay <= addDaysToDateKey(today, -35);
+  const usual7Sales = coversPrior4Weeks ? sumRange(35, 8) / 4 : null;
 
   return {
-    today,
-    todaySales,
-    todayVisits: visitsByDay.get(today) ?? 0,
+    day,
+    daySales,
+    dayVisits: visitsByDay.get(day) ?? 0,
     usualSales,
-    changePct: usualSales && usualSales > 0 ? (todaySales - usualSales) / usualSales : null,
+    changePct: usualSales && usualSales > 0 ? (daySales - usualSales) / usualSales : null,
     last7Sales,
     usual7Sales,
     change7Pct: usual7Sales && usual7Sales > 0 ? (last7Sales - usual7Sales) / usual7Sales : null,

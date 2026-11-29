@@ -372,8 +372,18 @@ export function analyzeCustomer({ customer, visits, ctx, learned }: AnalyzeCusto
     ? { typical: anchorCycle.days, min: Math.max(1, anchorCycle.low * 0.8), max: anchorCycle.high * 1.3, source: anchorCycle.source === "salon" ? "salon" : anchorCycle.source === "owner" ? "owner" : "standard" }
     : GENERAL_PRIOR;
   const cycle = estimateCycle(gapsBetween(dates), overallPrior);
-  const alive = stillWithUs(daysSince, cycle, occasions.length);
-  const status = returnStatus(daysSince, cycle, alive);
+  // A customer is still yours if ANY of their rhythms says so: someone who
+  // trims their beard every 12 days but is only just due a haircut hasn't left.
+  let alive = stillWithUs(daysSince, cycle, occasions.length);
+  let status = returnStatus(daysSince, cycle, alive);
+  for (const s of services) {
+    if (!s.cycle) continue;
+    const a = stillWithUs(s.daysSince, s.cycle, s.occasions);
+    if (a > alive) {
+      alive = a;
+      status = returnStatus(s.daysSince, s.cycle, a);
+    }
+  }
   const visitsPerYear = Math.min(52, 365 / cycle.days);
   const ticket = averageTicket ?? 0;
 

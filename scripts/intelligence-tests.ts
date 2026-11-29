@@ -203,6 +203,15 @@ test("no consent or recently messaged blocks a reminder", () => {
   assert.match(recent.blockedReason ?? "", /2 days ago/);
 });
 
+test("a regular is still yours if any of their rhythms says so", () => {
+  const v: IntelVisit[] = [];
+  for (let ago = 35; ago <= 400; ago += 12) v.push(visit("two", ago, "Beard trim", 100));
+  for (let ago = 35; ago <= 400; ago += 30) v.push(visit("two", ago, "Haircut", 250));
+  const i = analyzeCustomer({ customer: customer("two"), visits: v, ctx, learned: new Map() });
+  assert.ok(i.stillWithUs > 0.6, `still with us ${i.stillWithUs}`);
+  assert.notEqual(i.status, "lost");
+});
+
 test("someone who just came isn't reminded", () => {
   const v = [visit("e", 60, "Haircut"), visit("e", 31, "Haircut"), visit("e", 2, "Haircut")];
   const i = analyzeCustomer({ customer: customer("e"), visits: v, ctx, learned: new Map() });
@@ -268,23 +277,27 @@ test("staff retention counts customers who came back in time", () => {
     visits.push(visit(`s${c}`, 200, "Haircut", 200, "Rahul"));
     visits.push(visit(`s${c}`, 172, "Haircut", 200, "Rahul"));
     visits.push(visit(`s${c}`, 144, "Haircut", 200, "Rahul"));
-    if (c < 3) visits.push(visit(`s${c}`, 116, "Haircut", 200, "Rahul"));
+    if (c < 3) visits.push(visit(`s${c}`, 116, "Haircut", 200, "Priya"));
   }
   const b = analyzeBusiness({ customers, visits, ctx });
+  // Half of Rahul's customers came back after his last visit with them; half never did.
   const rahul = staffInsights(visits, b.customers, ctx).find((s) => s.staff === "Rahul");
   assert.ok(rahul);
-  assert.ok((rahul?.eligible ?? 0) >= 5);
-  assert.ok(rahul?.retention != null && rahul.retention > 0.5 && rahul.retention < 1, `retention ${rahul?.retention}`);
+  assert.equal(rahul?.eligible, 6);
+  assert.equal(rahul?.returned, 3);
+  assert.equal(rahul?.retention, 0.5);
   assert.equal(rahul?.regulars, 6);
 });
 
-test("pulse compares today with the usual same weekday", () => {
+test("pulse compares yesterday with the usual same weekday", () => {
   const customers = [customer("p")];
   const visits: IntelVisit[] = [];
-  for (let w = 1; w <= 8; w++) visits.push({ customerId: "p", at: daysAgo(7 * w), service: "Haircut", amount: 1000, billId: null, staff: null });
-  visits.push({ customerId: "p", at: daysAgo(0, 6), service: "Haircut", amount: 500, billId: null, staff: null });
+  for (let w = 1; w <= 8; w++) visits.push({ customerId: "p", at: daysAgo(1 + 7 * w), service: "Haircut", amount: 1000, billId: null, staff: null });
+  visits.push({ customerId: "p", at: daysAgo(1, 6), service: "Haircut", amount: 500, billId: null, staff: null });
+  visits.push({ customerId: "p", at: daysAgo(0, 6), service: "Haircut", amount: 9999, billId: null, staff: null }); // today: ignored
   const b = analyzeBusiness({ customers, visits, ctx });
-  assert.equal(b.pulse.todaySales, 500);
+  assert.equal(b.pulse.day, "2026-11-28");
+  assert.equal(b.pulse.daySales, 500);
   assert.equal(b.pulse.usualSales, 1000);
   assert.ok(Math.abs((b.pulse.changePct ?? 0) + 0.5) < 1e-9);
 });

@@ -6,6 +6,7 @@ import { isSupabaseConfigured, env } from "@/lib/config";
 const PROTECTED_PREFIXES = [
   "/dashboard",
   "/opportunities",
+  "/insights",
   "/customers",
   "/campaigns",
   "/activity",
