@@ -114,6 +114,8 @@ export const UI_TRANSLATIONS: Record<string, Pair> = {
   "New customers: the second visit": { hi: "नए ग्राहक: दूसरी विज़िट", bn: "নতুন গ্রাহক: দ্বিতীয় ভিজিট" },
   "Customers loyal to one staff member": { hi: "एक ही स्टाफ के पक्के ग्राहक", bn: "একজন স্টাফের বাঁধা গ্রাহক" },
 
+  "What Accelio learned from your messages": { hi: "आपके मैसेज से Accelio ने क्या सीखा", bn: "আপনার মেসেজ থেকে Accelio কী শিখল" },
+
   // Settings
   "Screen language": { hi: "स्क्रीन की भाषा", bn: "স্ক্রিনের ভাষা" },
   "Message language": { hi: "मैसेज की भाषा", bn: "মেসেজের ভাষা" },

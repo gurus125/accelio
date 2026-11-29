@@ -3,15 +3,16 @@ import { createClient } from "@/lib/supabase/server";
 import { fetchAllPages, fetchAllPagesParallel } from "@/lib/supabase/paginate";
 import { listCustomers } from "@/lib/customers/queries";
 import { canMessageCustomer } from "@/lib/consent";
-import { addDaysToDateKey, businessDateKey, getBusinessTimeZone, zonedTimeToUtc } from "@/lib/dates";
+import { addDaysToDateKey, businessDateKey, getBusinessTimeZone, getZonedParts, zonedTimeToUtc } from "@/lib/dates";
 import { estimateMoneyBack, type MoneyBackCounts } from "@/lib/proof/money-back";
 import { REACTIVATION_ATTRIBUTION_DAYS } from "@/lib/analytics/reactivation";
 import type { BusinessRow } from "@/types/database";
 import { chunk } from "@/lib/supabase/paginate";
 import type { CustomerRow } from "@/types/database";
 import { normalizeServiceName } from "./knowledge";
-import { analyzeBusiness, type BusinessInsight } from "./business";
-import { analyzeCustomer, type CustomerInsight, type IntelContext, type IntelCustomer, type IntelVisit } from "./engine";
+import { analyzeBusiness, summarizeCustomers, type BusinessInsight } from "./business";
+import { bestSendTime, learnFromHistory, type AssignmentRow, type SentMessage, type StoredLearning } from "./learning";
+import { analyzeCustomer, applyLearning, type CustomerInsight, type IntelContext, type IntelCustomer, type IntelVisit } from "./engine";
 import { loadLearnedCycles, saveLearnedCycles } from "./cycle-store";
 import { applyServiceAliases, checkDataQuality } from "./data-quality";
 import { RATING_REPLIES, parseRating, type SalonSignals } from "./signals";
@@ -53,6 +54,12 @@ export interface IntelInputs {
   customerRows: CustomerRow[];
   visits: IntelVisit[];
   ctx: IntelContext;
+  /** Past sends, hold-back assignments and reply times, for learning. */
+  history: {
+    messages: SentMessage[];
+    assignments: AssignmentRow[];
+    replyHours: Map<string, number[]>;
+  };
 }
 
 interface LoadOptions {
@@ -93,7 +100,8 @@ export async function loadIntelInputs(business: BusinessRow, options: LoadOption
       .order("id")
       .range(from, to);
 
-  const [customerRows, events, items, messages, ownerReturnDays, aliases, measuredUplift, discountedBills, ratingRows, inactiveStaff, lastBacktest] = await Promise.all([
+  const learnSince = zonedTimeToUtc(addDaysToDateKey(today, -LEARNING_DAYS), "00:00", timeZone).toISOString();
+  const [customerRows, events, items, messages, ownerReturnDays, aliases, measuredUplift, discountedBills, ratingRows, inactiveStaff, lastBacktest, history] = await Promise.all([
     listCustomers(business.id, supabase),
     // Rows added between the count and the read are picked up next time.
     visitCount != null ? fetchAllPagesParallel<VisitEventRow>(visitPage, visitCount) : fetchAllPages<VisitEventRow>(visitPage),
@@ -127,6 +135,7 @@ export async function loadIntelInputs(business: BusinessRow, options: LoadOption
     loadRatings(supabase, business.id, timeZone, now),
     loadInactiveStaff(supabase, business.id),
     loadLatestBacktest(supabase, business.id),
+    loadLearningHistory(supabase, business.id, learnSince, timeZone),
   ]);
   const discounted = new Set(discountedBills.map((b) => b.id));
 
@@ -168,7 +177,7 @@ export async function loadIntelInputs(business: BusinessRow, options: LoadOption
     inactiveStaff,
     adjustRanges: shouldAdjustRanges(lastBacktest),
   };
-  return { customers, customerRows, visits, ctx };
+  return { customers, customerRows, visits, ctx, history };
 }
 
 export function toIntelCustomer(c: CustomerRow, lastMessagedAt: string | null): IntelCustomer {
@@ -195,8 +204,8 @@ export async function loadBusinessInsight(
   } = {}
 ): Promise<BusinessInsight> {
   const supabase = options.supabase ?? createClient();
-  const { customers, visits, ctx } = await loadIntelInputs(business, { ...options, supabase });
-  const insight = analyzeBusiness({ customers, visits, ctx, remindLimit: options.remindLimit ?? 20 });
+  const inputs = await loadIntelInputs(business, { ...options, supabase });
+  const insight = analyzeWithLearning(inputs, options.remindLimit ?? 20);
   if (options.saveCycles !== false) await saveLearnedCycles(supabase, business.id, insight.learnedCycles);
   return insight;
 }
@@ -247,6 +256,97 @@ async function loadInactiveStaff(supabase: SupabaseClient, businessId: string): 
   return (data as { name: string }[]).map((r) => r.name);
 }
 
+/** How far back sends and hold-back results are read for learning. */
+const LEARNING_DAYS = 180;
+
+/**
+ * Full analysis plus what Accelio learned from past sends: each customer's
+ * best send hour, and the reminder effect measured for their group.
+ */
+export function analyzeWithLearning(inputs: IntelInputs, remindLimit = 20): BusinessInsight {
+  const insight = analyzeBusiness({ customers: inputs.customers, visits: inputs.visits, ctx: inputs.ctx, remindLimit });
+  const visitsByCustomer = new Map<string, { date: string; amount: number }[]>();
+  for (const v of inputs.visits) {
+    const d = businessDateKey(new Date(v.at), inputs.ctx.timeZone);
+    const list = visitsByCustomer.get(v.customerId) ?? [];
+    const last = list[list.length - 1];
+    if (last && last.date === d) last.amount += v.amount ?? 0;
+    else list.push({ date: d, amount: v.amount ?? 0 });
+    visitsByCustomer.set(v.customerId, list);
+  }
+  for (const list of visitsByCustomer.values()) list.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  const { learning, sendTimes } = learnFromHistory({
+    messages: inputs.history.messages,
+    assignments: inputs.history.assignments,
+    replyHours: inputs.history.replyHours,
+    customers: insight.customers.map((c) => ({ id: c.customer.id, segment: c.segment ?? null, usualTime: c.usualTime, averageTicket: c.averageTicket })),
+    visitsByCustomer,
+    timeZone: inputs.ctx.timeZone,
+    today: businessDateKey(inputs.ctx.now, inputs.ctx.timeZone),
+  });
+  const customers = insight.customers.map((c) => applyLearning(c, learning, sendTimes.get(c.customer.id), inputs.ctx));
+  return { ...insight, ...summarizeCustomers(customers, remindLimit), learning };
+}
+
+/** Outreach sent, hold-back assignments and customers' reply hours (best effort: empty if a table is missing). */
+async function loadLearningHistory(
+  supabase: SupabaseClient,
+  businessId: string,
+  since: string,
+  timeZone: string
+): Promise<IntelInputs["history"]> {
+  const empty: IntelInputs["history"] = { messages: [], assignments: [], replyHours: new Map() };
+  try {
+    const [msgs, assigns, replies] = await Promise.all([
+      fetchAllPages<{ customer_id: string; sent_at: string; template_name: string | null; content: string | null; opportunity_type: string | null }>((from, to) =>
+        supabase
+          .from("messages")
+          .select("customer_id, sent_at, template_name, content, opportunity_type")
+          .eq("business_id", businessId)
+          .eq("status", "sent")
+          .not("customer_id", "is", null)
+          .gte("sent_at", since)
+          .order("id")
+          .range(from, to)
+      ),
+      fetchAllPages<{ customer_id: string; group_name: "messaged" | "held_back"; assigned_at: string; messaged_at: string | null; segment?: string | null }>((from, to) =>
+        supabase
+          .from("reminder_assignments")
+          .select("*")
+          .eq("business_id", businessId)
+          .gte("assigned_at", since)
+          .order("id")
+          .range(from, to)
+      ).catch(() => []),
+      fetchAllPages<{ customer_id: string | null; received_at: string }>((from, to) =>
+        supabase
+          .from("customer_messages")
+          .select("customer_id, received_at")
+          .eq("business_id", businessId)
+          .not("customer_id", "is", null)
+          .gte("received_at", since)
+          .order("id")
+          .range(from, to)
+      ).catch(() => []),
+    ]);
+    const replyHours = new Map<string, number[]>();
+    for (const r of replies) {
+      if (!r.customer_id) continue;
+      const list = replyHours.get(r.customer_id) ?? [];
+      list.push(getZonedParts(new Date(r.received_at), timeZone).hour);
+      replyHours.set(r.customer_id, list);
+    }
+    return {
+      messages: msgs.map((m) => ({ customerId: m.customer_id, sentAt: m.sent_at, templateName: m.template_name, content: m.content, opportunityType: m.opportunity_type })),
+      assignments: assigns.map((a) => ({ customerId: a.customer_id, group: a.group_name, assignedAt: a.assigned_at, messagedAt: a.messaged_at, segment: a.segment ?? null })),
+      replyHours,
+    };
+  } catch (err) {
+    console.warn("[intelligence] Couldn't load send history for learning:", err instanceof Error ? err.message : err);
+    return empty;
+  }
+}
+
 /** Owner-set return days by normalized service name: the price list first, then the older per-service settings. */
 async function loadOwnerReturnDays(supabase: SupabaseClient, businessId: string): Promise<Record<string, number>> {
   const [services, baselines] = await Promise.all([
@@ -288,7 +388,7 @@ export async function refreshInsightCache(
   const supabase = options.supabase ?? createClient();
   const now = options.now ?? new Date();
   const inputs = await loadIntelInputs(business, { supabase, now });
-  const insight = analyzeBusiness({ customers: inputs.customers, visits: inputs.visits, ctx: inputs.ctx, remindLimit: options.remindLimit ?? 20 });
+  const insight = analyzeWithLearning(inputs, options.remindLimit ?? 20);
   const quality = checkDataQuality({ visits: inputs.visits, timeZone: inputs.ctx.timeZone });
   const backtest = options.withBacktest ? runBacktest({ customers: inputs.customers, visits: inputs.visits, ctx: inputs.ctx }) : null;
 
@@ -478,13 +578,20 @@ export async function refreshCustomerInsight(business: BusinessRow, customerId: 
       },
       learned,
     });
+    const storedLearning = (snapshot?.summary as { learning?: StoredLearning | null } | undefined)?.learning ?? null;
+    const learnedInsight = applyLearning(
+      insight,
+      storedLearning,
+      bestSendTime({ replyHours: [], usualVisitTime: insight.usualTime, salonBestBand: storedLearning?.salonBestBand ?? null }),
+      {}
+    );
     const flags = checkDataQuality({ visits, timeZone }).customerFlags.get(customerId) ?? [];
-    if (insight.occasions > 0) {
-      await supabase.from("customer_insights").upsert(toInsightRow(business.id, insight, now.toISOString(), flags), { onConflict: "business_id,customer_id" });
+    if (learnedInsight.occasions > 0) {
+      await supabase.from("customer_insights").upsert(toInsightRow(business.id, learnedInsight, now.toISOString(), flags), { onConflict: "business_id,customer_id" });
     } else {
       await supabase.from("customer_insights").delete().eq("business_id", business.id).eq("customer_id", customerId);
     }
-    return insight;
+    return learnedInsight;
   } catch (err) {
     console.warn("[intelligence] Couldn't refresh customer insight:", err instanceof Error ? err.message : err);
     return null;

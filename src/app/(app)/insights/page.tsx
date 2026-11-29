@@ -10,6 +10,9 @@ import { getBusinessInsight, loadRecentSnapshots, loadTodaySnapshot } from "@/li
 import { createClient } from "@/lib/supabase/server";
 import { EngineHealthCard } from "@/components/insights/engine-health-card";
 import { SignalsCards } from "@/components/insights/signals-cards";
+import { LearningCard } from "@/components/insights/learning-card";
+import { monthEndOf, planAllowance, type AllowancePlan } from "@/lib/intelligence/learning";
+import { getRemainingWhatsAppMessageQuota } from "@/lib/billing/limits";
 import type { InsightSnapshotRow } from "@/lib/intelligence/cache";
 import type { BusinessInsight } from "@/lib/intelligence/business";
 import { ComingUpCard } from "@/components/insights/coming-up-card";
@@ -36,8 +39,19 @@ export default async function InsightsPage() {
   let loadError: string | null = null;
   let snapshot: InsightSnapshotRow | null = null;
   let history: InsightSnapshotRow[] = [];
+  let allowance: AllowancePlan | null = null;
   try {
     insight = await getBusinessInsight(membership.business);
+    const remaining = await getRemainingWhatsAppMessageQuota(membership.business.id).catch(() => null);
+    if (remaining != null && Number.isFinite(remaining)) {
+      const todayKey = businessDateKey(new Date(), getBusinessTimeZone(membership.business));
+      allowance = planAllowance(
+        insight.customers.map((c) => ({ reminderPotential: c.reminderPotential, canMessage: c.customer.canMessage, nextFrom: c.nextVisit?.from ?? null, status: c.status })),
+        remaining,
+        todayKey,
+        monthEndOf(todayKey)
+      );
+    }
     const supabase = createClient();
     [snapshot, history] = await Promise.all([
       loadTodaySnapshot(supabase, membership.business),
@@ -54,7 +68,7 @@ export default async function InsightsPage() {
     <>
       <TopBar title="Insights" subtitle="What your bills say about your customers" />
       <div className="mx-auto w-full max-w-3xl flex-1 space-y-4 p-4 sm:p-8">
-        <ComingUpCard moments={moments} />
+        <ComingUpCard moments={moments} offerTip={insight?.learning?.offer?.reason ?? null} />
         {loadError || !insight ? (
           <Card>
             <CardContent className="p-5 text-sm text-danger-600">{loadError ?? "Couldn't load insights."}</CardContent>
@@ -65,6 +79,7 @@ export default async function InsightsPage() {
           <>
             <InsightsBody insight={insight} />
             <SignalsCards insight={insight} timeZone={getBusinessTimeZone(membership.business)} />
+            <LearningCard learning={insight.learning} allowance={allowance} />
             <EngineHealthCard snapshot={snapshot} history={history} />
           </>
         )}

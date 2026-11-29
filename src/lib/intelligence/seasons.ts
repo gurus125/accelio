@@ -11,6 +11,7 @@
  */
 
 import type { CustomerInsight } from "./engine";
+import { COMING_ANYWAY_CHANCE } from "./learning";
 import { normalizePhoneForWhatsApp } from "@/lib/whatsapp/phone";
 
 export type SalonKind = "salon" | "parlour" | "unisex";
@@ -197,6 +198,8 @@ export function pickForMoment(insights: CustomerInsight[], moment: Moment, limit
   return insights
     .filter((i) => i.occasions > 0 && i.customer.canMessage && normalizePhoneForWhatsApp(i.customer.phone))
     .filter((i) => i.stillWithUs >= 0.3)
+    // Don't spend an offer (and a discount) on someone coming back this week anyway.
+    .filter((i) => !(i.returnThisWeek >= COMING_ANYWAY_CHANCE && (i.status === "due_soon" || i.status === "due" || i.status === "early")))
     .filter((i) =>
       moment.audience === "all" ? true : moment.audience === "women" ? i.customer.gender !== "male" : i.customer.gender !== "female"
     )

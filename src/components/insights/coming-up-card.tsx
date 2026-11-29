@@ -22,7 +22,7 @@ function phaseBadge(m: UpcomingMoment) {
 }
 
 /** Accelio Intelligence: festivals and wedding seasons coming up, with a one-tap offer campaign. */
-export function ComingUpCard({ moments }: { moments: UpcomingMoment[] }) {
+export function ComingUpCard({ moments, offerTip }: { moments: UpcomingMoment[]; offerTip?: string | null }) {
   const [open, setOpen] = React.useState<string | null>(moments.find((m) => m.phase !== "plan")?.key ?? null);
   if (moments.length === 0) return null;
   return (
@@ -35,14 +35,14 @@ export function ComingUpCard({ moments }: { moments: UpcomingMoment[] }) {
       </CardHeader>
       <CardContent className="space-y-2">
         {moments.map((m) => (
-          <MomentRow key={m.key} m={m} open={open === m.key} onToggle={() => setOpen(open === m.key ? null : m.key)} />
+          <MomentRow key={m.key} m={m} offerTip={offerTip ?? null} open={open === m.key} onToggle={() => setOpen(open === m.key ? null : m.key)} />
         ))}
       </CardContent>
     </Card>
   );
 }
 
-function MomentRow({ m, open, onToggle }: { m: UpcomingMoment; open: boolean; onToggle: () => void }) {
+function MomentRow({ m, open, onToggle, offerTip }: { m: UpcomingMoment; open: boolean; onToggle: () => void; offerTip: string | null }) {
   const router = useRouter();
   const [offer, setOffer] = React.useState(m.offer);
   const [busy, setBusy] = React.useState(false);
@@ -92,6 +92,8 @@ function MomentRow({ m, open, onToggle }: { m: UpcomingMoment; open: boolean; on
             />
             <span className="text-xs text-muted-foreground">Goes into your approved offer template. You review the campaign before anything is sent.</span>
           </label>
+          {offerTip && <p className="rounded-lg bg-brand-50 p-2.5 text-sm text-brand-800">🎯 {offerTip}</p>}
+          <p className="text-xs text-muted-foreground">Customers likely to come this week anyway are left out, so the discount goes to people who need a reason.</p>
           <InlineError message={error} />
           <Button className="min-h-11 w-full sm:w-auto" onClick={create} disabled={busy}>
             {busy ? "Creating…" : "Create offer campaign"}

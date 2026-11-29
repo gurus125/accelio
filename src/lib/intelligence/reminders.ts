@@ -44,6 +44,10 @@ export interface ReminderPick {
   gain: number;
   /** What a visit is usually worth (for the digest's "about ₹X"). */
   estimatedValue: number;
+  /** Customer group, recorded with the hold-back assignment. */
+  segment: string | null;
+  /** Local hour to send from (their best time), if known. */
+  sendHour: number | null;
 }
 
 export interface DeferredPick extends ReminderPick {
@@ -58,13 +62,15 @@ export interface PickRemindersOptions {
   limit?: number;
   /** Max days to wait for a customer's best day. Default 3. */
   maxWaitDays?: number;
+  /** Skip anyone whose expected gain is below this (keeps the month's messages for better picks). */
+  minGain?: number;
 }
 
 const SENDABLE: ReturnStatus[] = ["due", "overdue", "slipping"];
 const DAY_MS = 86400000;
 
 export function pickReminders(insights: CustomerInsight[], options: PickRemindersOptions): { send: ReminderPick[]; deferred: DeferredPick[] } {
-  const { now, timeZone, outreach, limit = 300, maxWaitDays = 3 } = options;
+  const { now, timeZone, outreach, limit = 300, maxWaitDays = 3, minGain = 0 } = options;
   const today = getZonedParts(now, timeZone).weekday;
   const send: ReminderPick[] = [];
   const deferred: DeferredPick[] = [];
@@ -82,6 +88,7 @@ export function pickReminders(insights: CustomerInsight[], options: PickReminder
       if (days < RECOMMENDATION_CONTACT_COOLDOWN_DAYS) continue;
     }
     if (insight.reminderGain <= 0) continue;
+    if (insight.reminderGain < minGain) continue;
 
     const best = bestReminderWeekday(insight);
     const isBestDay = best !== null && best === today;
@@ -100,6 +107,8 @@ export function pickReminders(insights: CustomerInsight[], options: PickReminder
       status: focus.status,
       gain: insight.reminderGain,
       estimatedValue: Math.max(0, Math.round(insight.averageTicket ?? focus.averageAmount ?? 0)),
+      segment: insight.segment ?? null,
+      sendHour: insight.sendHour ?? null,
     };
 
     // Just due (not late): wait for the day before their usual day, if soon
@@ -168,6 +177,8 @@ export function pickForDay(
       status: best.status,
       gain: best.score,
       estimatedValue: Math.max(0, Math.round(insight.averageTicket ?? 0)),
+      segment: insight.segment ?? null,
+      sendHour: insight.sendHour ?? null,
       usualDay,
     });
   }

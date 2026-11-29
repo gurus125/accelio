@@ -111,10 +111,10 @@ Engine: predictions
 - [x] Staff loyalty risk.
 
 Engine: learning
-- [ ] Learn what works (message type, language, weekday, time, discount) and best send time.
-- [ ] Results per group (uplift by segment); skip people who'd come anyway.
-- [ ] Smart offers (smallest discount that works).
-- [ ] Message allowance optimiser.
+- [x] Learn what works (message type, language, weekday, time, discount) and best send time.
+- [x] Results per group (uplift by segment); skip people who'd come anyway.
+- [x] Smart offers (smallest discount that works).
+- [x] Message allowance optimiser.
 
 Owner intelligence and trust
 - [ ] Weekly health score and "what changed".

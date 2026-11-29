@@ -49,6 +49,7 @@ export function CustomerRhythmCard({ summary }: { summary: RhythmSummary }) {
         </p>
       )}
       {summary.secondVisit && <p className="mt-2 text-sm text-muted-foreground">{summary.secondVisit}</p>}
+      {summary.sendTime && <p className="mt-2 text-sm text-muted-foreground">{summary.sendTime}</p>}
       {summary.favouriteStaff && (
         <p className="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
           <UserRound className="h-4 w-4" /> Usually sees {summary.favouriteStaff}

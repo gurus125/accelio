@@ -190,6 +190,12 @@ exact text that will go out, and why.
 - **Customer groups in salon words**: Gold regular (top 20% value, 4+ visits), Regular, New (second visit matters), Came once, Big spender who comes rarely, Comes for offers (60%+ of visits had a discount), Slipping away, Probably lost.
 - **Second visit**: Accelio learns how soon this salon's new customers come back (median first → second gap, and the share who ever return) and nudges each first-timer a little before that. First-timers in the window are included in reminders even before they're "due"; consent, cooldown and the hold-back group still apply.
 - **Staff loyalty risk**: customers who see the same staff member 60%+ of the time. Insights lists them per staff member with ₹ a month, and flags them red when that staff member is inactive or away 14+ days.
+- **Learning from what we send** (`learning.ts`, Insights → "What Accelio learned from your messages"):
+  - *What works*: share of customers who came back within 14 days after each kind of message, language, weekday, time of day and discount size, smoothed so a few lucky sends can't win. These are observations; the hold-back comparison below measures what the reminder itself adds.
+  - *Best send time per customer*: when they usually reply (3+ replies), else the evening before a morning visitor / the morning of an afternoon or evening one, else the time the salon's customers respond to best. Shown on the customer card. Automated reminders wait for it when `SEND_AT_BEST_TIME=true` (only with a scheduler that runs at least hourly; see `.env.example`).
+  - *Results per group* (migration `0033` records each customer's group on their hold-back assignment): messaged vs held-back return rate per group once both sides have 20+. A group that comes back just as often without reminders (within 2 points, and half or more return anyway) stops getting them ("Comes back without reminders (measured)"); other groups' expected ₹ uses their own measured effect.
+  - *Smart offers*: the smallest discount that brought back about as many customers (90%+) as the best one, suggested next to festival offers; customers likely to come this week anyway are left out of festival offers.
+  - *Message allowance*: "Your 640 messages left this month → about ₹38,000 (estimated)". Customers due before month end are ranked by expected ₹; if there are more than messages, automated reminders skip anyone below the cut-off, and Insights shows what a top-up would add.
 - **Data check** (`/insights/data-check`, `data-quality.ts`): finds double entries, imports that put one date on most customers, the same service under different names, and names Accelio doesn't recognise. One tap merges names or maps an unknown name to a known service; these fixes are stored as `service_aliases` and applied when reading, so bills are never rewritten. Customers with thin or suspect history are marked "early guess" and an import-date customer is never counted as due.
 
 ## Bengali (বাংলা)
@@ -216,6 +222,9 @@ The public homepage (`src/app/page.tsx`, sections in `src/components/marketing/h
 - **Customer export**: Customers → "Export CSV" (owners) downloads the salon's customer list.
 
 ## Environment variables
+
+`SEND_AT_BEST_TIME` (optional, `true` or empty): send each automated reminder at the customer's best time of day. Only with a scheduler that runs at least hourly through the day.
+
 
 Copy `.env.example` to `.env.local` and fill in your own Supabase project's
 values (Supabase Dashboard → Project Settings → API):
