@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { InlineError } from "@/components/inline-error";
 import { createSeasonCampaign } from "@/lib/intelligence/actions";
 import type { UpcomingMoment } from "@/lib/intelligence/seasons";
+import { T } from "@/components/i18n/screen-language";
 
 function formatDay(key: string): string {
   return new Date(`${key}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
@@ -28,7 +29,7 @@ export function ComingUpCard({ moments }: { moments: UpcomingMoment[] }) {
     <Card>
       <CardHeader className="pb-2">
         <CardTitle className="flex items-center gap-2 text-base">
-          <CalendarHeart className="h-4 w-4 text-rose-500" /> Coming up / সামনে উৎসব
+          <CalendarHeart className="h-4 w-4 text-rose-500" /> <T>Coming up</T>
         </CardTitle>
         <p className="text-sm text-muted-foreground">Festivals and wedding seasons in Kolkata. Customers book 1–3 weeks ahead, so start early.</p>
       </CardHeader>
@@ -79,7 +80,9 @@ function MomentRow({ m, open, onToggle }: { m: UpcomingMoment; open: boolean; on
         <div className="space-y-3 border-t border-border p-3">
           <p className="text-sm text-muted-foreground">💡 {m.tip}</p>
           <label className="block text-sm">
-            <span className="font-medium">Offer / অফার</span>
+            <span className="font-medium">
+              <T>Offer</T>
+            </span>
             <textarea
               value={offer}
               onChange={(e) => setOffer(e.target.value)}

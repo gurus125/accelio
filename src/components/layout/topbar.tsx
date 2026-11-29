@@ -1,4 +1,5 @@
 import { Sparkles } from "lucide-react";
+import { T } from "@/components/i18n/screen-language";
 
 interface TopBarProps {
   title: string;
@@ -15,7 +16,9 @@ export function TopBar({ title, subtitle, action }: TopBarProps) {
         </div>
       </div>
       <div>
-        <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{title}</h1>
+        <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
+          <T>{title}</T>
+        </h1>
         {subtitle && <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>}
       </div>
       {action && <div className="shrink-0">{action}</div>}

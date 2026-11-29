@@ -41,7 +41,7 @@ export default async function InsightsPage() {
 
   return (
     <>
-      <TopBar title="Insights / समझ" subtitle="What your bills say about your customers" />
+      <TopBar title="Insights" subtitle="What your bills say about your customers" />
       <div className="mx-auto w-full max-w-3xl flex-1 space-y-4 p-4 sm:p-8">
         <ComingUpCard moments={moments} />
         {loadError || !insight ? (

@@ -11,9 +11,9 @@ export const SALON_TYPES = ["salon", "parlour", "unisex"] as const;
 export type SalonType = (typeof SALON_TYPES)[number];
 
 export const SALON_TYPE_LABELS: Record<SalonType, string> = {
-  salon: "Men's salon / सैलून",
-  parlour: "Beauty parlour / पार्लर",
-  unisex: "Unisex salon / यूनिसेक्स",
+  salon: "Men's salon",
+  parlour: "Beauty parlour",
+  unisex: "Unisex salon",
 };
 
 export interface PresetService {

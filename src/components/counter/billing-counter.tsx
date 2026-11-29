@@ -25,6 +25,7 @@ import { billShareText, whatsappShareLink } from "@/lib/counter/share";
 import { suggestAtCounter } from "@/lib/intelligence/counter";
 import type { ExpectedCustomer } from "@/lib/intelligence/expected";
 import { repeatLastVisitLines } from "@/lib/counter/quick";
+import { T, useT } from "@/components/i18n/screen-language";
 import type { CounterCustomerCard, CounterSearchResult } from "@/lib/counter/queries";
 import type { BillRow, ServiceRow, StaffMemberRow } from "@/types/database";
 
@@ -37,6 +38,8 @@ interface BillingCounterProps {
   /** Milestone 4 — stamp card settings (target 0 = off). */
   stampSettings: StampSettings;
   sendWhatsAppBills: boolean;
+  /** Regulars likely to come in today (Accelio Intelligence). */
+  expected?: ExpectedCustomer[];
 }
 
 type Line = CounterBillLine & { key: string };
@@ -59,8 +62,8 @@ function savePrefs(prefs: { paymentMode?: PaymentMode; staffId?: string }) {
   }
 }
 
-function daysAgoLabel(iso: string | null, lang: StaffLanguage = "hi"): string {
-  if (!iso) return `No visits yet / ${STAFF_LABELS.firstTime[lang]}`;
+function daysAgoLabel(iso: string | null, t: (en: string) => string): string {
+  if (!iso) return t("No visits yet");
   const days = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000));
   return days === 0 ? "Today" : days === 1 ? "Yesterday" : `${days} days ago`;
 }
@@ -72,7 +75,9 @@ function daysAgoLabel(iso: string | null, lang: StaffLanguage = "hi"): string {
  * needs only a name (+ gender at parlours/unisex) on top of the number
  * already typed (target ~20 seconds).
  */
-export function BillingCounter({ services, staff, salonType, stampSettings, sendWhatsAppBills, businessName }: BillingCounterProps) {
+export function BillingCounter({ services, staff, salonType, stampSettings, sendWhatsAppBills, businessName, expected = [] }: BillingCounterProps) {
+  const t = useT();
+  const [numericSearch, setNumericSearch] = React.useState(true);
   const [mode, setMode] = React.useState<Mode>("search");
   const [query, setQuery] = React.useState("");
   const [results, setResults] = React.useState<CounterSearchResult[]>([]);
@@ -302,12 +307,12 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
               rel="noopener noreferrer"
               className="flex min-h-12 w-full items-center justify-center rounded-xl border border-success-500 px-4 text-sm font-semibold text-success-600 active:bg-success-50"
             >
-              Share bill on WhatsApp
+              <T>Share bill on WhatsApp</T>
             </a>
           ) : null;
         })()}
         <Button size="lg" className="h-14 w-full text-base" onClick={reset} autoFocus>
-          New bill / {L.newBill}
+          <T>New bill</T>
         </Button>
       </div>
     );
@@ -329,7 +334,7 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
               autoFocus
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder={`Phone or name / ${L.phoneOrName}`}
+              placeholder={t("Phone or name")}
               aria-label="Search customer by phone or name"
               className="h-14 pl-10 pr-16 text-lg"
               autoComplete="off"
@@ -349,7 +354,7 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
           </label>
           {query.trim() === "" && expected.length > 0 && (
             <div className="space-y-2">
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Expected today / आज आ सकते हैं</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground"><T>Expected today</T></p>
               <ul className="grid gap-2 sm:grid-cols-2">
                 {expected.map((e) => (
                   <li key={e.id}>
@@ -380,13 +385,17 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
             ))}
           </ul>
           <div className="grid grid-cols-2 gap-2">
-            <Button variant="secondary" className="h-14" onClick={() => setMode("new")}>
-              <UserPlus className="h-5 w-5" />
-              New customer
+            <Button variant="secondary" className="h-auto min-h-14 whitespace-normal py-2" onClick={() => setMode("new")}>
+              <UserPlus className="h-5 w-5 shrink-0" />
+              <span className="text-left leading-tight">
+                <T>New customer</T>
+              </span>
             </Button>
-            <Button variant="ghost" className="h-14 border border-border" onClick={() => setMode("guest")}>
-              <UserX className="h-5 w-5" />
-              Guest bill
+            <Button variant="ghost" className="h-auto min-h-14 whitespace-normal border border-border py-2" onClick={() => setMode("guest")}>
+              <UserX className="h-5 w-5 shrink-0" />
+              <span className="text-left leading-tight">
+                <T>Guest bill</T>
+              </span>
             </Button>
           </div>
         </section>
@@ -395,7 +404,7 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
       {mode === "new" && (
         <section className="space-y-3 rounded-2xl border border-border bg-white p-4">
           <div className="flex items-center justify-between">
-            <h2 className="font-semibold">New customer / {L.newCustomer}</h2>
+            <h2 className="font-semibold"><T>New customer</T></h2>
             <button aria-label="Back" className="flex h-11 w-11 items-center justify-center" onClick={() => setMode("search")}>
               <X className="h-5 w-5" />
             </button>
@@ -404,11 +413,11 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             inputMode="tel"
-            placeholder={`Mobile number / ${L.mobile}`}
+            placeholder={t("Mobile number")}
             aria-label="Mobile number"
             className="h-12 text-base"
           />
-          <Input autoFocus value={newName} onChange={(e) => setNewName(e.target.value)} placeholder={`Name / ${L.name}`} aria-label="Name" className="h-12 text-base" />
+          <Input autoFocus value={newName} onChange={(e) => setNewName(e.target.value)} placeholder={t("Name")} aria-label="Name" className="h-12 text-base" />
           {needsGender && (
             <div className="grid grid-cols-3 gap-2" role="group" aria-label="Gender">
               {(["female", "male", "other"] as const).map((g) => (
@@ -417,17 +426,17 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
                   onClick={() => setNewGender(g)}
                   className={cn("h-12 rounded-xl border text-sm font-medium", newGender === g ? "border-brand-500 bg-brand-50 text-brand-700" : "border-border bg-white")}
                 >
-                  {g === "female" ? `Female / ${L.female}` : g === "male" ? `Male / ${L.male}` : "Other"}
+                  {g === "female" ? t("Female") : g === "male" ? t("Male") : t("Other")}
                 </button>
               ))}
             </div>
           )}
           <label className="flex min-h-11 items-start gap-3 text-sm">
             <input type="checkbox" className="mt-0.5 h-5 w-5 accent-brand-600" checked={newConsent} onChange={(e) => setNewConsent(e.target.checked)} />
-            <span>Agreed to WhatsApp reminders &amp; offers / {L.consent}</span>
+            <span><T>Agreed to WhatsApp reminders & offers</T></span>
           </label>
           <Button className="h-12 w-full" onClick={createNew} disabled={!newName.trim() || (needsGender && !newGender)}>
-            Continue to bill
+            <T>Continue to bill</T>
           </Button>
         </section>
       )}
@@ -446,11 +455,11 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
           </div>
           <dl className="grid grid-cols-2 gap-2 text-sm">
             <div>
-              <dt className="text-xs text-muted-foreground">Last visit</dt>
-              <dd className="font-medium">{daysAgoLabel(card.lastVisitAt, staffLanguage)}</dd>
+              <dt className="text-xs text-muted-foreground"><T>Last visit</T></dt>
+              <dd className="font-medium">{daysAgoLabel(card.lastVisitAt, t)}</dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">Visits</dt>
+              <dt className="text-xs text-muted-foreground"><T>Visits</T></dt>
               <dd className="font-medium">{card.visitCount}</dd>
             </div>
             {card.preferredStaff && (
@@ -492,7 +501,7 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
           )}
           {notesDraft === null ? (
             <button className="block min-h-11 w-full rounded-lg bg-muted/60 p-2 text-left text-sm" onClick={() => setNotesDraft(card.customer.notes ?? "")}>
-              📝 {card.customer.notes || <span className="text-muted-foreground">Add a note (e.g. colour shade) / {L.note}</span>}
+              📝 {card.customer.notes || <span className="text-muted-foreground"><T>Add a note (e.g. colour shade)</T></span>}
             </button>
           ) : (
             <div className="space-y-2">
@@ -512,7 +521,7 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
           )}
           {card.history.length > 0 && (
             <details className="text-sm">
-              <summary className="min-h-11 cursor-pointer py-2 text-muted-foreground">Service history / {L.history}</summary>
+              <summary className="min-h-11 cursor-pointer py-2 text-muted-foreground"><T>Service history</T></summary>
               <ul className="space-y-2">
                 {card.history.map((b) => (
                   <li key={b.id} className="rounded-lg border border-border p-2">
@@ -538,7 +547,7 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
             >
               <RotateCcw className="h-4 w-4 shrink-0" />
               <span className="min-w-0">
-                Repeat last visit / पिछली बार जैसा
+                <T>Repeat last visit</T>
                 <span className="block truncate text-xs font-normal text-brand-700/80">{repeatLines.map((q) => q.name).join(", ")}</span>
               </span>
             </button>
@@ -576,7 +585,7 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
       {billing && suggestions.length > 0 && (
         <section className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50/60 p-3" aria-label="Suggestions">
           <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-amber-800">
-            <Sparkles className="h-3.5 w-3.5" /> Accelio suggests / {L.suggests}
+            <Sparkles className="h-3.5 w-3.5" /> <T>Accelio suggests</T>
           </p>
           {suggestions.map((sug) => (
             <button
@@ -597,7 +606,7 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
       {/* 2. What did they have? */}
       {billing && (
         <section className="space-y-2">
-          <h3 className="text-sm font-medium text-muted-foreground">Services / {L.services}</h3>
+          <h3 className="text-sm font-medium text-muted-foreground"><T>Services</T></h3>
           {services.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               No price list yet. <Link className="text-brand-600 underline" href="/settings#services">Add services in Settings</Link>.
@@ -666,7 +675,7 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
                     }}
                     className="h-11 flex-1 rounded-lg border border-border bg-white px-2 text-sm"
                   >
-                    <option value="">Staff / {L.staff}…</option>
+                    <option value="">{t("Staff")}…</option>
                     {staff.map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.name}
@@ -681,14 +690,14 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
                   className="h-11"
                   value={l.note ?? ""}
                   onChange={(e) => updateLine(l.key, { note: e.target.value })}
-                  placeholder={`Note, e.g. shade 5.0 / ${L.note}`}
+                  placeholder={t("Note, e.g. shade 5.0")}
                 />
               )}
             </div>
           ))}
 
           <div className="flex items-center gap-2 pt-1">
-            <span className="text-sm text-muted-foreground">Discount</span>
+            <span className="text-sm text-muted-foreground"><T>Discount</T></span>
             <div className="flex rounded-lg border border-border" role="group" aria-label="Discount type">
               {(["amount", "percent"] as const).map((t) => (
                 <button key={t} onClick={() => setDiscountType(t)} className={cn("h-11 w-11 text-sm", discountType === t && "bg-muted font-semibold")}>
@@ -720,7 +729,7 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
               ))}
             </div>
             <Button className="h-14 w-full text-lg" onClick={submit} disabled={saving}>
-              {saving ? "Saving…" : `Save bill · ${formatINR(amountDue)}`}
+              {saving ? "Saving…" : `${t("Save bill")} · ${formatINR(amountDue)}`}
             </Button>
           </div>
         </div>

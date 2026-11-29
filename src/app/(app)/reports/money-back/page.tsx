@@ -54,7 +54,7 @@ export default async function MoneyBackPage({ searchParams }: { searchParams: { 
 
   return (
     <>
-      <TopBar title="Money back / वापस आई कमाई" />
+      <TopBar title="Money back" />
       <div className="mx-auto w-full max-w-2xl flex-1 space-y-4 p-4 sm:p-8">
         <div className="flex gap-2 overflow-x-auto" role="tablist">
           {RANGES.map((r) => (

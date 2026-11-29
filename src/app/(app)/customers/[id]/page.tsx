@@ -42,6 +42,7 @@ import { analyzeCustomer } from "@/lib/intelligence/engine";
 import { describeRhythm } from "@/lib/intelligence/describe";
 import { loadLearnedCycles } from "@/lib/intelligence/cycle-store";
 import { normalizeServiceName } from "@/lib/intelligence/knowledge";
+import { T } from "@/components/i18n/screen-language";
 
 const CAMPAIGN_RECIPIENT_STATUS_LABEL: Record<CampaignRecipientStatus, string> = {
   selected: "Selected",
@@ -233,7 +234,7 @@ export default async function CustomerProfilePage({ params }: { params: { id: st
 
         {bills.length > 0 && (
           <Card className="p-5">
-            <h3 className="text-sm font-semibold">Service history / सर्विस हिस्ट्री</h3>
+            <h3 className="text-sm font-semibold"><T>Service history</T></h3>
             {customer.notes && <p className="mt-2 rounded-lg bg-muted/60 p-2 text-sm">📝 {customer.notes}</p>}
             <ul className="mt-3 divide-y divide-border text-sm">
               {bills.map((b) => (

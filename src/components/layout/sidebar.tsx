@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { T } from "@/components/i18n/screen-language";
 import { NAV_ITEMS, SETTINGS_ITEM, TEAM_ITEM, BILLING_ITEM } from "./nav-items";
 import { BUSINESS } from "@/lib/mock-data";
 import { Avatar } from "@/components/ui/avatar";
@@ -55,8 +56,9 @@ export function Sidebar({ businessName = BUSINESS.name, email, role }: SidebarPr
               )}
             >
               <Icon className="h-4 w-4" />
-              <span className="flex-1">{item.label}</span>
-              <span className="text-[11px] font-normal text-muted-foreground/80">{item.hi}</span>
+              <span className="flex-1">
+                <T>{item.label}</T>
+              </span>
             </Link>
           );
         })}

@@ -6,6 +6,7 @@ import { WEEKDAY_NAMES, bestReminderWeekday, type CustomerInsight } from "@/lib/
 import { STATUS_LABELS, type ReturnStatus } from "@/lib/intelligence/models";
 import type { BusinessInsight } from "@/lib/intelligence/business";
 import { cn, formatINR } from "@/lib/utils";
+import { T } from "@/components/i18n/screen-language";
 
 const STATUS_ORDER: ReturnStatus[] = ["early", "due_soon", "due", "overdue", "slipping", "lost"];
 const STATUS_COLOR: Record<ReturnStatus, string> = {
@@ -51,7 +52,7 @@ export function InsightsBody({ insight }: { insight: BusinessInsight }) {
       {/* Who to remind */}
       <Card>
         <CardHeader className="pb-2">
-          <CardTitle className="text-base">Who to remind today / आज किसे याद दिलाएँ</CardTitle>
+          <CardTitle className="text-base"><T>Who to remind today</T></CardTitle>
           <p className="text-sm text-muted-foreground">
             Ranked by the ₹ a reminder is likely to bring back: how much they spend, how likely they are to still be your
             customer, and whether now is the right moment.
@@ -78,7 +79,7 @@ export function InsightsBody({ insight }: { insight: BusinessInsight }) {
       {slipping.length > 0 && (
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Regulars slipping away / पुराने ग्राहक दूर हो रहे हैं</CardTitle>
+            <CardTitle className="text-base"><T>Regulars slipping away</T></CardTitle>
             <p className="text-sm text-muted-foreground">Customers who came 3+ times and are now late. A personal call often works best.</p>
           </CardHeader>
           <CardContent className="space-y-2">
@@ -163,7 +164,9 @@ export function InsightsBody({ insight }: { insight: BusinessInsight }) {
       {insight.staff.length > 0 && (
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Staff / स्टाफ</CardTitle>
+            <CardTitle className="text-base">
+              <T>Staff</T>
+            </CardTitle>
             <p className="text-sm text-muted-foreground">
               &quot;Came back&quot; = customers who returned within their normal time after this person served them.
             </p>

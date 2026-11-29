@@ -1,0 +1,121 @@
+/**
+ * Screen language for staff and owners. Screens are written in English;
+ * a salon can choose to show a second language next to it
+ * ("New bill / নতুন বিল"). Settings -> Screen language. Pure.
+ *
+ * Customer WhatsApp messages are separate: they follow the WhatsApp
+ * message language (Settings -> WhatsApp templates).
+ */
+
+export type ScreenLanguage = "en" | "hi" | "bn";
+
+export const SCREEN_LANGUAGES: ScreenLanguage[] = ["en", "hi", "bn"];
+
+export const SCREEN_LANGUAGE_LABELS: Record<ScreenLanguage, string> = {
+  en: "English only",
+  hi: "English + हिन्दी (Hindi)",
+  bn: "English + বাংলা (Bengali)",
+};
+
+export function isScreenLanguage(value: unknown): value is ScreenLanguage {
+  return value === "en" || value === "hi" || value === "bn";
+}
+
+type Pair = { hi: string; bn: string };
+
+/** English label -> its Hindi and Bengali versions. Add new labels here. */
+export const UI_TRANSLATIONS: Record<string, Pair> = {
+  // Menu and page titles
+  Home: { hi: "होम", bn: "হোম" },
+  Today: { hi: "आज", bn: "আজ" },
+  Bill: { hi: "बिल", bn: "বিল" },
+  "New bill": { hi: "नया बिल", bn: "নতুন বিল" },
+  Insights: { hi: "समझ", bn: "অন্তর্দৃষ্টি" },
+  Opportunities: { hi: "मौके", bn: "সুযোগ" },
+  "Customer opportunities": { hi: "मौके", bn: "সুযোগ" },
+  Customers: { hi: "ग्राहक", bn: "গ্রাহক" },
+  "Import customers": { hi: "ग्राहक जोड़ें", bn: "গ্রাহক যোগ করুন" },
+  Leads: { hi: "लीड", bn: "লিড" },
+  Campaigns: { hi: "ऑफ़र", bn: "অফার" },
+  Automations: { hi: "ऑटोमेशन", bn: "অটোমেশন" },
+  Activity: { hi: "गतिविधि", bn: "কার্যকলাপ" },
+  "Day report": { hi: "आज का हिसाब", bn: "দিনের হিসাব" },
+  "Money back": { hi: "वापस आई कमाई", bn: "ফেরত আসা আয়" },
+  Analytics: { hi: "आंकड़े", bn: "পরিসংখ্যান" },
+  Settings: { hi: "सेटिंग", bn: "সেটিংস" },
+  Team: { hi: "टीम", bn: "টিম" },
+  Billing: { hi: "प्लान", bn: "প্ল্যান" },
+  "Fill my slow day": { hi: "धीमा दिन भरें", bn: "ফাঁকা দিন ভরান" },
+  More: { hi: "और", bn: "আরও" },
+  Customer: { hi: "ग्राहक", bn: "গ্রাহক" },
+  Opportunity: { hi: "मौका", bn: "সুযোগ" },
+  Campaign: { hi: "ऑफ़र", bn: "অফার" },
+  "New campaign": { hi: "नया ऑफ़र", bn: "নতুন অফার" },
+  "New automation": { hi: "नया ऑटोमेशन", bn: "নতুন অটোমেশন" },
+  "Website leads": { hi: "वेबसाइट लीड", bn: "ওয়েবসাইট লিড" },
+  "Welcome to Accelio": { hi: "Accelio में स्वागत है", bn: "Accelio-তে স্বাগতম" },
+  "Good morning 👋": { hi: "सुप्रभात", bn: "সুপ্রভাত" },
+
+  // Counter
+  "Phone or name": { hi: "फ़ोन या नाम", bn: "ফোন বা নাম" },
+  "Expected today": { hi: "आज आ सकते हैं", bn: "আজ আসতে পারেন" },
+  "New customer": { hi: "नया ग्राहक", bn: "নতুন গ্রাহক" },
+  "Guest bill": { hi: "बिना नंबर बिल", bn: "নম্বর ছাড়া বিল" },
+  "Mobile number": { hi: "मोबाइल नंबर", bn: "মোবাইল নম্বর" },
+  Name: { hi: "नाम", bn: "নাম" },
+  Female: { hi: "महिला", bn: "মহিলা" },
+  Male: { hi: "पुरुष", bn: "পুরুষ" },
+  Other: { hi: "अन्य", bn: "অন্যান্য" },
+  "Agreed to WhatsApp reminders & offers": { hi: "WhatsApp पर मैसेज के लिए हाँ", bn: "WhatsApp-এ মেসেজের জন্য হ্যাঁ" },
+  "Continue to bill": { hi: "बिल बनाएँ", bn: "বিল করুন" },
+  "No visits yet": { hi: "पहली बार", bn: "প্রথমবার" },
+  "Last visit": { hi: "पिछली बार", bn: "শেষ বার" },
+  Visits: { hi: "विज़िट", bn: "ভিজিট" },
+  "Prefers": { hi: "पसंद", bn: "পছন্দ" },
+  "Add a note (e.g. colour shade)": { hi: "नोट लिखें", bn: "নোট লিখুন" },
+  "Service history": { hi: "पिछली सर्विस", bn: "আগের সার্ভিস" },
+  "Repeat last visit": { hi: "पिछली बार जैसा", bn: "আগের বারের মতো" },
+  "Accelio suggests": { hi: "सुझाव", bn: "পরামর্শ" },
+  Services: { hi: "सर्विस", bn: "সার্ভিস" },
+  Staff: { hi: "स्टाफ", bn: "স্টাফ" },
+  "Note, e.g. shade 5.0": { hi: "नोट", bn: "নোট" },
+  Discount: { hi: "छूट", bn: "ছাড়" },
+  Payment: { hi: "भुगतान", bn: "পেমেন্ট" },
+  Total: { hi: "कुल", bn: "মোট" },
+  "Save bill": { hi: "बिल सेव करें", bn: "বিল সেভ করুন" },
+  "Share bill on WhatsApp": { hi: "WhatsApp पर बिल भेजें", bn: "WhatsApp-এ বিল পাঠান" },
+
+  // Dashboard, reports, insights
+  "Sales today": { hi: "आज की बिक्री", bn: "আজকের বিক্রি" },
+  "Bills today": { hi: "आज के बिल", bn: "আজকের বিল" },
+  "Total sales": { hi: "कुल बिक्री", bn: "মোট বিক্রি" },
+  "Sales per staff": { hi: "स्टाफ की बिक्री", bn: "স্টাফের বিক্রি" },
+  "Who to remind today": { hi: "आज किसे याद दिलाएँ", bn: "আজ কাকে মনে করাবেন" },
+  "Regulars slipping away": { hi: "पुराने ग्राहक दूर हो रहे हैं", bn: "পুরনো গ্রাহকরা দূরে সরছেন" },
+  "Coming up": { hi: "आने वाले त्योहार", bn: "সামনে উৎসব" },
+  Offer: { hi: "ऑफ़र", bn: "অফার" },
+  "Accelio insight": { hi: "ग्राहक की आदत", bn: "গ্রাহকের অভ্যাস" },
+  "Today's reminders": { hi: "आज के रिमाइंडर", bn: "আজকের রিমাইন্ডার" },
+  "1. Which day is slow?": { hi: "कौन सा दिन खाली है?", bn: "কোন দিনটা ফাঁকা?" },
+  "2. What's the offer?": { hi: "ऑफ़र क्या है?", bn: "অফারটা কী?" },
+
+  // Settings
+  "Screen language": { hi: "स्क्रीन की भाषा", bn: "স্ক্রিনের ভাষা" },
+  "Message language": { hi: "मैसेज की भाषा", bn: "মেসেজের ভাষা" },
+  "Business type": { hi: "बिज़नेस का प्रकार", bn: "ব্যবসার ধরন" },
+  "Staff name": { hi: "स्टाफ का नाम", bn: "স্টাফের নাম" },
+  "Wallet cashback": { hi: "कैशबैक", bn: "ক্যাশব্যাক" },
+  "Stamp card": { hi: "स्टैम्प कार्ड", bn: "স্ট্যাম্প কার্ড" },
+};
+
+/** The second-language version of an English label, or null. */
+export function translateLabel(en: string, language: ScreenLanguage): string | null {
+  if (language === "en") return null;
+  return UI_TRANSLATIONS[en]?.[language] ?? null;
+}
+
+/** "New bill" -> "New bill / নতুন বিল" (or just "New bill" in English-only mode). */
+export function withSecondLanguage(en: string, language: ScreenLanguage): string {
+  const second = translateLabel(en, language);
+  return second ? `${en} / ${second}` : en;
+}

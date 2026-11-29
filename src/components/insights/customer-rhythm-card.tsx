@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import type { RhythmSummary } from "@/lib/intelligence/describe";
 import type { ReturnStatus } from "@/lib/intelligence/models";
 import { STATUS_LABELS } from "@/lib/intelligence/models";
+import { T } from "@/components/i18n/screen-language";
 
 const BADGE: Record<ReturnStatus, "muted" | "default" | "warning" | "danger" | "outline"> = {
   early: "muted",
@@ -21,7 +22,7 @@ export function CustomerRhythmCard({ summary }: { summary: RhythmSummary }) {
     <Card className="p-5">
       <div className="flex flex-wrap items-center gap-2">
         <Sparkles className="h-4 w-4 text-amber-600" />
-        <h3 className="text-sm font-semibold">Accelio insight / ग्राहक की आदत</h3>
+        <h3 className="text-sm font-semibold"><T>Accelio insight</T></h3>
         {summary.status && <Badge variant={BADGE[summary.status]}>{summary.statusLabel}</Badge>}
         {summary.confidence === "low" && <span className="text-xs text-muted-foreground">(early estimate: few visits so far)</span>}
       </div>

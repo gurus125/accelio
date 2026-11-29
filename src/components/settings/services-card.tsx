@@ -9,6 +9,7 @@ import { InlineError } from "@/components/inline-error";
 import { loadPresetServices, saveService, setSalonType, setServiceActive } from "@/lib/counter/actions";
 import { SALON_TYPE_LABELS, SALON_TYPES, type SalonType } from "@/lib/counter/presets";
 import type { ServiceRow } from "@/types/database";
+import { T } from "@/components/i18n/screen-language";
 
 interface ServicesCardProps {
   salonType: SalonType | null;
@@ -49,7 +50,7 @@ export function ServicesCard({ salonType, services }: ServicesCardProps) {
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
         <label className="flex flex-1 flex-col gap-1.5 text-sm">
-          <span className="font-medium">Business type / बिज़नेस का प्रकार</span>
+          <span className="font-medium"><T>Business type</T></span>
           <select
             value={type}
             onChange={(e) => setType(e.target.value as SalonType)}
