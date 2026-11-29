@@ -181,6 +181,13 @@ exact text that will go out, and why.
 - **Learned cycles saved** (migration `0027`, table `service_cycle_stats`): refreshed when the owner opens Insights and each evening, and used by the counter and customer page.
 - **Also**: regulars slipping away (with a call button), status mix, this salon's real cycles vs the standard, staff "came back" rate, slow weekdays, yesterday and last-7-days pulse, and services often done together.
 
+## Bengali (বাংলা)
+
+- **Customer and owner WhatsApp templates in Bengali** for all 8 templates (reminders, discreet reminder, offer, review, WhatsApp bill with Yes/No buttons, wallet expiry, morning digest with buttons, evening summary). Meta language code `bn`, same template names as English. Migration `0028` allows `bn` and seeds the Bengali drafts for every business.
+- Choose **বাংলা (Bengali)** in Settings → WhatsApp templates, then submit the templates to Meta.
+- The WhatsApp bill's stamp/wallet line, the owner's "reminders sent" note, and the owner's typed replies (হ্যাঁ / আজ নয়) work in Bengali.
+- **Counter labels**: when the salon's WhatsApp language is Bengali, the counter's second-language labels switch from Hindi to Bengali (`src/lib/i18n/staff-labels.ts`).
+
 ## Homepage (photos and videos)
 
 The public homepage (`src/app/page.tsx`, sections in `src/components/marketing/home`) is written for salons and parlours in Kolkata.

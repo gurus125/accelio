@@ -305,6 +305,8 @@ export async function processApprovedDigest(
     const text =
       lang === "hi"
         ? `✅ ${result.sent} ग्राहकों को रिमाइंडर भेज दिया गया।${result.skipped ? ` ${result.skipped} छोड़े गए (मना किया / पहले ही मैसेज किया)।` : ""}`
+        : lang === "bn"
+          ? `✅ ${result.sent} জন গ্রাহককে রিমাইন্ডার পাঠানো হয়েছে।${result.skipped ? ` ${result.skipped} জনকে বাদ দেওয়া হয়েছে (মেসেজ বন্ধ / আগেই মেসেজ করা)।` : ""}`
         : lang === "hinglish"
           ? `✅ ${result.sent} customers ko reminder bhej diya.${result.skipped ? ` ${result.skipped} skip kiye (opt-out / pehle hi message).` : ""}`
           : `✅ Reminders sent to ${result.sent} customers.${result.skipped ? ` ${result.skipped} skipped (opted out or already messaged).` : ""}`;
