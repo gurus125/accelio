@@ -12,6 +12,13 @@ const PROTECTED_PREFIXES = [
   "/settings",
   "/team",
   "/billing",
+  // Pages added after the original list (Milestones 3–6 and earlier phases).
+  "/leads",
+  "/analytics",
+  "/automations",
+  "/counter",
+  "/reports",
+  "/fill-slow-day",
 ];
 
 // Note: "/pricing" is deliberately NOT protected — Phase 16's pricing page

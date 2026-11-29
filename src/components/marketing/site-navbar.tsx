@@ -10,6 +10,7 @@ const NAV_LINKS = [
   { href: "/#how-it-works", label: "How it works" },
   { href: "/#use-cases", label: "Use cases" },
   { href: "/pricing", label: "Pricing" },
+  { href: "/check", label: "Free ₹ check" },
 ];
 
 export function SiteNavbar() {

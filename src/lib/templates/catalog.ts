@@ -25,6 +25,8 @@ export const TEMPLATE_KEYS = [
   "review_request",
   "whatsapp_bill",
   "owner_daily_digest",
+  "wallet_expiry",
+  "owner_evening_summary",
 ] as const;
 export type TemplateKey = (typeof TEMPLATE_KEYS)[number];
 
@@ -63,6 +65,13 @@ export const TEMPLATE_VARIABLES = [
   "owner_first_name",
   "due_count",
   "estimated_amount",
+  "loyalty_line",
+  "wallet_amount",
+  "expiry_date",
+  "visit_count",
+  "sales_amount",
+  "returned_count",
+  "returned_amount",
 ] as const;
 export type TemplateVariable = (typeof TEMPLATE_VARIABLES)[number];
 
@@ -78,7 +87,21 @@ export const VARIABLE_EXAMPLES: Record<TemplateVariable, string> = {
   owner_first_name: "Ravi",
   due_count: "12",
   estimated_amount: "4,800",
+  loyalty_line: "Stamps: 3 of 5. Wallet: ₹50 cashback, use by 10 Jan.",
+  wallet_amount: "50",
+  expiry_date: "10 Jan 2027",
+  visit_count: "18",
+  sales_amount: "7,450",
+  returned_count: "4",
+  returned_amount: "1,900",
 };
+
+/** Quick-reply buttons on a template. `payload` comes back to our webhook
+ * when the customer taps the button (see src/lib/templates/buttons.ts). */
+export interface TemplateButton {
+  text: string;
+  payload: string;
+}
 
 export interface TemplateDefinition {
   key: TemplateKey;
@@ -90,15 +113,17 @@ export interface TemplateDefinition {
   body: string;
   /** variables[i] fills {{i+1}}. */
   variables: TemplateVariable[];
+  /** Quick-reply buttons (Milestone 4+), in display order. */
+  buttons: TemplateButton[];
 }
 
-export function templateName(key: TemplateKey, language: TemplateLanguage, variant: TemplateVariant): string {
-  return ["accelio", key, variant === "discreet" ? "discreet" : null, language === "hinglish" ? "hinglish" : null, "v1"]
+export function templateName(key: TemplateKey, language: TemplateLanguage, variant: TemplateVariant, version = 1): string {
+  return ["accelio", key, variant === "discreet" ? "discreet" : null, language === "hinglish" ? "hinglish" : null, `v${version}`]
     .filter(Boolean)
     .join("_");
 }
 
-type Body = { body: string; variables: TemplateVariable[] };
+type Body = { body: string; variables: TemplateVariable[]; buttons?: TemplateButton[] };
 type Bodies = Record<TemplateLanguage, Body>;
 
 const STOP_EN = "Reply STOP to stop these messages.";
@@ -166,43 +191,115 @@ const REVIEW_REQUEST: Bodies = {
   },
 };
 
+/** v2 (Milestone 4): adds the loyalty line ({{6}}: stamps / wallet) and
+ * the "Get reminders and offers?" Yes/No buttons that record consent. */
+const BILL_BUTTONS = {
+  en: [
+    { text: "Yes, send offers", payload: "CONSENT_YES" },
+    { text: "No thanks", payload: "CONSENT_NO" },
+  ],
+  hi: [
+    { text: "हाँ, ऑफ़र भेजें", payload: "CONSENT_YES" },
+    { text: "नहीं, धन्यवाद", payload: "CONSENT_NO" },
+  ],
+  hinglish: [
+    { text: "Haan, offers bhejein", payload: "CONSENT_YES" },
+    { text: "Nahi, shukriya", payload: "CONSENT_NO" },
+  ],
+};
+
 const WHATSAPP_BILL: Bodies = {
   en: {
-    body: "Hi {{1}}, thank you for visiting {{2}}. Your bill: {{3}}. Total: ₹{{4}} on {{5}}. Please keep this message for your records.",
-    variables: ["customer_first_name", "business_name", "bill_items", "bill_total", "bill_date"],
+    body: "Hi {{1}}, thank you for visiting {{2}}. Your bill: {{3}}. Total: ₹{{4}} on {{5}}. {{6}} Would you like reminders and offers from us on WhatsApp?",
+    variables: ["customer_first_name", "business_name", "bill_items", "bill_total", "bill_date", "loyalty_line"],
+    buttons: BILL_BUTTONS.en,
   },
   hi: {
-    body: "नमस्ते {{1}}, {{2}} आने के लिए धन्यवाद। आपका बिल: {{3}}। कुल: ₹{{4}}, तारीख़ {{5}}। कृपया यह मैसेज अपने रिकॉर्ड के लिए रखें।",
-    variables: ["customer_first_name", "business_name", "bill_items", "bill_total", "bill_date"],
+    body: "नमस्ते {{1}}, {{2}} आने के लिए धन्यवाद। आपका बिल: {{3}}। कुल: ₹{{4}}, तारीख़ {{5}}। {{6}} क्या आप WhatsApp पर हमारे रिमाइंडर और ऑफ़र पाना चाहेंगे?",
+    variables: ["customer_first_name", "business_name", "bill_items", "bill_total", "bill_date", "loyalty_line"],
+    buttons: BILL_BUTTONS.hi,
   },
   hinglish: {
-    body: "Hi {{1}}, {{2}} aane ke liye shukriya. Aapka bill: {{3}}. Total: ₹{{4}}, date {{5}}. Ye message apne record ke liye rakh lijiye.",
-    variables: ["customer_first_name", "business_name", "bill_items", "bill_total", "bill_date"],
+    body: "Hi {{1}}, {{2}} aane ke liye shukriya. Aapka bill: {{3}}. Total: ₹{{4}}, date {{5}}. {{6}} Kya aap WhatsApp par hamare reminders aur offers chahenge?",
+    variables: ["customer_first_name", "business_name", "bill_items", "bill_total", "bill_date", "loyalty_line"],
+    buttons: BILL_BUTTONS.hinglish,
   },
+};
+
+const WALLET_EXPIRY: Bodies = {
+  en: {
+    body: `Hi {{1}}, your ₹{{2}} cashback at {{3}} expires on {{4}}. Visit before then to use it on your bill. ${STOP_EN}`,
+    variables: ["customer_first_name", "wallet_amount", "business_name", "expiry_date"],
+  },
+  hi: {
+    body: "नमस्ते {{1}}, {{2}} पर आपका ₹{{3}} कैशबैक {{4}} को खत्म हो जाएगा। उससे पहले आकर इसे अपने बिल में इस्तेमाल करें। मैसेज बंद करने के लिए STOP भेजें।",
+    variables: ["customer_first_name", "business_name", "wallet_amount", "expiry_date"],
+  },
+  hinglish: {
+    body: "Hi {{1}}, {{2}} par aapka ₹{{3}} cashback {{4}} ko expire ho jayega. Usse pehle aakar ise apne bill mein use karein. Messages band karne ke liye STOP bhejein.",
+    variables: ["customer_first_name", "business_name", "wallet_amount", "expiry_date"],
+  },
+};
+
+/** v2 (Milestone 5): the owner approves sending today's reminders with a
+ * button (payload DIGEST_SEND) — or replies SEND. */
+const DIGEST_BUTTONS = {
+  en: [
+    { text: "Send reminders", payload: "DIGEST_SEND" },
+    { text: "Not today", payload: "DIGEST_SKIP" },
+  ],
+  hi: [
+    { text: "रिमाइंडर भेजें", payload: "DIGEST_SEND" },
+    { text: "आज नहीं", payload: "DIGEST_SKIP" },
+  ],
+  hinglish: [
+    { text: "Reminders bhejo", payload: "DIGEST_SEND" },
+    { text: "Aaj nahi", payload: "DIGEST_SKIP" },
+  ],
 };
 
 const OWNER_DAILY_DIGEST: Bodies = {
   en: {
-    body: "Good morning {{1}}. {{2}} customers of {{3}} are due to return today, worth about ₹{{4}}. Open Accelio to review and send their reminders.",
+    body: "Good morning {{1}}. {{2}} customers of {{3}} are due to return today, worth about ₹{{4}}. Tap Send reminders and Accelio will message them for you.",
     variables: ["owner_first_name", "due_count", "business_name", "estimated_amount"],
+    buttons: DIGEST_BUTTONS.en,
   },
   hi: {
-    body: "सुप्रभात {{1}}। आज {{2}} के {{3}} ग्राहक दोबारा आने वाले हैं, लगभग ₹{{4}} के। रिमाइंडर देखने और भेजने के लिए Accelio खोलें।",
+    body: "सुप्रभात {{1}}। आज {{2}} के {{3}} ग्राहक दोबारा आने वाले हैं, लगभग ₹{{4}} के। रिमाइंडर भेजें दबाएँ, Accelio उन्हें आपकी ओर से मैसेज कर देगा।",
     variables: ["owner_first_name", "business_name", "due_count", "estimated_amount"],
+    buttons: DIGEST_BUTTONS.hi,
   },
   hinglish: {
-    body: "Good morning {{1}}. Aaj {{2}} ke {{3}} customers wapas aane wale hain, lagbhag ₹{{4}} ke. Reminders dekhne aur bhejne ke liye Accelio kholiye.",
+    body: "Good morning {{1}}. Aaj {{2}} ke {{3}} customers wapas aane wale hain, lagbhag ₹{{4}} ke. Reminders bhejo dabaiye, Accelio unhe aapki taraf se message kar dega.",
     variables: ["owner_first_name", "business_name", "due_count", "estimated_amount"],
+    buttons: DIGEST_BUTTONS.hinglish,
   },
 };
 
-const GROUPS: { key: TemplateKey; variant: TemplateVariant; category: TemplateCategory; bodies: Bodies }[] = [
+const OWNER_EVENING_SUMMARY: Bodies = {
+  en: {
+    body: "Good evening {{1}}. Today at {{2}}: {{3}} visits and ₹{{4}} in sales. {{5}} customers came back after a reminder, worth ₹{{6}}. Open Accelio for the full day report.",
+    variables: ["owner_first_name", "business_name", "visit_count", "sales_amount", "returned_count", "returned_amount"],
+  },
+  hi: {
+    body: "शुभ संध्या {{1}}। आज {{2}} पर {{3}} विज़िट और ₹{{4}} की बिक्री हुई। {{5}} ग्राहक रिमाइंडर के बाद लौटे, ₹{{6}} के। पूरी रिपोर्ट के लिए Accelio खोलें।",
+    variables: ["owner_first_name", "business_name", "visit_count", "sales_amount", "returned_count", "returned_amount"],
+  },
+  hinglish: {
+    body: "Good evening {{1}}. Aaj {{2}} par {{3}} visits aur ₹{{4}} ki sale hui. {{5}} customers reminder ke baad wapas aaye, ₹{{6}} ke. Poori report ke liye Accelio kholiye.",
+    variables: ["owner_first_name", "business_name", "visit_count", "sales_amount", "returned_count", "returned_amount"],
+  },
+};
+
+const GROUPS: { key: TemplateKey; variant: TemplateVariant; category: TemplateCategory; bodies: Bodies; version?: number }[] = [
   { key: "return_reminder", variant: "standard", category: "marketing", bodies: RETURN_REMINDER },
   { key: "return_reminder", variant: "discreet", category: "marketing", bodies: RETURN_REMINDER_DISCREET },
   { key: "offer", variant: "standard", category: "marketing", bodies: OFFER },
   { key: "review_request", variant: "standard", category: "marketing", bodies: REVIEW_REQUEST },
-  { key: "whatsapp_bill", variant: "standard", category: "utility", bodies: WHATSAPP_BILL },
-  { key: "owner_daily_digest", variant: "standard", category: "utility", bodies: OWNER_DAILY_DIGEST },
+  { key: "whatsapp_bill", variant: "standard", category: "utility", bodies: WHATSAPP_BILL, version: 2 },
+  { key: "owner_daily_digest", variant: "standard", category: "utility", bodies: OWNER_DAILY_DIGEST, version: 2 },
+  { key: "wallet_expiry", variant: "standard", category: "marketing", bodies: WALLET_EXPIRY },
+  { key: "owner_evening_summary", variant: "standard", category: "utility", bodies: OWNER_EVENING_SUMMARY },
 ];
 
 export const DEFAULT_TEMPLATES: TemplateDefinition[] = GROUPS.flatMap((group) =>
@@ -210,10 +307,11 @@ export const DEFAULT_TEMPLATES: TemplateDefinition[] = GROUPS.flatMap((group) =>
     key: group.key,
     language,
     variant: group.variant,
-    name: templateName(group.key, language, group.variant),
+    name: templateName(group.key, language, group.variant, group.version ?? 1),
     category: group.category,
     body: group.bodies[language].body,
     variables: group.bodies[language].variables,
+    buttons: group.bodies[language].buttons ?? [],
   }))
 );
 
@@ -223,4 +321,6 @@ export const TEMPLATE_KEY_LABELS: Record<TemplateKey, string> = {
   review_request: "Feedback / review request",
   whatsapp_bill: "WhatsApp bill",
   owner_daily_digest: "Owner daily digest",
+  wallet_expiry: "Wallet cashback expiry",
+  owner_evening_summary: "Owner evening summary",
 };

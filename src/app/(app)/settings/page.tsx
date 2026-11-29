@@ -1,4 +1,4 @@
-import { FileText, Scissors, Store, MessageCircle, Database, Bell, CreditCard, Server, UserCircle, Wrench, Globe, Zap, CalendarClock } from "lucide-react";
+import { FileText, Gift, Scissors, Store, MessageCircle, Database, Bell, CreditCard, Server, UserCircle, Wrench, Globe, Zap, CalendarClock } from "lucide-react";
 import { headers } from "next/headers";
 import { TopBar } from "@/components/layout/topbar";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -17,6 +17,8 @@ import { listMessageTemplates } from "@/lib/templates/queries";
 import { listServices, listStaff } from "@/lib/counter/queries";
 import { ServicesCard } from "@/components/settings/services-card";
 import { StaffCard } from "@/components/settings/staff-card";
+import { RewardsCard } from "@/components/settings/rewards-card";
+import { OwnerWhatsAppCard } from "@/components/settings/owner-whatsapp-card";
 import { businessTemplateLanguage } from "@/lib/templates/prepare";
 import { LeadWidgetCard } from "@/components/settings/lead-widget-card";
 import { AutomationsPauseAllCard } from "@/components/settings/automations-pause-all-card";
@@ -204,6 +206,32 @@ export default async function SettingsPage() {
         )}
 
         {isSupabaseConfigured && business && (
+          <Card id="rewards">
+            <CardHeader className="flex-row items-center gap-3 space-y-0">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-success-50 text-success-600">
+                <Gift className="h-4 w-4" />
+              </div>
+              <div>
+                <CardTitle>Customer rewards</CardTitle>
+                <CardDescription>WhatsApp bills, wallet cashback and a stamp card.</CardDescription>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <RewardsCard
+                initial={{
+                  sendWhatsAppBills: business.send_whatsapp_bills !== false,
+                  cashbackPerVisit: Number(business.wallet_cashback_per_visit ?? 0),
+                  walletExpiryDays: Number(business.wallet_expiry_days ?? 60),
+                  stampTarget: Number(business.stamp_target ?? 0),
+                  stampRewardType: business.stamp_reward_type === "amount" ? "amount" : "percent",
+                  stampRewardValue: Number(business.stamp_reward_value ?? 0),
+                }}
+              />
+            </CardContent>
+          </Card>
+        )}
+
+        {isSupabaseConfigured && business && (
           <Card id="staff">
             <CardHeader className="flex-row items-center gap-3 space-y-0">
               <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-50 text-brand-600">
@@ -216,6 +244,27 @@ export default async function SettingsPage() {
             </CardHeader>
             <CardContent>
               <StaffCard staff={staff} />
+            </CardContent>
+          </Card>
+        )}
+
+        {isSupabaseConfigured && business && (
+          <Card id="owner-whatsapp">
+            <CardHeader className="flex-row items-center gap-3 space-y-0">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-success-50 text-success-600">
+                <Bell className="h-4 w-4" />
+              </div>
+              <div>
+                <CardTitle>Your WhatsApp updates</CardTitle>
+                <CardDescription>A morning digest and an evening summary on your own WhatsApp.</CardDescription>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <OwnerWhatsAppCard
+                ownerPhone={business.phone}
+                digest={business.owner_digest_enabled !== false}
+                summary={business.owner_summary_enabled !== false}
+              />
             </CardContent>
           </Card>
         )}

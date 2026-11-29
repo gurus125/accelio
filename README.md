@@ -70,6 +70,73 @@ Apply migrations `0015`–`0019` in order (SQL Editor or `supabase db push`).
   per staff, top services, new vs returning customers, for any day in the
   business's time zone (aggregated in SQL by `day_end_report()`).
 
+## Proof of money (Milestone 6)
+
+- **Hold-back group:** when customers become due, a random 20% (owner can
+  choose 0/10/20/30%, on the Money back page) are **not** reminded for that
+  visit cycle. The choice is stable (a hash of business + customer + last
+  visit) and stored in `reminder_assignments` the first time it's seen. It
+  never changes, and the next visit is a fresh draw. Held-back customers
+  are left out of the morning digest, reminder automations, reminder
+  campaigns, Fill my slow day and today's recommendations. A manual "due"
+  reminder to them is refused with an explanation.
+- **Money back** (`/reports/money-back`, owner only): return rate of
+  reminded vs held-back customers within 30 days, customers returned and
+  their ₹, and **estimated ₹ recovered** = (difference in return rates) ×
+  customers reminded × average return-visit spend. It's labelled
+  estimated, with a warning while groups are under 20. Aggregated in SQL
+  (`money_back_report()`, migration `0024`).
+- **Free "₹ you're losing" check** (`/check`, public): upload an Excel/CSV
+  customer list and see the estimated ₹ per month lost to regulars who
+  stopped coming. Read in the browser and never uploaded. The same
+  estimate shows after an import.
+
+## Owner on WhatsApp (Milestone 5)
+
+Sent to the owner's own number (Settings → Business profile → phone), on
+the scheduler tick (`/api/automations/run`):
+
+- **Morning digest (9–11am local):** customers due today (consented, not
+  contacted recently) and the estimated ₹, with **Send reminders** /
+  **Not today** buttons (`owner_daily_digest` v2). The owner can also reply
+  "SEND" / "haan" / "भेजो", or tap the buttons on the dashboard card. Once
+  approved, the next tick sends the approved return reminder to each of
+  those customers (re-checking consent and recent contact) and confirms
+  the count to the owner.
+- **Evening summary (8–10pm local):** visits, sales, and customers who came
+  back after a reminder with their ₹ (`owner_evening_summary`,
+  `owner_day_summary()` in SQL).
+- **Fill my slow day** (`/fill-slow-day`, linked from the dashboard): pick
+  a day in the next week and an offer. Accelio creates a review-ready offer
+  campaign to every customer who'll be due by then.
+
+**The scheduler must tick at least hourly** for the digest and summary
+windows to be hit. Vercel's Hobby plan only allows daily crons, so there,
+point an external cron (cron-job.org, GitHub Actions, …) at
+`GET /api/automations/run` with `Authorization: Bearer $CRON_SECRET` every
+10–30 minutes.
+
+## Customer benefits (Milestone 4)
+
+- **WhatsApp bill** after every bill with a customer (Settings → Customer
+  rewards, on by default): the `whatsapp_bill` v2 utility template with
+  items, total, a stamps/wallet line and "Get reminders and offers?
+  Yes / No" buttons. Tapping Yes records consent (`consent_source =
+  'billing'`, also undoes an earlier STOP); No withdraws it. Never sent
+  after STOP. Needs the v2 bill template approved (Settings → WhatsApp
+  templates).
+- **Wallet cashback**: owner sets ₹ per visit and expiry days. Each credit
+  expires on its own date and is spent soonest-expiring first. The counter
+  shows the balance with "use on this bill". A reminder goes out 3 days
+  before unused cashback expires (scheduler tick, business hours,
+  consented customers, `wallet_expiry` template).
+- **Stamp card**: owner sets "reward on visit no. N" and the reward (% or
+  ₹ off; 100% = free). The counter shows progress and offers the reward
+  on the Nth visit; progress is shown on the WhatsApp bill.
+- **Notes & history**: customer notes editable on the counter card, a note
+  per bill line (e.g. colour shade), last 5 bills on the card, and full
+  service history on the customer profile.
+
 ## WhatsApp templates (Milestone 2)
 
 WhatsApp only delivers your own free-form text to a customer who messaged

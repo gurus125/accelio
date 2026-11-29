@@ -43,6 +43,7 @@ import { getRemainingWhatsAppMessageQuota, getWhatsAppReservationContext } from 
 import { AUTOMATION_OPPORTUNITY_TYPE_PREFIX, MAX_AUTOMATION_CANDIDATES_PER_TICK } from "./constants";
 import type { AutomationCandidate, AutomationRow, AutomationRunOutcome } from "./types";
 import { getBusinessTimeZone } from "@/lib/dates";
+import { markReminderSent } from "@/lib/proof/assignments";
 
 /** Reasons that describe a candidate simply not being due YET (a delay
  * still counting down, or outside business hours). These are NOT written
@@ -332,6 +333,7 @@ export async function runAutomationOnce(
       if (result.ok) {
         await markMessageSent(messageRecord.id, result.providerMessageId, supabase);
         if (candidate.leadId) await markLeadContacted(business.id, candidate.leadId, supabase);
+        if (candidate.customerId) await markReminderSent(business.id, candidate.customerId, now, supabase);
         sentTodayCount += 1;
         whatsappQuotaRemaining -= 1;
 

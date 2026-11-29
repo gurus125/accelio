@@ -28,6 +28,7 @@ export async function dispatchWhatsAppMessage(params: {
       templateName: params.plan.templateName,
       languageCode: params.plan.languageCode,
       bodyParameters: params.plan.parameters,
+      buttonPayloads: params.plan.buttonPayloads,
     });
   }
   return sendWhatsAppText(params.phoneNumberId, { to: params.to, body: params.plan.text });

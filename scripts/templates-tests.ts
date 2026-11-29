@@ -29,7 +29,7 @@ for (const language of TEMPLATE_LANGUAGES) {
   const discreet = DEFAULT_TEMPLATES.find((t) => t.key === "return_reminder" && t.language === language && t.variant === "discreet");
   eq(discreet !== undefined && !discreet.variables.includes("service"), true, `discreet return reminder (${language}) never has a service slot`);
 }
-eq(DEFAULT_TEMPLATES.length, 18, "5 templates x 3 languages + 3 discreet");
+eq(DEFAULT_TEMPLATES.length, 24, "7 templates x 3 languages + 3 discreet");
 
 // Meta's body rules, checked for every template.
 for (const t of DEFAULT_TEMPLATES) {
@@ -39,6 +39,7 @@ for (const t of DEFAULT_TEMPLATES) {
   eq(/^\s*\{\{/.test(t.body) || /\{\{\d+\}\}\s*[.!।]?\s*$/.test(t.body), false, `${label}: body doesn't start or end with a variable`);
   eq(/^[a-z0-9_]+$/.test(t.name), true, `${label}: Meta-safe template name`);
   eq(t.body.length <= 1024, true, `${label}: body within 1024 chars`);
+  eq(t.buttons.every((b) => b.text.length > 0 && b.text.length <= 25 && /^[A-Z_]+$/.test(b.payload)), true, `${label}: buttons have short text and a payload`);
   if (t.category === "marketing" && t.key !== "review_request") {
     eq(t.body.includes("STOP"), true, `${label}: marketing template says how to opt out`);
   }
@@ -107,12 +108,20 @@ eq(
   "statuses matched on name + language; unknown templates left alone"
 );
 
-// The migration's seed must be exactly what the catalog generates.
-const migration = fs.readFileSync(path.join(process.cwd(), "supabase/migrations/0020_m2_message_templates.sql"), "utf8");
+// The NEWEST migration that (re)defines the seed must be exactly what the
+// catalog generates (older migrations are history and never edited).
+const migrationsDir = path.join(process.cwd(), "supabase/migrations");
+const seedMigration = fs
+  .readdirSync(migrationsDir)
+  .filter((f) => f.endsWith(".sql"))
+  .sort()
+  .reverse()
+  .find((f) => fs.readFileSync(path.join(migrationsDir, f), "utf8").includes("-- BEGIN GENERATED TEMPLATE SEED"));
+const migration = fs.readFileSync(path.join(migrationsDir, seedMigration as string), "utf8");
 const block = migration.split("-- BEGIN GENERATED TEMPLATE SEED\n")[1]?.split("\n-- END GENERATED TEMPLATE SEED")[0];
 const expected = templateSeedValuesSql();
-eq(block === expected, true, "migration 0020 seed matches src/lib/templates/catalog.ts");
-if (block !== expected) console.log("Paste this between the GENERATED markers in migration 0020:\n" + expected);
+eq(block === expected, true, `${seedMigration} seed matches src/lib/templates/catalog.ts`);
+if (block !== expected) console.log(`Paste this between the GENERATED markers in ${seedMigration}:\n` + expected);
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

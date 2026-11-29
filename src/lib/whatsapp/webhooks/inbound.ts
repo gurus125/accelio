@@ -10,6 +10,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { normalizeIndianMobile } from "@/lib/phone";
 import { parseOptKeyword } from "@/lib/consent";
+import { parseConsentButton } from "@/lib/counter/loyalty";
+import { parseOwnerReply } from "@/lib/owner/digest";
+import { recordDigestAnswer } from "@/lib/owner/notifications";
+import type { BusinessRow } from "@/types/database";
 
 interface MetaInboundMessage {
   id?: unknown;
@@ -60,6 +64,13 @@ export async function handleInboundMessages(
 
   const businessId = connection.business_id as string;
 
+  // Milestone 5 — the owner answers the morning digest from their own
+  // number (businesses.phone). Those replies are commands, not customer
+  // conversations.
+  const { data: businessRow } = await admin.from("businesses").select("*").eq("id", businessId).maybeSingle();
+  const business = businessRow as BusinessRow | null;
+  const ownerPhone = business?.phone ? normalizeIndianMobile(business.phone) : null;
+
   // 2. Match each sender against this business's customers and leads by
   // exact normalised phone. Phones are stored as "+91XXXXXXXXXX" everywhere
   // (lib/phone.ts), so these are indexed point lookups — no loading every
@@ -106,6 +117,16 @@ export async function handleInboundMessages(
     // Meta sends `from` as "919876543210"; store and match it in the one
     // canonical "+91XXXXXXXXXX" shape used everywhere (lib/phone.ts).
     const normalizedFrom = normalizeIndianMobile(fromRaw) ?? fromRaw;
+    if (business && ownerPhone && normalizedFrom === ownerPhone) {
+      const ownerText = typeof raw.text?.body === "string" ? raw.text.body : typeof raw.button?.text === "string" ? raw.button.text : null;
+      const ownerPayload = typeof raw.button?.payload === "string" ? raw.button.payload : null;
+      const answer = parseOwnerReply(ownerPayload, ownerText);
+      if (answer) {
+        await recordDigestAnswer(admin, business, answer, new Date(toIsoTimestamp(raw.timestamp)));
+        continue;
+      }
+    }
+
     const customerId = await findCustomerId(normalizedFrom);
     const matchedLead = customerId ? null : await findLead(normalizedFrom);
     const leadId = matchedLead?.id ?? null;
@@ -152,6 +173,23 @@ export async function handleInboundMessages(
     // message from this business; START opts them back in. Applied even
     // when Meta re-delivers a message we already stored (idempotent).
     const buttonText = messageType === "button" && typeof raw.button?.text === "string" ? raw.button.text : null;
+
+    // Milestone 4 — "Get reminders and offers? Yes / No" on the WhatsApp
+    // bill. Yes is an explicit opt-in (also undoes an earlier STOP); No
+    // withdraws marketing consent (bills still arrive).
+    const consentChoice = messageType === "button" ? parseConsentButton(typeof raw.button?.payload === "string" ? raw.button.payload : null) : null;
+    if (consentChoice && customerId) {
+      const { error: consentError } = await admin
+        .from("customers")
+        .update(
+          consentChoice === "yes"
+            ? { whatsapp_consent: true, consent_source: "billing", consent_at: receivedAt, opted_out_at: null }
+            : { whatsapp_consent: false }
+        )
+        .eq("business_id", businessId)
+        .eq("id", customerId);
+      if (consentError) console.error("[whatsapp/webhooks] Failed to record bill consent button.", consentError.message);
+    }
     const keyword = parseOptKeyword(content) ?? parseOptKeyword(buttonText);
     if (keyword) {
       // A number can be both a customer and an old lead — opt out both.

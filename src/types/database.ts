@@ -6,6 +6,7 @@ import type {
   TemplateKey,
   TemplateLanguage,
   TemplateStatus,
+  TemplateButton,
   TemplateVariable,
   TemplateVariant,
 } from "@/lib/templates/catalog";
@@ -41,6 +42,18 @@ export interface BusinessRow {
   discreet_reminders?: boolean | null;
   /** Milestone 3 (migration 0021) — salon | parlour | unisex. */
   salon_type?: SalonType | null;
+  /** Milestone 4 (migration 0022) — customer benefit settings. */
+  send_whatsapp_bills?: boolean | null;
+  wallet_cashback_per_visit?: number | null;
+  wallet_expiry_days?: number | null;
+  stamp_target?: number | null;
+  stamp_reward_type?: "percent" | "amount" | null;
+  stamp_reward_value?: number | null;
+  /** Milestone 5 (migration 0023) */
+  owner_digest_enabled?: boolean | null;
+  owner_summary_enabled?: boolean | null;
+  /** Milestone 6 (migration 0024) — % of due customers held back (0–50). */
+  holdout_percent?: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -62,6 +75,8 @@ export interface CustomerRow {
   opted_out_at: string | null;
   /** Milestone 3 — optional; asked for at parlours / unisex salons. */
   gender?: "female" | "male" | "other" | null;
+  /** Milestone 4 — stamps since the last reward. */
+  stamp_count?: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -308,6 +323,8 @@ export interface MessageTemplateRow {
   category: TemplateCategory;
   body: string;
   variables: TemplateVariable[];
+  /** Milestone 4 (migration 0022) — quick-reply buttons. */
+  buttons?: TemplateButton[] | null;
   status: TemplateStatus;
   provider_template_id: string | null;
   rejection_reason: string | null;
@@ -353,6 +370,24 @@ export interface BillRow {
   billed_at: string;
   created_by: string | null;
   created_at: string;
+  /** Milestone 4 */
+  wallet_used?: number;
+  amount_due?: number;
+  cashback_earned?: number;
+  stamp_reward_applied?: boolean;
+}
+
+/** Milestone 4 — `wallet_credits`. */
+export interface WalletCreditRow {
+  id: string;
+  business_id: string;
+  customer_id: string;
+  bill_id: string | null;
+  amount: number;
+  remaining: number;
+  expires_at: string;
+  reminded_at: string | null;
+  created_at: string;
 }
 
 /** Milestone 3 — `bill_items`. */
@@ -370,4 +405,23 @@ export interface BillItemRow {
   staff_name: string | null;
   note: string | null;
   created_at: string;
+}
+
+/** Milestone 5 — `owner_notifications`. */
+export interface OwnerNotificationRow {
+  id: string;
+  business_id: string;
+  kind: "morning_digest" | "evening_summary";
+  local_date: string;
+  status: "sent" | "skipped" | "failed";
+  detail: string | null;
+  provider_message_id: string | null;
+  customer_ids: string[];
+  estimated_amount: number | null;
+  approved_at: string | null;
+  declined_at: string | null;
+  processed_at: string | null;
+  processed_count: number | null;
+  created_at: string;
+  updated_at: string;
 }

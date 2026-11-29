@@ -78,20 +78,20 @@ GST tax invoices, inventory, payroll, appointment calendar, multi-branch, custom
 - [x] Target: repeat-customer bill in ~10 seconds, new customer ~20 seconds.
 
 ### Milestone 4 — Customer benefits
-- [ ] WhatsApp bill (utility template) after each bill, with a "Get reminders and offers? Yes/No" button that records consent.
-- [ ] Wallet cashback (owner sets ₹ per visit and expiry days) applied at billing; expiry reminder.
-- [ ] Stamp card (owner sets "Nth visit free/discount"); progress shown on the WhatsApp bill.
-- [ ] Customer notes / service history (e.g. colour shade) on the customer card.
+- [x] WhatsApp bill (utility template) after each bill, with a "Get reminders and offers? Yes/No" button that records consent.
+- [x] Wallet cashback (owner sets ₹ per visit and expiry days) applied at billing; expiry reminder.
+- [x] Stamp card (owner sets "Nth visit free/discount"); progress shown on the WhatsApp bill.
+- [x] Customer notes / service history (e.g. colour shade) on the customer card.
 
 ### Milestone 5 — Owner on WhatsApp
-- [ ] Daily morning digest to the owner's number: customers due today and estimated ₹; reply/button to approve sending reminders.
-- [ ] Evening summary: visits today, customers who returned after reminders, ₹.
-- [ ] "Fill my slow day" action: pick a day, offer to due customers.
+- [x] Daily morning digest to the owner's number: customers due today and estimated ₹; reply/button to approve sending reminders.
+- [x] Evening summary: visits today, customers who returned after reminders, ₹.
+- [x] "Fill my slow day" action: pick a day, offer to due customers.
 
 ### Milestone 6 — Proof of money
-- [ ] Hold-back group: a configurable share (default 20%) of due customers is randomly NOT messaged and recorded.
-- [ ] Money-back report: return rate messaged vs held back, customers returned, ₹ recovered (labelled "estimated").
-- [ ] Free "₹ you're losing" check from an imported customer list.
+- [x] Hold-back group: a configurable share (default 20%) of due customers is randomly NOT messaged and recorded.
+- [x] Money-back report: return rate messaged vs held back, customers returned, ₹ recovered (labelled "estimated").
+- [x] Free "₹ you're losing" check from an imported customer list.
 
 ### Later (do not start without founder approval)
 Register photo import (AI vision), Google review requests, referrals, birthdays, packages, season campaigns, booking link, billing-software integrations.

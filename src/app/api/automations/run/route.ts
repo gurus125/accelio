@@ -2,6 +2,8 @@ import { timingSafeEqual } from "crypto";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { runSchedulerTick } from "@/lib/automations/scheduler";
+import { runWalletExpiryReminders } from "@/lib/counter/wallet-reminders";
+import { runOwnerNotifications } from "@/lib/owner/notifications";
 
 /** Phase 19 hardening — a plain `!==` string comparison on a secret token
  * leaks timing information proportional to how many leading characters
@@ -50,7 +52,19 @@ export async function POST(request: Request) {
 
   try {
     const results = await runSchedulerTick(supabase);
+    // Milestone 4 — cashback expiry reminders ride on the same tick.
+    const walletReminders = await runWalletExpiryReminders(supabase).catch((err) => {
+      console.error("[automations/run] Wallet reminders failed.", err instanceof Error ? err.message : err);
+      return null;
+    });
+    // Milestone 5 — owner morning digest / evening summary / approved reminders.
+    const owner = await runOwnerNotifications(supabase).catch((err) => {
+      console.error("[automations/run] Owner notifications failed.", err instanceof Error ? err.message : err);
+      return null;
+    });
     const summary = {
+      walletReminders,
+      owner,
       automationsRun: results.length,
       sent: results.reduce((n, r) => n + r.outcomes.filter((o) => o.status === "sent").length, 0),
       skipped: results.reduce((n, r) => n + r.outcomes.filter((o) => o.status === "skipped").length, 0),

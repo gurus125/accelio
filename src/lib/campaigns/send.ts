@@ -28,6 +28,7 @@ import { dispatchWhatsAppMessage, messageRecordFields } from "@/lib/whatsapp/sen
 import { businessTemplateLanguage, prepareWhatsAppSend } from "@/lib/templates/prepare";
 import { isInsideServiceWindow, planText, planWhatsAppSend } from "@/lib/templates/plan";
 import { purposeForCampaignType } from "@/lib/templates/purpose";
+import { markReminderSent } from "@/lib/proof/assignments";
 import { getRecentInboundByCustomer, listMessageTemplates } from "@/lib/templates/queries";
 import { getRemainingWhatsAppMessageQuota, getWhatsAppReservationContext } from "@/lib/billing/limits";
 import { listRecipientsWithCustomers } from "./queries";
@@ -197,6 +198,7 @@ export async function sendCampaignMessages(
         }
 
         await markMessageSent(draft.id, result.providerMessageId);
+        await markReminderSent(business.id, recipient.customer_id, new Date(), supabase);
         await supabase.from("campaign_recipients").update({ status: "sent" }).eq("id", recipient.id);
         whatsappQuotaRemaining -= 1;
       })

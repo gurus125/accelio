@@ -18,6 +18,7 @@ import {
   type SheetTable,
 } from "@/lib/import/parse";
 import { suggestMapping } from "@/lib/import/mapping";
+import { estimateLosing } from "@/lib/proof/losing";
 import { buildImportRows, computeSummary, isDuplicateRow, willImportRow } from "@/lib/import/validate";
 import { markDuplicatesAgainstExisting, markDuplicatesInFile } from "@/lib/import/duplicates";
 import { getExistingPhonesForImport, importCustomerBatch, type ImportRowInput } from "@/lib/import/actions";
@@ -169,6 +170,13 @@ export function CustomerImportWizard() {
   };
 
   const summary = React.useMemo(() => computeSummary(rows), [rows]);
+  // Milestone 6 — "₹ you're losing" from the list just imported.
+  const losingEstimate = React.useMemo(() => {
+    const d = new Date();
+    const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const usable = rows.filter(willImportRow);
+    return usable.some((r) => r.lastVisit) ? estimateLosing(usable, today) : null;
+  }, [rows]);
   const showingSheetPicker = parsedWorkbook && !sheetTable && step === "upload";
 
   return (
@@ -229,6 +237,7 @@ export function CustomerImportWizard() {
             skippedDuplicates={resultSkippedDuplicates}
             failed={resultFailed}
             warnings={resultWarnings}
+            losing={losingEstimate}
             onImportAnother={reset}
           />
         )}

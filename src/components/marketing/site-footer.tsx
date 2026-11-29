@@ -8,6 +8,7 @@ const FOOTER_COLUMNS = [
       { href: "/#how-it-works", label: "How it works" },
       { href: "/#use-cases", label: "Use cases" },
       { href: "/pricing", label: "Pricing" },
+      { href: "/check", label: "Free ₹ loss check" },
     ],
   },
   {
