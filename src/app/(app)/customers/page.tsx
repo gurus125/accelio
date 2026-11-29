@@ -3,7 +3,7 @@ import { TopBar } from "@/components/layout/topbar";
 import { CustomersContent } from "@/components/customers/customers-content";
 import { RealCustomersContent } from "@/components/customers/real-customers-content";
 import { isSupabaseConfigured } from "@/lib/config";
-import { getBusinessForCurrentUser } from "@/lib/business/queries";
+import { getBusinessForCurrentUser, getCurrentRole } from "@/lib/business/queries";
 import { listCustomerPhoneIssues, listCustomers, listEventsForBusiness } from "@/lib/customers/queries";
 import { PhoneIssuesCard } from "@/components/customers/phone-issues-card";
 import { computeCustomerStats } from "@/lib/customers/mappers";
@@ -69,7 +69,19 @@ export default async function CustomersPage() {
 
   return (
     <>
-      <TopBar title="Customers" />
+      <TopBar
+        title="Customers"
+        action={
+          (await getCurrentRole()) === "owner" ? (
+            <a
+              href="/api/customers/export"
+              className="inline-flex min-h-10 items-center rounded-lg border border-border px-3 text-sm font-medium text-muted-foreground hover:bg-muted"
+            >
+              Export CSV
+            </a>
+          ) : undefined
+        }
+      />
       {phoneIssues.length > 0 && (
         <div className="px-4 pt-4 sm:px-8 sm:pt-8">
           <PhoneIssuesCard issues={phoneIssues} />

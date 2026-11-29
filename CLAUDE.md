@@ -9,7 +9,7 @@ Accelio is a **free billing counter for salons and beauty parlours that brings c
 - Target: independent men's/unisex salons and shop-based beauty parlours in India, 2–6 staff, a few hundred regulars, currently using a paper register. NOT chains, NOT restaurants, NOT other segments yet.
 - The codebase is still named "Reelo" — rename all user-facing text to "Accelio" (Reelo is an unrelated competitor).
 - Core loop: staff bill the customer in Accelio (phone-number first) → visit is logged → Accelio learns each customer's return cycle per service → due customers get a WhatsApp reminder → return visits are measured against a hold-back group → owner sees ₹ recovered.
-- Plans: Free (billing counter, WhatsApp bills, day-end report) · ₹499/month (reminders, daily owner WhatsApp digest, money-back report) · ₹999/month (reviews, referrals, birthdays, packages, season campaigns, staff accounts). WhatsApp message costs are passed through.
+- Plans (updated by the founder, Nov 2026): Free (billing counter with unlimited customers, day-end report, share bills from your own WhatsApp) · ₹699/month "Starter" (WhatsApp bills, reminders, daily owner WhatsApp digest, money-back report; 1,000 WhatsApp messages included) · ₹1,299/month "Growth" (wallet/stamps, slow-day and festival offers, staff accounts; 2,000 messages included). Extra WhatsApp messages via paid top-ups. Numbers live in `src/lib/billing/plans.ts`.
 
 ## Out of scope — do not build
 

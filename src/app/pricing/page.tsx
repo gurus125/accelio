@@ -160,7 +160,7 @@ export default function PricingPage() {
                 <td className="py-3 pr-4 text-muted-foreground">Staff</td>
                 {plans.map((plan) => (
                   <td key={plan.id} className="px-4 py-3">
-                    {plan.limits.maxStaff}
+                    {plan.limits.maxStaff === 0 ? "—" : plan.limits.maxStaff}
                   </td>
                 ))}
               </tr>
@@ -168,7 +168,7 @@ export default function PricingPage() {
                 <td className="py-3 pr-4 text-muted-foreground">AI messages / month</td>
                 {plans.map((plan) => (
                   <td key={plan.id} className="px-4 py-3">
-                    {plan.limits.maxAiGenerationsPerMonth.toLocaleString("en-IN")}
+                    {plan.limits.maxAiGenerationsPerMonth === 0 ? "—" : plan.limits.maxAiGenerationsPerMonth.toLocaleString("en-IN")}
                   </td>
                 ))}
               </tr>
@@ -176,7 +176,7 @@ export default function PricingPage() {
                 <td className="py-3 pr-4 text-muted-foreground">WhatsApp messages / month</td>
                 {plans.map((plan) => (
                   <td key={plan.id} className="px-4 py-3">
-                    {plan.limits.maxWhatsappMessagesPerMonth.toLocaleString("en-IN")}
+                    {plan.limits.maxWhatsappMessagesPerMonth === 0 ? "—" : plan.limits.maxWhatsappMessagesPerMonth.toLocaleString("en-IN")}
                   </td>
                 ))}
               </tr>
@@ -184,7 +184,7 @@ export default function PricingPage() {
                 <td className="py-3 pr-4 text-muted-foreground">Campaigns / month</td>
                 {plans.map((plan) => (
                   <td key={plan.id} className="px-4 py-3">
-                    {plan.limits.maxCampaignsPerMonth}
+                    {plan.limits.maxCampaignsPerMonth === 0 ? "—" : plan.limits.maxCampaignsPerMonth}
                   </td>
                 ))}
               </tr>
@@ -192,7 +192,7 @@ export default function PricingPage() {
                 <td className="py-3 pr-4 text-muted-foreground">Active automations</td>
                 {plans.map((plan) => (
                   <td key={plan.id} className="px-4 py-3">
-                    {plan.limits.maxActiveAutomations}
+                    {plan.limits.maxActiveAutomations === 0 ? "—" : plan.limits.maxActiveAutomations}
                   </td>
                 ))}
               </tr>
