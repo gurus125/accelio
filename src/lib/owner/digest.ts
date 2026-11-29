@@ -43,6 +43,9 @@ export interface DueCandidate {
 export interface DueCustomer {
   customerId: string;
   estimatedValue: number;
+  /** Milestone 6 — identifies the due episode for the hold-back group. */
+  lastVisitAt: string | null;
+  opportunityType: OpportunityType;
 }
 
 /** Customers due today who we may message (consented, not opted out, not
@@ -56,6 +59,8 @@ export function pickDueCustomers(candidates: DueCandidate[], now: Date): DueCust
     .map((c) => ({
       customerId: c.customer.id,
       estimatedValue: Math.max(0, Math.round(c.servicePrice ?? c.averageSpend ?? 0)),
+      lastVisitAt: c.opportunity.lastVisitAt ?? null,
+      opportunityType: c.opportunity.type,
     }))
     .slice(0, MAX_REMINDERS_PER_DIGEST);
 }

@@ -5,6 +5,8 @@ import { getCustomer } from "@/lib/customers/queries";
 import { getLead, markLeadContacted } from "@/lib/leads/queries";
 import { normalizePhoneForWhatsApp } from "@/lib/whatsapp/phone";
 import { checkCustomerConsent } from "@/lib/consent";
+import { isCurrentlyHeldBack, markReminderSent } from "@/lib/proof/assignments";
+import { createClient } from "@/lib/supabase/server";
 import { isWhatsAppEnvConfigured } from "@/lib/whatsapp/config";
 import {
   getWhatsAppConnection,
@@ -106,6 +108,21 @@ export async function POST(request: Request) {
       const consent = checkCustomerConsent(customer);
       if (!consent.allowed) {
         return NextResponse.json({ ok: false, error: consent.message }, { status: 403 });
+      }
+      // Milestone 6 — a due reminder to someone in the hold-back group would
+      // spoil the comparison that proves reminders work.
+      if (
+        (parsed.opportunityType === "due_to_return" || parsed.opportunityType === "service_reminder") &&
+        (await isCurrentlyHeldBack(business.id, customer.id, createClient()))
+      ) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error:
+              "This customer is in your hold-back group for this visit cycle — Accelio doesn't remind them so it can prove how many customers reminders bring back. They'll be included again after their next visit.",
+          },
+          { status: 403 }
+        );
       }
       recipientName = customer.name;
       recipientNameForTemplate = customer.name;
@@ -228,6 +245,7 @@ export async function POST(request: Request) {
 
     // 8. Store the resulting message metadata (sent).
     const sent = await markMessageSent(draft.id, result.providerMessageId);
+    if (parsed.customerId) await markReminderSent(business.id, parsed.customerId, new Date(), createClient());
 
     // Phase 13 — a successful send to a lead is the "we contacted them"
     // event that moves a brand-new lead to "contacted" (see

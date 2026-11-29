@@ -52,6 +52,8 @@ export interface BusinessRow {
   /** Milestone 5 (migration 0023) */
   owner_digest_enabled?: boolean | null;
   owner_summary_enabled?: boolean | null;
+  /** Milestone 6 (migration 0024) — % of due customers held back (0–50). */
+  holdout_percent?: number | null;
   created_at: string;
   updated_at: string;
 }

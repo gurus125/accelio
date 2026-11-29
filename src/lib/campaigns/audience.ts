@@ -7,6 +7,8 @@
 
 import { listCustomers as listAllCustomers } from "@/lib/customers/queries";
 import { canMessageCustomer } from "@/lib/consent";
+import { assignDueGroups } from "@/lib/proof/assignments";
+import { createClient } from "@/lib/supabase/server";
 import { getOpportunitiesForCurrentBusiness } from "@/lib/opportunities/queries";
 import type { OpportunityType } from "@/lib/opportunities/types";
 import type { CustomerRow } from "@/types/database";
@@ -66,7 +68,30 @@ export async function resolveAudienceCandidates(businessId: string, campaignType
       return candidate;
     });
 
-  return candidates.filter((candidate): candidate is AudienceCandidate => candidate !== null);
+  const present = candidates.filter((candidate): candidate is AudienceCandidate => candidate !== null);
+
+  // Milestone 6 — reminder campaigns to due customers leave out the
+  // hold-back group (recorded the first time they're seen).
+  if (opportunityType === "due_to_return" || opportunityType === "service_reminder") {
+    const byCustomer = new Map(opportunities.map((o) => [o.customerId, o]));
+    const groups = await assignDueGroups(
+      { id: businessId, holdout_percent: (await getBusinessHoldout(businessId)) ?? undefined },
+      present.map((c) => ({
+        customerId: c.customer.id,
+        lastVisitAt: byCustomer.get(c.customer.id)?.lastVisitAt ?? null,
+        opportunityType,
+      })),
+      createClient(),
+      { record: true }
+    );
+    return present.filter((c) => groups.get(c.customer.id) !== "held_back");
+  }
+  return present;
+}
+
+async function getBusinessHoldout(businessId: string): Promise<number | null> {
+  const { data } = await createClient().from("businesses").select("holdout_percent").eq("id", businessId).maybeSingle();
+  return (data?.holdout_percent as number | undefined) ?? null;
 }
 
 export function campaignTypeLabel(type: CampaignType): string {

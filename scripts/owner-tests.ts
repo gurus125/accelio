@@ -42,7 +42,7 @@ const candidates: DueCandidate[] = [
   },
 ];
 const due = pickDueCustomers(candidates, NOW);
-eq(due, [{ customerId: "a", estimatedValue: 300 }, { customerId: "b", estimatedValue: 512 }], "due = reminder types, consented, not opted out, not contacted in the cooldown");
+eq(due.map((d) => [d.customerId, d.estimatedValue, d.opportunityType]), [["a", 300, "due_to_return"], ["b", 512, "service_reminder"]], "due = reminder types, consented, not opted out, not contacted in the cooldown");
 eq(sumEstimated(due), 812, "estimated ₹ total");
 eq(formatAmount(482300), "4,82,300", "Indian number grouping");
 

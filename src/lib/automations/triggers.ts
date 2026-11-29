@@ -19,6 +19,7 @@ import { findDueRecurringSchedules, periodKeyForRecurringSchedule } from "@/lib/
 import type { BusinessRow, CustomerRow } from "@/types/database";
 import type { CustomerConsentFields } from "@/lib/consent";
 import { DEFAULT_BUSINESS_TIMEZONE, getBusinessTimeZone } from "@/lib/dates";
+import { assignDueGroups } from "@/lib/proof/assignments";
 import type { AutomationCandidate, AutomationType } from "./types";
 
 function pickConsent(customer: CustomerRow | undefined): CustomerConsentFields | undefined {
@@ -87,8 +88,20 @@ export async function findOpportunityBasedCandidates(
   const opportunities = calculateOpportunities(customers, eventsByCustomer, business, serviceBaselines, now);
   const customerById = new Map(customers.map((c) => [c.id, c]));
 
-  return opportunities
-    .filter((opportunity) => opportunity.type === opportunityType)
+  const matching = opportunities.filter((opportunity) => opportunity.type === opportunityType);
+  // Milestone 6 — reminders for due customers skip the hold-back group.
+  const isDueReminder = opportunityType === "due_to_return" || opportunityType === "service_reminder";
+  const groups = isDueReminder
+    ? await assignDueGroups(
+        business,
+        matching.map((o) => ({ customerId: o.customerId, lastVisitAt: o.lastVisitAt ?? null, opportunityType: o.type })),
+        supabase,
+        { record: true, now }
+      )
+    : new Map<string, string>();
+
+  return matching
+    .filter((opportunity) => groups.get(opportunity.customerId) !== "held_back")
     .map((opportunity) => ({
       entityEventKey: opportunity.id,
       customerId: opportunity.customerId,

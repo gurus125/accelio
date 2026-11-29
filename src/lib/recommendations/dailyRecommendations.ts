@@ -33,6 +33,8 @@ import { MAX_DAILY_RECOMMENDATIONS } from "./constants";
 import type { DailyRecommendation, DailyRecommendationsResult } from "./types";
 import type { Opportunity } from "@/lib/opportunities/types";
 import type { BusinessRow } from "@/types/database";
+import { assignDueGroups } from "@/lib/proof/assignments";
+import { createClient } from "@/lib/supabase/server";
 
 const EMPTY_CONTEXT: OutreachContext = { lastQualifyingMessageAt: null, hasUnansweredReply: false };
 
@@ -56,8 +58,19 @@ export async function getDailyRecommendations(
   // the opportunity engine is untouched and unduplicated.
   const opportunities: Opportunity[] = calculateOpportunities(customers, eventsByCustomerId, business, serviceBaselines, now);
 
-  const eligible = opportunities.filter((opportunity) =>
-    isEligibleToday(opportunity, outreachByCustomer.get(opportunity.customerId) ?? EMPTY_CONTEXT, now)
+  // Milestone 6 — due customers in the hold-back group are never suggested
+  // for a reminder (they're the baseline that proves reminders work).
+  const dueOpportunities = opportunities.filter((opportunity) => opportunity.type === "due_to_return" || opportunity.type === "service_reminder");
+  const groups = await assignDueGroups(
+    business,
+    dueOpportunities.map((o) => ({ customerId: o.customerId, lastVisitAt: o.lastVisitAt ?? null, opportunityType: o.type })),
+    createClient(),
+    { record: true, now }
+  );
+  const eligible = opportunities.filter(
+    (opportunity) =>
+      !((opportunity.type === "due_to_return" || opportunity.type === "service_reminder") && groups.get(opportunity.customerId) === "held_back") &&
+      isEligibleToday(opportunity, outreachByCustomer.get(opportunity.customerId) ?? EMPTY_CONTEXT, now)
   );
 
   const ranked = [...eligible].sort((a, b) => {

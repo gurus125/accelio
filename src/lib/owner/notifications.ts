@@ -39,6 +39,7 @@ import { listMessageTemplates } from "@/lib/templates/queries";
 import { planText } from "@/lib/templates/plan";
 import type { TemplateValues } from "@/lib/templates/render";
 import type { TemplateKey } from "@/lib/templates/catalog";
+import { assignDueGroups, markReminderSent } from "@/lib/proof/assignments";
 import { formatAmount, ownerFirstName, ownerSlotAt, pickDueCustomers, sumEstimated, type DueCandidate, type DueCustomer } from "./digest";
 import type { BusinessRow, CustomerRow, OwnerNotificationRow } from "@/types/database";
 
@@ -50,8 +51,16 @@ export interface OwnerRunSummary {
   failed: number;
 }
 
-/** Customers due today (or on `at`), messageable, with estimated ₹. */
-export async function computeDueCustomers(business: BusinessRow, supabase: SupabaseClient, at: Date, now: Date = at): Promise<DueCustomer[]> {
+/** Customers due today (or on `at`), messageable, with estimated ₹ —
+ * minus the hold-back group (Milestone 6). With `record`, first-seen
+ * hold-back assignments are stored. */
+export async function computeDueCustomers(
+  business: BusinessRow,
+  supabase: SupabaseClient,
+  at: Date,
+  now: Date = at,
+  options: { record?: boolean } = { record: true }
+): Promise<DueCustomer[]> {
   const [customers, events, baselines, outreach, servicesResult] = await Promise.all([
     listCustomers(business.id, supabase),
     listEventsForBusiness(business.id, supabase),
@@ -78,7 +87,9 @@ export async function computeDueCustomers(business: BusinessRow, supabase: Supab
       },
     ];
   });
-  return pickDueCustomers(candidates, now);
+  const due = pickDueCustomers(candidates, now);
+  const groups = await assignDueGroups(business, due, supabase, { record: options.record, now });
+  return due.filter((d) => groups.get(d.customerId) !== "held_back");
 }
 
 async function sendToOwner(
@@ -257,6 +268,7 @@ export async function processApprovedDigest(
     const sent = await dispatchWhatsAppMessage({ phoneNumberId: connection.phone_number_id, to, plan });
     if (sent.ok) {
       await markMessageSent(reservation.message.id, sent.providerMessageId, supabase);
+      await markReminderSent(business.id, customerId, now, supabase);
       result.sent++;
     } else {
       await markMessageFailed(reservation.message.id, sent.error, supabase);

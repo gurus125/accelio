@@ -60,7 +60,8 @@ export async function previewSlowDay(dateKey: string): Promise<Result<{ count: n
     const timeZone = getBusinessTimeZone(business);
     const today = businessDateKey(new Date(), timeZone);
     if (!validSlowDay(dateKey, today)) return { error: "Pick a day in the next two weeks." };
-    const due = await computeDueCustomers(business, createClient(), zonedTimeToUtc(dateKey, "12:00", timeZone), new Date());
+    // Preview only: don't record hold-back assignments yet.
+    const due = await computeDueCustomers(business, createClient(), zonedTimeToUtc(dateKey, "12:00", timeZone), new Date(), { record: false });
     return { count: due.length, estimated: sumEstimated(due) };
   } catch (err) {
     return { error: message(err, "Couldn't work out who's due.") };
