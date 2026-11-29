@@ -8,8 +8,8 @@ import { cn } from "@/lib/utils";
 
 const NAV_LINKS = [
   { href: "/#how-it-works", label: "How it works" },
-  { href: "/#use-cases", label: "Use cases" },
-  { href: "/pricing", label: "Pricing" },
+  { href: "/#features", label: "Features" },
+  { href: "/#pricing", label: "Pricing" },
   { href: "/check", label: "Free ₹ check" },
 ];
 
@@ -56,7 +56,7 @@ export function SiteNavbar() {
             Log in
           </Link>
           <Link href="/signup" className={buttonVariants({ size: "sm" })}>
-            Start for free
+            Start free
           </Link>
         </div>
 
@@ -97,7 +97,7 @@ export function SiteNavbar() {
                 onClick={() => setOpen(false)}
                 className={buttonVariants({ size: "default", className: "w-full" })}
               >
-                Start for free
+                Start free
               </Link>
             </div>
           </nav>
