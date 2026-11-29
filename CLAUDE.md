@@ -71,11 +71,11 @@ GST tax invoices, inventory, payroll, appointment calendar, multi-branch, custom
 - [x] Hindi, English and Hinglish versions.
 
 ### Milestone 3 — Billing counter (the core new feature)
-- [ ] Business type (salon / parlour / unisex) with preset service price lists and default return days (e.g. haircut 28, beard 10, colour 45, threading 18, waxing 25, facial 30); owner can edit.
-- [ ] Billing screen: phone search (match after 4 digits, or name) → existing customer card (last visit, usual services, wallet, stamps, preferred staff, notes) → one-tap usual services; new customer needs only name (+ gender for parlour/unisex); "Guest" bill without a number.
-- [ ] Bill: line items, staff per item, discount, payment mode (cash/UPI/card), total. Tables `bills`, `bill_items`. Each saved bill creates the visit event(s) used by the engine.
-- [ ] Day-end report: total sales, cash vs UPI vs card, sales per staff, top services, new vs returning customers.
-- [ ] Target: repeat-customer bill in ~10 seconds, new customer ~20 seconds.
+- [x] Business type (salon / parlour / unisex) with preset service price lists and default return days (e.g. haircut 28, beard 10, colour 45, threading 18, waxing 25, facial 30); owner can edit.
+- [x] Billing screen: phone search (match after 4 digits, or name) → existing customer card (last visit, usual services, wallet, stamps, preferred staff, notes) → one-tap usual services; new customer needs only name (+ gender for parlour/unisex); "Guest" bill without a number.
+- [x] Bill: line items, staff per item, discount, payment mode (cash/UPI/card), total. Tables `bills`, `bill_items`. Each saved bill creates the visit event(s) used by the engine.
+- [x] Day-end report: total sales, cash vs UPI vs card, sales per staff, top services, new vs returning customers.
+- [x] Target: repeat-customer bill in ~10 seconds, new customer ~20 seconds.
 
 ### Milestone 4 — Customer benefits
 - [ ] WhatsApp bill (utility template) after each bill, with a "Get reminders and offers? Yes/No" button that records consent.
