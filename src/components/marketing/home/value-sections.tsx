@@ -157,7 +157,9 @@ const TIERS = [
       "Customer history, notes and usual services",
       "Day-end report: cash, UPI, card, staff",
       customers(free.limits.maxCustomers),
-      `${count(free.limits.maxWhatsappMessagesPerMonth)} WhatsApp messages / month`,
+      free.limits.maxWhatsappMessagesPerMonth > 0
+        ? `${count(free.limits.maxWhatsappMessagesPerMonth)} WhatsApp messages / month`
+        : "Share bills from your own WhatsApp",
     ],
     cta: "Start free",
     highlight: false,
@@ -173,7 +175,7 @@ const TIERS = [
       "Return reminders when each customer is due",
       "Morning and evening WhatsApp for the owner",
       "Money back report",
-      `${customers(starter.limits.maxCustomers)} · ${count(starter.limits.maxWhatsappMessagesPerMonth)} WhatsApp messages included`,
+      `${customers(starter.limits.maxCustomers)} · ${count(starter.limits.maxWhatsappMessagesPerMonth)} WhatsApp messages included, top up any time`,
     ],
     cta: `Choose ${starter.name}`,
     highlight: true,
@@ -188,7 +190,7 @@ const TIERS = [
       "Wallet cashback and stamp card",
       "Fill my slow day and festival offers",
       `${growth.limits.maxStaff} staff accounts`,
-      `${customers(growth.limits.maxCustomers)} · ${count(growth.limits.maxWhatsappMessagesPerMonth)} WhatsApp messages included`,
+      `${customers(growth.limits.maxCustomers)} · ${count(growth.limits.maxWhatsappMessagesPerMonth)} WhatsApp messages included, top up any time`,
     ],
     cta: `Choose ${growth.name}`,
     highlight: false,

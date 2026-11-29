@@ -75,81 +75,100 @@ export const PLANS: Record<PlanId, PlanDefinition> = {
   free: {
     id: "free",
     name: "Free",
-    tagline: "Start using Accelio and see how it works for your business.",
+    tagline: "The free billing counter for your salon.",
     priceInPaise: 0,
     currency: "INR",
     billingPeriod: "monthly",
     limits: {
-      maxCustomers: 100,
-      maxStaff: 1,
-      maxAiGenerationsPerMonth: 20,
-      maxWhatsappMessagesPerMonth: 50,
-      maxCampaignsPerMonth: 1,
-      maxActiveAutomations: 1,
+      // The billing counter is free with no customer limit.
+      maxCustomers: null,
+      maxStaff: 0,
+      maxAiGenerationsPerMonth: 0,
+      // WhatsApp through Accelio (bills, reminders) is a paid feature;
+      // Free salons can still share a bill from their own WhatsApp.
+      maxWhatsappMessagesPerMonth: 0,
+      maxCampaignsPerMonth: 0,
+      maxActiveAutomations: 0,
     },
     highlights: [
-      "Up to 100 customers",
-      "1 staff account",
-      "20 AI-generated messages / month",
-      "50 WhatsApp messages / month",
-      "1 campaign / month",
-      "1 active automation",
-      "Daily recommendations",
-      "Website lead capture",
-      "Basic analytics",
+      "Billing counter on any phone, unlimited customers",
+      "Customer history, notes and usual services",
+      "Day-end report: cash, UPI, card, staff",
+      "Share bills from your own WhatsApp",
+      "Insights: who is due and who is slipping away",
     ],
   },
   starter: {
     id: "starter",
     name: "Starter",
-    tagline: "For a single business finding its footing.",
+    tagline: "Bring customers back on WhatsApp.",
     priceInPaise: 69_900,
     currency: "INR",
     billingPeriod: "monthly",
     razorpayPlanIdEnvVar: "RAZORPAY_PLAN_ID_STARTER",
     limits: {
-      maxCustomers: 500,
+      maxCustomers: null,
       maxStaff: 2,
-      maxAiGenerationsPerMonth: 200,
+      maxAiGenerationsPerMonth: 100,
       maxWhatsappMessagesPerMonth: 1_000,
       maxCampaignsPerMonth: 4,
       maxActiveAutomations: 3,
     },
     highlights: [
-      "Up to 500 customers",
-      "2 staff accounts",
-      "200 AI-generated messages / month",
-      "1,000 WhatsApp messages / month",
-      "4 campaigns / month",
-      "3 active automations",
+      "Everything in Free",
+      "WhatsApp bills from your salon's number, with Yes/No for offers",
+      "Automatic return reminders when each customer is due",
+      "Morning and evening WhatsApp for the owner",
+      "Money back report",
+      "1,000 WhatsApp messages a month included, top up any time",
+      "2 staff logins",
     ],
   },
   growth: {
     id: "growth",
     name: "Growth",
-    tagline: "For a business ready to scale outreach.",
+    tagline: "Grow your regulars.",
     priceInPaise: 129_900,
     currency: "INR",
     billingPeriod: "monthly",
     razorpayPlanIdEnvVar: "RAZORPAY_PLAN_ID_GROWTH",
     limits: {
-      maxCustomers: 5_000,
+      maxCustomers: null,
       maxStaff: 5,
-      maxAiGenerationsPerMonth: 1_000,
-      maxWhatsappMessagesPerMonth: 5_000,
+      maxAiGenerationsPerMonth: 500,
+      maxWhatsappMessagesPerMonth: 2_000,
       maxCampaignsPerMonth: 20,
       maxActiveAutomations: 10,
     },
     highlights: [
-      "Up to 5,000 customers",
-      "5 staff accounts",
-      "1,000 AI-generated messages / month",
-      "5,000 WhatsApp messages / month",
-      "20 campaigns / month",
-      "10 active automations",
+      "Everything in Starter",
+      "Wallet cashback and stamp card",
+      "Fill my slow day and festival offers",
+      "2,000 WhatsApp messages a month included, top up any time",
+      "5 staff logins",
     ],
   },
 };
+
+/**
+ * WhatsApp top-ups (paid plans): extra messages for the current billing
+ * month, paid once through Razorpay. Priced to cover Meta's per-message
+ * charge (~₹0.8 marketing / ~₹0.12 utility in India), GST and a margin.
+ */
+export interface TopUpPack {
+  id: "wa200" | "wa500";
+  messages: number;
+  pricePaise: number;
+}
+
+export const TOPUP_PACKS: TopUpPack[] = [
+  { id: "wa200", messages: 200, pricePaise: 24_900 },
+  { id: "wa500", messages: 500, pricePaise: 54_900 },
+];
+
+export function getTopUpPack(id: string): TopUpPack | null {
+  return TOPUP_PACKS.find((p) => p.id === id) ?? null;
+}
 
 export const PLAN_ORDER: PlanId[] = ["free", "starter", "growth"];
 

@@ -9,13 +9,18 @@
 
 interface RazorpayCheckoutOptions {
   key: string;
-  subscription_id: string;
+  subscription_id?: string;
+  /** One-time payments (WhatsApp top-ups). */
+  order_id?: string;
+  amount?: number;
+  currency?: string;
   name: string;
   description: string;
   theme?: { color?: string };
   handler: (response: {
     razorpay_payment_id: string;
     razorpay_subscription_id: string;
+    razorpay_order_id: string;
     razorpay_signature: string;
   }) => void;
   modal?: { ondismiss?: () => void };
@@ -65,6 +70,31 @@ export async function openRazorpayCheckout(params: {
     subscription_id: params.razorpaySubscriptionId,
     name: "Accelio",
     description: `${params.planName} plan`,
+    theme: { color: "#4f46e5" },
+    handler: params.onSuccess,
+    modal: { ondismiss: params.onDismiss },
+  });
+  checkout.open();
+}
+
+/** Opens Checkout for a one-time order (WhatsApp top-up). */
+export async function openRazorpayOrderCheckout(params: {
+  razorpayKeyId: string;
+  orderId: string;
+  amountPaise: number;
+  description: string;
+  onSuccess: (response: { razorpay_payment_id: string; razorpay_order_id: string; razorpay_signature: string }) => void;
+  onDismiss: () => void;
+}): Promise<void> {
+  await loadCheckoutScript();
+  if (!window.Razorpay) throw new Error("Couldn't load the payment form. Please try again.");
+  const checkout = new window.Razorpay({
+    key: params.razorpayKeyId,
+    order_id: params.orderId,
+    amount: params.amountPaise,
+    currency: "INR",
+    name: "Accelio",
+    description: params.description,
     theme: { color: "#4f46e5" },
     handler: params.onSuccess,
     modal: { ondismiss: params.onDismiss },

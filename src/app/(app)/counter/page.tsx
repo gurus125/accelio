@@ -43,6 +43,7 @@ export default async function CounterPage() {
         services={services}
         staff={staff}
         salonType={business.salon_type ?? null}
+        businessName={business.name}
         stampSettings={{
           target: Number(business.stamp_target ?? 0),
           rewardType: business.stamp_reward_type === "amount" ? "amount" : "percent",

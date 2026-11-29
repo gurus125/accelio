@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { isRazorpayWebhookConfigured, razorpayEnv } from "@/lib/billing/config";
 import { verifyWebhookSignature, type RazorpaySubscriptionWebhookEvent } from "@/lib/billing/razorpay";
 import type { SubscriptionStatus } from "@/types/database";
+import { markTopUpPaid } from "@/lib/billing/topup-store";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +21,9 @@ interface RazorpayWebhookPayload {
   created_at: number;
   payload: {
     subscription?: { entity: RazorpaySubscriptionEntity };
+    // WhatsApp top-ups (one-time orders)
+    order?: { entity: { id: string; notes?: { business_id?: string; kind?: string } } };
+    payment?: { entity: { id: string } };
   };
 }
 
@@ -128,6 +132,11 @@ export async function POST(request: Request) {
   try {
     if (subscriptionEntity) {
       await applySubscriptionEvent(admin, payload.event, subscriptionEntity, businessIdFromNotes);
+    }
+    // WhatsApp top-up paid (backs up the browser's verifyTopUp step).
+    const order = payload.payload.order?.entity;
+    if (payload.event === "order.paid" && order?.notes?.kind === "whatsapp_topup") {
+      await markTopUpPaid(order.id, payload.payload.payment?.entity.id ?? null);
     }
     await admin
       .from("billing_events")

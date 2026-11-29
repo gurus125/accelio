@@ -152,6 +152,34 @@ export function verifyCheckoutSignature(params: {
  * helper, reimplemented here in plain `crypto` for the same
  * no-extra-dependency reason as the rest of this file.
  */
+export interface RazorpayOrder {
+  id: string;
+  amount: number;
+  currency: string;
+  status: string;
+  receipt: string | null;
+}
+
+/** One-time payment (WhatsApp top-ups). Amount in paise. */
+export async function createRazorpayOrder(params: { amountPaise: number; receipt: string; notes: Record<string, string> }) {
+  return razorpayRequest<RazorpayOrder>("POST", "/orders", {
+    amount: params.amountPaise,
+    currency: "INR",
+    receipt: params.receipt.slice(0, 40),
+    notes: params.notes,
+  });
+}
+
+/** Razorpay's order checkout signature: HMAC-SHA256(order_id|payment_id, key secret). Pure. */
+export function orderSignature(orderId: string, paymentId: string, secret: string): string {
+  return createHmac("sha256", secret).update(`${orderId}|${paymentId}`).digest("hex");
+}
+
+export function verifyOrderCheckoutSignature(params: { orderId: string; paymentId: string; signature: string }): boolean {
+  if (!razorpayEnv.keySecret) return false;
+  return safeCompare(orderSignature(params.orderId, params.paymentId, razorpayEnv.keySecret), params.signature);
+}
+
 export function verifyWebhookSignature(rawBody: string, signatureHeader: string | null, secret: string): boolean {
   if (!signatureHeader || !secret) return false;
   const expected = createHmac("sha256", secret).update(rawBody).digest("hex");
