@@ -102,7 +102,12 @@ export default async function BillingPage() {
   const [customers, staff, aiGenerations, whatsappMessages, campaigns, activeAutomations, history] = await Promise.all([
     countCustomersForBusiness(membership.business.id),
     countStaffSeatsUsed(membership.business.id),
-    countAiGenerationsSince(membership.business.id, periodStart),
+    // Needs the service-role key (ai_generation_log has no user policy).
+    // Without it (e.g. local dev), show 0 instead of crashing the page.
+    countAiGenerationsSince(membership.business.id, periodStart).catch((err) => {
+      console.warn("[billing] Couldn't count AI generations:", err instanceof Error ? err.message : err);
+      return 0;
+    }),
     countWhatsAppMessagesSince(membership.business.id, periodStart),
     countCampaignsCreatedSince(membership.business.id, periodStart),
     countActiveAutomations(membership.business.id),
