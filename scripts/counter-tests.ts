@@ -5,8 +5,8 @@ import { computeBill, isPaymentMode } from "@/lib/counter/bill";
 import { PRESET_SERVICES, requiresGender, isSalonType } from "@/lib/counter/presets";
 import { parseCounterQuery } from "@/lib/counter/search";
 import { summariseCustomerCard } from "@/lib/counter/customer-card";
-import { computeVisitPattern } from "@/lib/opportunities/stats";
-import type { CustomerEventRow } from "@/types/database";
+import { insightFromRows } from "@/lib/intelligence/from-rows";
+import type { CustomerEventRow, CustomerRow } from "@/types/database";
 
 let passed = 0;
 let failed = 0;
@@ -71,13 +71,14 @@ eq(card.preferredStaff, { id: "st1", name: "Raju" }, "preferred staff");
 
 // Engine: a multi-service bill is one visit overall, but each service keeps its cycle.
 const ev = (at: string, service: string) => ({ id: at + service, business_id: "b", customer_id: "c", event_type: "visit", service, amount: 100, occurred_at: at, notes: null, created_at: at, created_by: null }) as CustomerEventRow;
-const pattern = computeVisitPattern(
-  "c",
+const pattern = insightFromRows(
+  { id: "c", name: "C", phone: "+919800000000", gender: "male" } as CustomerRow,
   [ev("2026-09-01T06:00:00Z", "Haircut"), ev("2026-09-01T06:00:00Z", "Beard trim"), ev("2026-09-29T06:00:00Z", "Haircut"), ev("2026-09-29T06:00:00Z", "Beard trim")],
+  { salon_type: "salon" },
   new Date("2026-10-10T06:00:00Z")
 );
-eq([pattern.visitCount, pattern.averageReturnDays, pattern.totalSpent], [2, 28, 400], "2 bills = 2 visits, 28-day gap, spend sums every line");
-eq(pattern.services.find((s) => s.service === "Beard trim")?.visitCount, 2, "beard trim keeps its own visit count");
+eq([pattern.occasions, pattern.totalSpent], [2, 400], "2 bills = 2 visits, spend sums every line");
+eq(pattern.services.find((s) => s.label === "Beard trim")?.occasions, 2, "beard trim keeps its own visit count");
 eq(pattern.lastVisitAt, "2026-09-29T06:00:00Z", "last visit");
 
 console.log(`\n${passed} passed, ${failed} failed`);

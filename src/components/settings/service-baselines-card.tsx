@@ -1,9 +1,9 @@
 "use client";
 
 /**
- * Settings -> "Service return intervals" — tier 1 of the opportunity
- * engine's baseline hierarchy (see `lib/opportunities/service-defaults.ts`
- * for tiers 2-3, the built-in defaults this overrides). Deliberately
+ * Settings -> "Service return intervals": the owner's own return days per
+ * service, used by Accelio Intelligence until the salon has enough history
+ * to learn its own cycle (Settings -> Services return days win). Deliberately
  * simple: a short list of service -> expected-return-days rows, editable
  * inline, with services observed in real visit history suggested so the
  * owner doesn't have to type them from memory.

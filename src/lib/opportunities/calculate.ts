@@ -1,91 +1,147 @@
 /**
- * Entry points for the opportunity engine. Everything here is synchronous
- * and re-derived on every call — opportunities are never written to the
- * database (see `constants.ts`'s header and the Phase 6 spec: this is
- * intentionally dynamic, not a persisted table), so they're always as
- * fresh as the underlying `customers` / `customer_events` rows.
- *
- * Since the tiered-intelligence overhaul, a rule can also reason about the
- * business's own configured service intervals and its `business_type` —
- * both threaded through here rather than fetched per-rule, so every caller
- * fetches them exactly once per tick (see `service_baselines`'s comment in
- * `baselines.ts` for why this is a small, explicit table rather than
- * something rules reach for themselves).
+ * Opportunities = Accelio Intelligence's view of each customer, in the
+ * shape the older screens (Opportunities, customer list, recommendations,
+ * campaigns, automations) already understand. There is ONE engine
+ * (`src/lib/intelligence`); this file only translates its answer, so every
+ * screen agrees about who is due, slipping or lost. Pure.
  */
 
 import type { BusinessRow, CustomerEventRow, CustomerRow, ServiceBaselineRow } from "@/types/database";
-import type { Opportunity } from "./types";
-import { computeVisitPattern } from "./stats";
-import { RULES } from "./rules";
+import type { CustomerInsight } from "@/lib/intelligence/engine";
+import { insightFromRows } from "@/lib/intelligence/from-rows";
+import { normalizeServiceName } from "@/lib/intelligence/knowledge";
+import type { Opportunity, OpportunityConfidence, OpportunitySource, OpportunityType } from "./types";
+
+/** A customer who has spent at least this much (or brings this much a year) counts as high value. */
+export const HIGH_VALUE_RUPEES = 5000;
+
+/** First-time customers get a gentle follow-up in this window after their visit. */
+export const FOLLOW_UP_WINDOW = { from: 3, to: 14 } as const;
+
+function sourceOf(insight: CustomerInsight): OpportunitySource | undefined {
+  const cycle = insight.focus?.cycle ?? insight.cycle;
+  if (!cycle) return undefined;
+  if (cycle.source === "personal") return "personal_pattern";
+  if (cycle.source === "blended") return "personal_with_baseline_support";
+  return "business_baseline";
+}
+
+function confidenceOf(insight: CustomerInsight): OpportunityConfidence {
+  const cycle = insight.focus?.cycle ?? insight.cycle;
+  if (insight.occasions >= 4 && cycle?.confidence === "high") return "high";
+  if (insight.occasions >= 2) return cycle?.confidence === "low" ? "low" : "medium";
+  return "low";
+}
+
+function isHighValue(insight: CustomerInsight): boolean {
+  const yearly = (insight.averageTicket ?? 0) * (insight.visitsPerYear ?? 0);
+  return insight.totalSpent >= HIGH_VALUE_RUPEES || yearly >= HIGH_VALUE_RUPEES * 2;
+}
+
+function typeOf(insight: CustomerInsight): OpportunityType | null {
+  const status = insight.status;
+  if (!status || insight.occasions === 0) return null;
+  if (status === "slipping" || status === "lost") return isHighValue(insight) ? "high_value_inactive" : "inactive";
+  if (status === "due" || status === "overdue") {
+    return insight.focus && insight.focus.key !== "general" ? "service_reminder" : "due_to_return";
+  }
+  // The focus service can be due even when the overall rhythm isn't.
+  if (insight.focus && (insight.focus.status === "due" || insight.focus.status === "overdue")) return "service_reminder";
+  if (
+    insight.occasions === 1 &&
+    insight.daysSince != null &&
+    insight.daysSince >= FOLLOW_UP_WINDOW.from &&
+    insight.daysSince <= FOLLOW_UP_WINDOW.to
+  ) {
+    return "follow_up";
+  }
+  return null;
+}
+
+function titleOf(type: OpportunityType, insight: CustomerInsight): string {
+  const service = insight.focus && insight.focus.key !== "general" ? insight.focus.label : null;
+  switch (type) {
+    case "high_value_inactive":
+      return "Big spender gone quiet";
+    case "inactive":
+      return insight.status === "lost" ? "Probably lost" : "Slipping away";
+    case "service_reminder":
+      return service && !insight.focus?.discreet ? `Due for ${service}` : "Due for their usual service";
+    case "due_to_return":
+      return insight.status === "overdue" ? "Overdue to come back" : "Due to come back";
+    case "follow_up":
+      return "First visit: say thanks";
+  }
+}
+
+/** Ranking: expected ₹ from a reminder first, then money at risk, then lifetime spend. */
+export function opportunityScore(insight: CustomerInsight): number {
+  return Math.round(insight.reminderPotential * 100 + insight.monthlyAtRisk * 10 + insight.totalSpent / 10);
+}
+
+export function opportunityFromInsight(insight: CustomerInsight): Opportunity | null {
+  const type = typeOf(insight);
+  if (!type) return null;
+  const focusService = insight.focus && insight.focus.key !== "general" ? insight.focus.label : null;
+  return {
+    id: `${insight.customer.id}:${type}`,
+    customerId: insight.customer.id,
+    customerName: insight.customer.name,
+    customerPhone: insight.customer.phone,
+    customerCanMessage: insight.customer.canMessage,
+    type,
+    title: titleOf(type, insight),
+    explanation:
+      type === "follow_up"
+        ? `Came for the first time ${insight.daysSince} days ago. A thank-you now makes a second visit more likely.`
+        : insight.reasons.join(". ") + ".",
+    confidence: confidenceOf(insight),
+    source: type === "inactive" || type === "high_value_inactive" || type === "follow_up" ? undefined : sourceOf(insight),
+    service: focusService,
+    score: opportunityScore(insight),
+    daysSinceLastVisit: insight.daysSince,
+    lastVisitAt: insight.lastVisitAt,
+    visitCount: insight.occasions,
+    totalSpent: insight.totalSpent,
+  };
+}
+
+/** Every customer's opportunity (if any), highest priority first. */
+export function opportunitiesFromInsights(insights: CustomerInsight[]): Opportunity[] {
+  const list: Opportunity[] = [];
+  for (const insight of insights) {
+    const o = opportunityFromInsight(insight);
+    if (o) list.push(o);
+  }
+  return list.sort((a, b) => b.score - a.score);
+}
+
+/** Groups a flat list of a business's events by customer id. */
+export function groupEventsByCustomer(events: CustomerEventRow[]): Map<string, CustomerEventRow[]> {
+  const map = new Map<string, CustomerEventRow[]>();
+  for (const event of events) {
+    const list = map.get(event.customer_id);
+    if (list) list.push(event);
+    else map.set(event.customer_id, [event]);
+  }
+  return map;
+}
 
 /**
- * Computes at most one opportunity for a single customer. Wrapped so that
- * one malformed customer or event record (bad date, non-numeric amount,
- * whatever) can never take down the calculation for the rest of the
- * business — it just quietly yields "no opportunity" for that customer.
+ * One customer's opportunity straight from their rows (for tests and code
+ * that already holds the rows). Owner-set return days from
+ * `service_baselines` are honoured, like in the full run.
  */
 export function calculateOpportunityForCustomer(
   customer: CustomerRow,
   events: CustomerEventRow[],
-  business: BusinessRow,
-  serviceBaselines: ServiceBaselineRow[],
+  business: Pick<BusinessRow, "salon_type"> & Partial<BusinessRow>,
+  serviceBaselines: Pick<ServiceBaselineRow, "service" | "expected_return_days">[] = [],
   now: Date = new Date()
 ): Opportunity | null {
-  try {
-    const pattern = computeVisitPattern(customer.id, events, now);
-
-    // No visit history at all isn't an opportunity — it's "not enough data
-    // yet," a different (and honest) state the UI shows separately.
-    if (pattern.visitCount === 0) return null;
-
-    const ctx = { customer, pattern, business, serviceBaselines, now };
-    for (const rule of RULES) {
-      const opportunity = rule(ctx);
-      if (opportunity) return opportunity;
-    }
-    return null;
-  } catch {
-    return null;
+  const ownerReturnDays: Record<string, number> = {};
+  for (const b of serviceBaselines) {
+    if (b.expected_return_days > 0) ownerReturnDays[normalizeServiceName(b.service)] = b.expected_return_days;
   }
-}
-
-/**
- * Computes opportunities for every customer in a business and ranks them
- * by internal score, highest first. `eventsByCustomerId` lets callers pass
- * in events they've already grouped (see `queries.ts`) instead of
- * re-fetching per customer.
- */
-export function calculateOpportunities(
-  customers: CustomerRow[],
-  eventsByCustomerId: Map<string, CustomerEventRow[]>,
-  business: BusinessRow,
-  serviceBaselines: ServiceBaselineRow[],
-  now: Date = new Date()
-): Opportunity[] {
-  const opportunities: Opportunity[] = [];
-
-  for (const customer of customers) {
-    const events = eventsByCustomerId.get(customer.id) ?? [];
-    const opportunity = calculateOpportunityForCustomer(customer, events, business, serviceBaselines, now);
-    if (opportunity) opportunities.push(opportunity);
-  }
-
-  return opportunities.sort((a, b) => b.score - a.score);
-}
-
-/** Groups a flat list of a business's events by customer id — a small
- * helper so query code doesn't repeat this loop. */
-export function groupEventsByCustomer(
-  events: CustomerEventRow[]
-): Map<string, CustomerEventRow[]> {
-  const map = new Map<string, CustomerEventRow[]>();
-  for (const event of events) {
-    const list = map.get(event.customer_id);
-    if (list) {
-      list.push(event);
-    } else {
-      map.set(event.customer_id, [event]);
-    }
-  }
-  return map;
+  return opportunityFromInsight(insightFromRows(customer, events, business, now, { ownerReturnDays }));
 }

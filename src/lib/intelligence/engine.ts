@@ -106,6 +106,8 @@ export interface CustomerInsight {
   usualTime: "morning" | "afternoon" | "evening" | null;
   /** Expected extra ₹ from reminding them now (0 = don't). */
   reminderGain: number;
+  /** The same, ignoring consent and cooldown (so a cached insight can be re-checked later). */
+  reminderPotential: number;
   canRemindNow: boolean;
   /** Why not, when canRemindNow is false. */
   blockedReason: string | null;
@@ -336,6 +338,7 @@ export function analyzeCustomer({ customer, visits, ctx, learned }: AnalyzeCusto
     usualWeekday: null,
     usualTime: null,
     reminderGain: 0,
+    reminderPotential: 0,
     canRemindNow: false,
     blockedReason: "No visits yet",
     reasons: [],
@@ -410,14 +413,7 @@ export function analyzeCustomer({ customer, visits, ctx, learned }: AnalyzeCusto
   const uplift = effectiveUplift(ctx.measuredUplift);
   const gain = ticket * Math.max(alive, timingAlive) * uplift * REMINDER_TIMING_FACTOR[timingStatus];
 
-  const cooldown = ctx.cooldownDays ?? 7;
-  const messagedDaysAgo = customer.lastMessagedAt
-    ? daysBetweenDateKeys(businessDateKey(new Date(customer.lastMessagedAt), ctx.timeZone), today)
-    : null;
-  let blockedReason: string | null = null;
-  if (!customer.canMessage) blockedReason = "Hasn't agreed to WhatsApp messages";
-  else if (messagedDaysAgo != null && messagedDaysAgo < cooldown) blockedReason = `Messaged ${messagedDaysAgo === 0 ? "today" : `${messagedDaysAgo} day${messagedDaysAgo === 1 ? "" : "s"} ago`}`;
-  else if (REMINDER_TIMING_FACTOR[timingStatus] === 0) blockedReason = "Not due yet";
+  const blockedReason = outreachBlock(customer, timingStatus, ctx);
 
   const weekday = usualWeekday(occasions, ctx.timeZone);
   const time = usualTime(occasions, ctx.timeZone);
@@ -458,9 +454,46 @@ export function analyzeCustomer({ customer, visits, ctx, learned }: AnalyzeCusto
     usualWeekday: weekday,
     usualTime: time,
     reminderGain: blockedReason ? 0 : gain,
+    reminderPotential: gain,
     canRemindNow: blockedReason === null && gain > 0,
     blockedReason,
     reasons,
+  };
+}
+
+/** Why a reminder can't go now (consent, recently messaged, not due), or null. */
+export function outreachBlock(
+  customer: Pick<IntelCustomer, "canMessage" | "lastMessagedAt">,
+  timingStatus: ReturnStatus,
+  ctx: Pick<IntelContext, "now" | "timeZone" | "cooldownDays">
+): string | null {
+  const today = businessDateKey(ctx.now, ctx.timeZone);
+  const cooldown = ctx.cooldownDays ?? 7;
+  const messagedDaysAgo = customer.lastMessagedAt
+    ? daysBetweenDateKeys(businessDateKey(new Date(customer.lastMessagedAt), ctx.timeZone), today)
+    : null;
+  if (!customer.canMessage) return "Hasn't agreed to WhatsApp messages";
+  if (messagedDaysAgo != null && messagedDaysAgo < cooldown)
+    return `Messaged ${messagedDaysAgo === 0 ? "today" : `${messagedDaysAgo} day${messagedDaysAgo === 1 ? "" : "s"} ago`}`;
+  if (REMINDER_TIMING_FACTOR[timingStatus] === 0) return "Not due yet";
+  return null;
+}
+
+/**
+ * Re-checks a stored insight against the customer as they are now (consent
+ * may have changed, a reminder may have gone out since it was computed).
+ */
+export function refreshOutreach(insight: CustomerInsight, customer: IntelCustomer, ctx: Pick<IntelContext, "now" | "timeZone" | "cooldownDays">): CustomerInsight {
+  if (insight.occasions === 0) return { ...insight, customer };
+  const timingStatus = insight.focus?.status ?? insight.status ?? "early";
+  const blockedReason = outreachBlock(customer, timingStatus, ctx);
+  const gain = insight.reminderPotential ?? 0;
+  return {
+    ...insight,
+    customer,
+    blockedReason,
+    reminderGain: blockedReason ? 0 : gain,
+    canRemindNow: blockedReason === null && gain > 0,
   };
 }
 

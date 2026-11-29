@@ -4,12 +4,11 @@ import { CustomersContent } from "@/components/customers/customers-content";
 import { RealCustomersContent } from "@/components/customers/real-customers-content";
 import { isSupabaseConfigured } from "@/lib/config";
 import { getBusinessForCurrentUser, getCurrentRole } from "@/lib/business/queries";
-import { listCustomerPhoneIssues, listCustomers, listEventsForBusiness } from "@/lib/customers/queries";
+import { listCustomerPhoneIssues, listCustomers } from "@/lib/customers/queries";
 import { PhoneIssuesCard } from "@/components/customers/phone-issues-card";
-import { computeCustomerStats } from "@/lib/customers/mappers";
 import { buttonVariants } from "@/components/ui/button";
-import { listServiceBaselines } from "@/lib/opportunities/baselines";
-import { calculateOpportunities, groupEventsByCustomer } from "@/lib/opportunities/calculate";
+import { opportunityFromInsight } from "@/lib/opportunities/calculate";
+import { getBusinessInsight } from "@/lib/intelligence/queries";
 import { deriveCustomerStatus } from "@/lib/customers/status";
 import type { RealCustomer } from "@/types/database";
 
@@ -44,26 +43,25 @@ export default async function CustomersPage() {
     );
   }
 
-  const [rows, events, phoneIssues, serviceBaselines] = await Promise.all([
+  const [rows, phoneIssues, insight] = await Promise.all([
     listCustomers(business.id),
-    listEventsForBusiness(business.id),
     listCustomerPhoneIssues(business.id),
-    listServiceBaselines(business.id),
+    getBusinessInsight(business),
   ]);
 
-  const eventsByCustomer = groupEventsByCustomer(events);
-  // Milestone 1 — status comes from the same engine as reminders and the
-  // dashboard, never from a hand-set dropdown.
-  const opportunityByCustomer = new Map(
-    calculateOpportunities(rows, eventsByCustomer, business, serviceBaselines).map((o) => [o.customerId, o])
-  );
+  // Status comes from Accelio Intelligence, the same engine as reminders and
+  // the dashboard, never from a hand-set dropdown.
+  const insightByCustomer = new Map(insight.customers.map((i) => [i.customer.id, i]));
 
   const customers: RealCustomer[] = rows.map((row) => {
-    const stats = computeCustomerStats(eventsByCustomer.get(row.id) ?? []);
+    const i = insightByCustomer.get(row.id);
+    const visitCount = i?.occasions ?? 0;
     return {
       ...row,
-      ...stats,
-      derivedStatus: deriveCustomerStatus(opportunityByCustomer.get(row.id), stats.visitCount),
+      visitCount,
+      totalSpent: i?.totalSpent ?? 0,
+      lastVisitAt: i?.lastVisitAt ?? null,
+      derivedStatus: deriveCustomerStatus(i ? opportunityFromInsight(i) : null, visitCount),
     };
   });
 

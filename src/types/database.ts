@@ -279,11 +279,10 @@ export interface BillingEventRow {
 }
 
 /**
- * Business-defined expected return interval per service name — tier 1 of
- * the opportunity engine's baseline hierarchy (see
- * `lib/opportunities/service-defaults.ts` for tiers 2-3, the built-in
- * defaults this overrides). Matched case-insensitively against
- * `customer_events.service` at read time.
+ * Business-defined expected return interval per service name. Accelio
+ * Intelligence uses it as the owner's setting for that service (the price
+ * list's return days win if both are set) until the salon has enough
+ * history to learn its own cycle.
  */
 export interface ServiceBaselineRow {
   id: string;

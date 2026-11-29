@@ -2,7 +2,7 @@
  * Translates Phase 6's own signals (opportunity type + confidence) into
  * three plain-language priority buckets. Deliberately does NOT introduce
  * a new scoring system — `Opportunity.score` (from
- * `lib/opportunities/scoring.ts`) is still the tiebreaker used in
+ * Accelio Intelligence, via `lib/opportunities/calculate.ts`) is still the tiebreaker used in
  * `dailyRecommendations.ts`'s sort; this file only decides which of three
  * human-readable labels a recommendation gets, and that label is never a
  * number shown to the business owner.
