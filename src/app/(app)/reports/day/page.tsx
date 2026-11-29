@@ -1,0 +1,150 @@
+import Link from "next/link";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { TopBar } from "@/components/layout/topbar";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { isSupabaseConfigured } from "@/lib/config";
+import { getBusinessForCurrentUser } from "@/lib/business/queries";
+import { getDayEndReport } from "@/lib/counter/queries";
+import { addDaysToDateKey, businessDateKey, getBusinessTimeZone, zonedTimeToUtc } from "@/lib/dates";
+import { PAYMENT_MODE_LABELS, PAYMENT_MODES } from "@/lib/counter/bill";
+import { formatINR } from "@/lib/utils";
+
+export const dynamic = "force-dynamic";
+
+function isDateKey(value: string | undefined): value is string {
+  return Boolean(value && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)));
+}
+
+/** Milestone 3 — day-end report for one business-local day. */
+export default async function DayReportPage({ searchParams }: { searchParams: { date?: string } }) {
+  if (!isSupabaseConfigured) {
+    return (
+      <>
+        <TopBar title="Day report" />
+        <p className="p-4 text-sm text-muted-foreground sm:p-8">The day-end report needs your Supabase project connected.</p>
+      </>
+    );
+  }
+  const business = await getBusinessForCurrentUser();
+  if (!business) {
+    return (
+      <>
+        <TopBar title="Day report" />
+        <p className="p-4 text-sm text-muted-foreground sm:p-8">Finish setting up your business first.</p>
+      </>
+    );
+  }
+
+  const timeZone = getBusinessTimeZone(business);
+  const today = businessDateKey(new Date(), timeZone);
+  const day = isDateKey(searchParams.date) && searchParams.date <= today ? searchParams.date : today;
+  const from = zonedTimeToUtc(day, "00:00", timeZone).toISOString();
+  const to = zonedTimeToUtc(addDaysToDateKey(day, 1), "00:00", timeZone).toISOString();
+  const report = await getDayEndReport(business.id, from, to);
+  const label = new Date(`${day}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+
+  return (
+    <>
+      <TopBar title="Day report / आज का हिसाब" />
+      <div className="mx-auto w-full max-w-2xl flex-1 space-y-4 p-4 sm:p-8">
+        <div className="flex items-center justify-between">
+          <Link aria-label="Previous day" href={`/reports/day?date=${addDaysToDateKey(day, -1)}`} className="flex h-11 w-11 items-center justify-center rounded-lg border border-border">
+            <ChevronLeft className="h-5 w-5" />
+          </Link>
+          <p className="font-medium">{day === today ? `Today · ${label}` : label}</p>
+          {day < today ? (
+            <Link aria-label="Next day" href={`/reports/day?date=${addDaysToDateKey(day, 1)}`} className="flex h-11 w-11 items-center justify-center rounded-lg border border-border">
+              <ChevronRight className="h-5 w-5" />
+            </Link>
+          ) : (
+            <span className="h-11 w-11" />
+          )}
+        </div>
+
+        {!report ? (
+          <p className="text-sm text-muted-foreground">The report isn&apos;t available yet — apply database migration 0021 (see the README).</p>
+        ) : (
+          <>
+            <div className="grid grid-cols-2 gap-3">
+              <Card className="p-4">
+                <p className="text-xs text-muted-foreground">Total sales / कुल बिक्री</p>
+                <p className="text-2xl font-semibold">{formatINR(Number(report.total_sales))}</p>
+                <p className="text-xs text-muted-foreground">
+                  {report.bill_count} bill{report.bill_count === 1 ? "" : "s"}
+                  {Number(report.total_discount) > 0 ? ` · ${formatINR(Number(report.total_discount))} discount` : ""}
+                </p>
+              </Card>
+              <Card className="p-4">
+                <p className="text-xs text-muted-foreground">Customers</p>
+                <p className="text-2xl font-semibold">{report.new_customers + report.returning_customers}</p>
+                <p className="text-xs text-muted-foreground">
+                  {report.new_customers} new · {report.returning_customers} returning
+                  {report.guest_bills > 0 ? ` · ${report.guest_bills} guest` : ""}
+                </p>
+              </Card>
+            </div>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">Cash vs UPI vs card</CardTitle>
+              </CardHeader>
+              <CardContent className="grid grid-cols-3 gap-2 text-sm">
+                {PAYMENT_MODES.map((m) => (
+                  <div key={m} className="rounded-xl bg-muted/50 p-3">
+                    <p className="text-xs text-muted-foreground">{PAYMENT_MODE_LABELS[m]}</p>
+                    <p className="font-semibold">{formatINR(Number(report.by_payment_mode[m]?.amount ?? 0))}</p>
+                    <p className="text-xs text-muted-foreground">{report.by_payment_mode[m]?.count ?? 0} bills</p>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">Sales per staff / स्टाफ</CardTitle>
+              </CardHeader>
+              <CardContent>
+                {report.by_staff.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No bills yet.</p>
+                ) : (
+                  <ul className="divide-y divide-border text-sm">
+                    {report.by_staff.map((s) => (
+                      <li key={s.staff} className="flex justify-between py-2">
+                        <span>{s.staff}</span>
+                        <span>
+                          {formatINR(Number(s.amount))} <span className="text-muted-foreground">· {s.items} services</span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">Top services</CardTitle>
+              </CardHeader>
+              <CardContent>
+                {report.top_services.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No bills yet.</p>
+                ) : (
+                  <ul className="divide-y divide-border text-sm">
+                    {report.top_services.map((s) => (
+                      <li key={s.service} className="flex justify-between py-2">
+                        <span>
+                          {s.service} <span className="text-muted-foreground">× {s.count}</span>
+                        </span>
+                        <span>{formatINR(Number(s.amount))}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </CardContent>
+            </Card>
+          </>
+        )}
+      </div>
+    </>
+  );
+}

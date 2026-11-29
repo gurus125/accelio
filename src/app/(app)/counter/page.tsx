@@ -1,0 +1,45 @@
+import Link from "next/link";
+import { TopBar } from "@/components/layout/topbar";
+import { BillingCounter } from "@/components/counter/billing-counter";
+import { isSupabaseConfigured } from "@/lib/config";
+import { getBusinessForCurrentUser } from "@/lib/business/queries";
+import { listServices, listStaff } from "@/lib/counter/queries";
+import { buttonVariants } from "@/components/ui/button";
+
+export const dynamic = "force-dynamic";
+
+/** Milestone 3 — the billing counter. */
+export default async function CounterPage() {
+  if (!isSupabaseConfigured) {
+    return (
+      <>
+        <TopBar title="New bill" />
+        <p className="p-4 text-sm text-muted-foreground sm:p-8">The billing counter needs your Supabase project connected.</p>
+      </>
+    );
+  }
+
+  const business = await getBusinessForCurrentUser();
+  if (!business) {
+    return (
+      <>
+        <TopBar title="New bill" />
+        <div className="p-4 sm:p-8">
+          <p className="text-sm text-muted-foreground">Finish setting up your business first.</p>
+          <Link href="/onboarding" className={buttonVariants({ size: "sm", className: "mt-3" })}>
+            Finish setting up
+          </Link>
+        </div>
+      </>
+    );
+  }
+
+  const [services, staff] = await Promise.all([listServices(business.id), listStaff(business.id)]);
+
+  return (
+    <>
+      <TopBar title="New bill / नया बिल" />
+      <BillingCounter services={services} staff={staff} salonType={business.salon_type ?? null} />
+    </>
+  );
+}
