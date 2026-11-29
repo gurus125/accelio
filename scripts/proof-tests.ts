@@ -3,6 +3,7 @@
  */
 import { assignReminderGroup, clampHoldoutPercent, dueEpisodeKey, holdoutBucket } from "@/lib/proof/holdout";
 import { estimateMoneyBack } from "@/lib/proof/money-back";
+import { estimateLosing, matchPreset } from "@/lib/proof/losing";
 
 let passed = 0;
 let failed = 0;
@@ -56,6 +57,25 @@ const noBaseline = estimateMoneyBack({ messaged_count: 10, messaged_returned: 4,
 eq([noBaseline.recoveredAmount, noBaseline.confidence], [null, "none"], "no held-back customers yet -> no estimate");
 const small = estimateMoneyBack({ messaged_count: 12, messaged_returned: 6, messaged_return_amount: 1800, held_back_count: 3, held_back_returned: 0, held_back_return_amount: 0, not_sent_count: 0 });
 eq(small.confidence, "low", "small groups flagged low confidence");
+
+// "₹ you're losing" check.
+eq([matchPreset("Hair Cut")?.name, matchPreset("eyebrow threading")?.name, matchPreset("Wax full legs")?.name, matchPreset("Hair Color")?.name, matchPreset("Botox")], ["Haircut", "Threading (eyebrows)", "Waxing (full legs)", "Hair colour", null], "service names matched to presets");
+const TODAY = "2026-11-29";
+const losing = estimateLosing(
+  [
+    { lastVisit: "2026-11-15", service: "Haircut", totalSpent: 1000, visitCount: 5 }, // 14 days: active
+    { lastVisit: "2026-10-15", service: "Haircut", totalSpent: 1200, visitCount: 4 }, // 45 days: due (28-56), ₹300 × 30/28
+    { lastVisit: "2026-08-01", service: "Facial", totalSpent: null, visitCount: null }, // 120 days: lapsed, preset ₹700/30d
+    { lastVisit: "2025-06-01", service: "Haircut", totalSpent: 500, visitCount: 1 }, // >1 year: lost
+    { lastVisit: null, service: "Haircut", totalSpent: 300, visitCount: 1 }, // no date
+    { lastVisit: "2027-01-01", service: "Haircut", totalSpent: 300, visitCount: 1 }, // future typo
+  ],
+  TODAY
+);
+eq([losing.customers, losing.withDate, losing.active, losing.due, losing.lapsed, losing.lost], [6, 4, 1, 1, 1, 1], "customers bucketed by how overdue they are");
+eq(losing.monthlyLoss, Math.round((300 * 30 / 28 + 700) / 10) * 10, "₹/month = due + lapsed visit value × (30 / cycle)");
+eq(losing.yearlyLoss, losing.monthlyLoss * 12, "yearly = monthly × 12");
+eq(estimateLosing([{ lastVisit: "2026-01-01", service: null, totalSpent: null, visitCount: null }], TODAY).usedDefaultValue, true, "no spend data -> default visit value, flagged");
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

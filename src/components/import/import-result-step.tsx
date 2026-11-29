@@ -5,16 +5,20 @@ import { PartyPopper, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { downloadCsv, toCsv } from "@/lib/import/csv-export";
 import type { ImportFailure } from "@/types/import";
+import type { LosingEstimate } from "@/lib/proof/losing";
+import { formatINR } from "@/lib/utils";
 
 interface ImportResultStepProps {
   imported: number;
   skippedDuplicates: number;
   failed: ImportFailure[];
   warnings?: string[];
+  /** Milestone 6 — estimated ₹/month lost to lapsed customers in this list. */
+  losing?: LosingEstimate | null;
   onImportAnother: () => void;
 }
 
-export function ImportResultStep({ imported, skippedDuplicates, failed, warnings = [], onImportAnother }: ImportResultStepProps) {
+export function ImportResultStep({ imported, skippedDuplicates, failed, warnings = [], losing = null, onImportAnother }: ImportResultStepProps) {
   const downloadErrorReport = () => {
     const csv = toCsv(
       ["Name", "Phone", "Reason"],
@@ -34,6 +38,17 @@ export function ImportResultStep({ imported, skippedDuplicates, failed, warnings
         {skippedDuplicates > 0 && <p>{skippedDuplicates.toLocaleString("en-IN")} duplicates skipped</p>}
         {failed.length > 0 && <p>{failed.length.toLocaleString("en-IN")} rows not imported</p>}
       </div>
+      {losing && losing.monthlyLoss > 0 && (
+        <div className="mt-5 max-w-md rounded-2xl bg-brand-50 p-4 text-left text-sm">
+          <p className="font-semibold text-brand-700">
+            You&apos;re losing about {formatINR(losing.monthlyLoss)} a month (estimated)
+          </p>
+          <p className="mt-1 text-muted-foreground">
+            {losing.due} customers are due now and {losing.lapsed} are slipping away. Reminders on WhatsApp bring many of them back —
+            and the Money back report shows how many.
+          </p>
+        </div>
+      )}
       {warnings.length > 0 && (
         <div role="alert" className="mt-4 max-w-md rounded-xl border border-amber-300 bg-amber-50 p-3 text-left text-sm dark:border-amber-700 dark:bg-amber-950/30">
           {warnings.map((w) => (
