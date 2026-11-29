@@ -84,9 +84,9 @@ GST tax invoices, inventory, payroll, appointment calendar, multi-branch, custom
 - [x] Customer notes / service history (e.g. colour shade) on the customer card.
 
 ### Milestone 5 — Owner on WhatsApp
-- [ ] Daily morning digest to the owner's number: customers due today and estimated ₹; reply/button to approve sending reminders.
-- [ ] Evening summary: visits today, customers who returned after reminders, ₹.
-- [ ] "Fill my slow day" action: pick a day, offer to due customers.
+- [x] Daily morning digest to the owner's number: customers due today and estimated ₹; reply/button to approve sending reminders.
+- [x] Evening summary: visits today, customers who returned after reminders, ₹.
+- [x] "Fill my slow day" action: pick a day, offer to due customers.
 
 ### Milestone 6 — Proof of money
 - [ ] Hold-back group: a configurable share (default 20%) of due customers is randomly NOT messaged and recorded.
