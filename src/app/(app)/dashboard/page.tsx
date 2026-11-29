@@ -8,7 +8,10 @@ import { OpportunityCard } from "@/components/opportunities/opportunity-card";
 import { getAllOpportunities, getOpportunityCounts } from "@/lib/opportunity-engine";
 import { getCustomerById } from "@/lib/mock-data";
 import { isSupabaseConfigured } from "@/lib/config";
-import { getBusinessForCurrentUser } from "@/lib/business/queries";
+import { getBusinessForCurrentUser, getCurrentRole } from "@/lib/business/queries";
+import { createClient } from "@/lib/supabase/server";
+import { OwnerDigestCard, type TodaysDigest } from "@/components/owner/owner-digest-card";
+import type { OwnerNotificationRow } from "@/types/database";
 import { listCustomers, listEventsForBusiness } from "@/lib/customers/queries";
 import { calculateOpportunities, groupEventsByCustomer } from "@/lib/opportunities/calculate";
 import { listServiceBaselines } from "@/lib/opportunities/baselines";
@@ -22,7 +25,7 @@ import { MAX_LEAD_FOLLOWUPS_SHOWN } from "@/lib/leads/constants";
 import { WebsiteLeadFollowUps } from "@/components/leads/website-lead-follow-ups";
 import { AutomationsSummaryCard } from "@/components/automations/automations-summary-card";
 import { getAutomationDashboardSummary } from "@/lib/automations/queries";
-import { getBusinessTimeZone } from "@/lib/dates";
+import { businessDateKey, getBusinessTimeZone } from "@/lib/dates";
 
 export default async function DashboardPage() {
   if (!isSupabaseConfigured) {
@@ -88,11 +91,38 @@ export default async function DashboardPage() {
     serviceReminder: opportunities.filter((o) => o.type === "service_reminder").length,
   };
 
+  // Milestone 5 — today's morning digest (owners only).
+  const role = await getCurrentRole();
+  let todaysDigest: TodaysDigest | null = null;
+  if (role === "owner") {
+    const { data: digestRow } = await createClient()
+      .from("owner_notifications")
+      .select("*")
+      .eq("business_id", business.id)
+      .eq("kind", "morning_digest")
+      .eq("local_date", businessDateKey(new Date(), getBusinessTimeZone(business)))
+      .maybeSingle();
+    const d = digestRow as OwnerNotificationRow | null;
+    todaysDigest = d
+      ? {
+          status: d.status,
+          dueCount: d.customer_ids.length,
+          estimated: Number(d.estimated_amount ?? 0),
+          approvedAt: d.approved_at,
+          declinedAt: d.declined_at,
+          processedAt: d.processed_at,
+          processedCount: d.processed_count,
+          detail: d.detail,
+        }
+      : null;
+  }
+
   return (
     <>
       <TopBar title="Welcome back 👋" subtitle="Here's an overview of your customers." />
 
       <div className="flex-1 space-y-8 p-4 sm:p-8">
+        {role === "owner" && <OwnerDigestCard digest={todaysDigest} />}
         {/* Phase 12 — the dashboard's primary action area: "here's what
             you should do today," ranked from the same Phase 6 opportunity
             engine the rest of the app already uses, filtered down to what's
