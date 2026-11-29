@@ -1,0 +1,423 @@
+/**
+ * Accelio Intelligence: whole-salon analysis built on engine.ts.
+ * Pure (no Supabase).
+ */
+
+import { addDaysToDateKey, businessDateKey, daysBetweenDateKeys, getZonedParts, parseDateKey, type DateKey } from "@/lib/dates";
+import { getServiceKnowledge } from "./knowledge";
+import {
+  WEEKDAY_NAMES,
+  analyzeCustomer,
+  groupOccasions,
+  labelForKey,
+  learnSalonCycles,
+  serviceKeyFor,
+  type CustomerInsight,
+  type IntelContext,
+  type IntelCustomer,
+  type IntelVisit,
+  type LearnedCycle,
+  type Occasion,
+} from "./engine";
+import { effectiveUplift, median, type ReturnStatus } from "./models";
+
+export interface StaffInsight {
+  staff: string;
+  /** Sales in the last 90 days. */
+  sales90: number;
+  visits90: number;
+  averageTicket: number | null;
+  /** Customers they served whose normal return window has passed. */
+  eligible: number;
+  /** Of those, how many came back in time. */
+  returned: number;
+  /** returned / eligible, when eligible >= MIN_STAFF_ELIGIBLE. */
+  retention: number | null;
+  regulars: number;
+}
+
+export const MIN_STAFF_ELIGIBLE = 5;
+
+export interface WeekdayProfile {
+  weekday: number;
+  name: string;
+  averageSales: number;
+  averageVisits: number;
+}
+
+export interface Pulse {
+  today: DateKey;
+  todaySales: number;
+  todayVisits: number;
+  /** Median sales on the same weekday over the previous 8 weeks. */
+  usualSales: number | null;
+  changePct: number | null;
+  last7Sales: number;
+  /** Average 7-day sales over the 4 weeks before that. */
+  usual7Sales: number | null;
+  change7Pct: number | null;
+  newCustomers30: number;
+  returningCustomers30: number;
+}
+
+export interface ServicePair {
+  from: string;
+  fromLabel: string;
+  to: string;
+  toLabel: string;
+  /** P(to | from) in this salon's visits. */
+  share: number;
+  together: number;
+}
+
+export interface BusinessInsight {
+  customers: CustomerInsight[];
+  /** Best people to remind today, highest expected ₹ first. */
+  remindToday: CustomerInsight[];
+  statusCounts: Record<ReturnStatus, number>;
+  /** ₹ a month from customers who are overdue or slipping. */
+  monthlyAtRisk: number;
+  /** Expected extra ₹ if everyone in remindToday is reminded. */
+  expectedGainToday: number;
+  /** Share of customers with 2+ visits who are still with us (weighted by probability). */
+  retentionScore: number | null;
+  learnedCycles: LearnedCycle[];
+  staff: StaffInsight[];
+  weekdays: WeekdayProfile[];
+  slowDays: WeekdayProfile[];
+  pulse: Pulse;
+  pairs: ServicePair[];
+  upliftUsed: number;
+  upliftMeasured: boolean;
+}
+
+/* ---------------------------------------------------------------------- */
+
+function emptyStatusCounts(): Record<ReturnStatus, number> {
+  return { early: 0, due_soon: 0, due: 0, overdue: 0, slipping: 0, lost: 0 };
+}
+
+export interface AnalyzeBusinessInput {
+  customers: IntelCustomer[];
+  visits: IntelVisit[];
+  ctx: IntelContext;
+  /** Max people in remindToday (e.g. the daily send cap). Default 20. */
+  remindLimit?: number;
+}
+
+export function analyzeBusiness({ customers, visits, ctx, remindLimit = 20 }: AnalyzeBusinessInput): BusinessInsight {
+  const byCustomer = new Map<string, IntelVisit[]>();
+  for (const v of visits) {
+    const list = byCustomer.get(v.customerId) ?? [];
+    list.push(v);
+    byCustomer.set(v.customerId, list);
+  }
+  const customerById = new Map(customers.map((c) => [c.id, c]));
+
+  // Learn this salon's cycles from everyone's visits.
+  const originalNames = new Map<string, string>();
+  const occasionsByCustomer = new Map<string, Occasion[]>();
+  for (const [customerId, list] of byCustomer) {
+    const customer = customerById.get(customerId);
+    const keyFor = (v: IntelVisit) => {
+      const key = serviceKeyFor(v.service, { gender: customer?.gender, salonType: ctx.salonType });
+      if (v.service && !originalNames.has(key)) originalNames.set(key, v.service);
+      return key;
+    };
+    occasionsByCustomer.set(customerId, groupOccasions(list, ctx.timeZone, keyFor));
+  }
+  const learned = learnSalonCycles(occasionsByCustomer, ctx.ownerReturnDays ?? {}, originalNames);
+
+  const insights = customers.map((customer) =>
+    analyzeCustomer({ customer, visits: byCustomer.get(customer.id) ?? [], ctx, learned })
+  );
+  const withVisits = insights.filter((i) => i.occasions > 0);
+
+  const statusCounts = emptyStatusCounts();
+  for (const i of withVisits) if (i.status) statusCounts[i.status]++;
+
+  const remindToday = withVisits
+    .filter((i) => i.canRemindNow)
+    .sort((a, b) => b.reminderGain - a.reminderGain)
+    .slice(0, remindLimit);
+
+  const repeat = withVisits.filter((i) => i.occasions >= 2);
+  const retentionScore = repeat.length ? repeat.reduce((a, i) => a + i.stillWithUs, 0) / repeat.length : null;
+
+  return {
+    customers: insights,
+    remindToday,
+    statusCounts,
+    monthlyAtRisk: withVisits.reduce((a, i) => a + i.monthlyAtRisk, 0),
+    expectedGainToday: remindToday.reduce((a, i) => a + i.reminderGain, 0),
+    retentionScore,
+    learnedCycles: Array.from(learned.values())
+      .filter((l) => l.customersMeasured > 0)
+      .sort((a, b) => b.customersMeasured - a.customersMeasured),
+    staff: staffInsights(visits, insights, ctx),
+    ...weekdayProfile(occasionsByCustomer, ctx),
+    pulse: pulse(occasionsByCustomer, ctx),
+    pairs: servicePairs(occasionsByCustomer),
+    upliftUsed: effectiveUplift(ctx.measuredUplift),
+    upliftMeasured: ctx.measuredUplift != null && Number.isFinite(ctx.measuredUplift),
+  };
+}
+
+/* ------------------------------- Staff --------------------------------- */
+
+/**
+ * For each staff member: of the customers they served (last visit with
+ * them), whose normal return window has now passed, how many came back
+ * within it. "Do my customers come back after Rahul serves them?"
+ */
+export function staffInsights(visits: IntelVisit[], insights: CustomerInsight[], ctx: IntelContext): StaffInsight[] {
+  const today = businessDateKey(ctx.now, ctx.timeZone);
+  const since90 = addDaysToDateKey(today, -90);
+  const insightById = new Map(insights.map((i) => [i.customer.id, i]));
+
+  // customer -> sorted visit dates (any service)
+  const datesByCustomer = new Map<string, DateKey[]>();
+  for (const v of visits) {
+    const d = businessDateKey(new Date(v.at), ctx.timeZone);
+    const list = datesByCustomer.get(v.customerId) ?? [];
+    if (!list.includes(d)) list.push(d);
+    datesByCustomer.set(v.customerId, list);
+  }
+  for (const list of datesByCustomer.values()) list.sort();
+
+  interface Acc { sales: number; visitDays: Set<string>; served: Map<string, DateKey[]> }
+  const acc = new Map<string, Acc>();
+  for (const v of visits) {
+    if (!v.staff) continue;
+    const d = businessDateKey(new Date(v.at), ctx.timeZone);
+    let a = acc.get(v.staff);
+    if (!a) {
+      a = { sales: 0, visitDays: new Set(), served: new Map() };
+      acc.set(v.staff, a);
+    }
+    if (d >= since90) {
+      a.sales += v.amount && v.amount > 0 ? v.amount : 0;
+      a.visitDays.add(`${v.customerId}|${d}`);
+    }
+    const days = a.served.get(v.customerId) ?? [];
+    if (!days.includes(d)) days.push(d);
+    a.served.set(v.customerId, days);
+  }
+
+  const result: StaffInsight[] = [];
+  for (const [staff, a] of acc) {
+    let eligible = 0;
+    let returned = 0;
+    let regulars = 0;
+    for (const [customerId, servedDays] of a.served) {
+      if (servedDays.length >= 3) regulars++;
+      const insight = insightById.get(customerId);
+      if (!insight?.cycle) continue;
+      const window = Math.round(insight.cycle.high * 1.25);
+      const all = datesByCustomer.get(customerId) ?? [];
+      // Judge each time they served this customer, once the window has passed.
+      for (const served of servedDays) {
+        if (daysBetweenDateKeys(served, today) <= window) continue;
+        eligible++;
+        const next = all.find((d) => d > served);
+        if (next && daysBetweenDateKeys(served, next) <= window) returned++;
+      }
+    }
+    const visits90 = a.visitDays.size;
+    result.push({
+      staff,
+      sales90: a.sales,
+      visits90,
+      averageTicket: visits90 ? a.sales / visits90 : null,
+      eligible,
+      returned,
+      retention: eligible >= MIN_STAFF_ELIGIBLE ? returned / eligible : null,
+      regulars,
+    });
+  }
+  return result.sort((x, y) => y.sales90 - x.sales90);
+}
+
+/* ----------------------------- Weekdays -------------------------------- */
+
+export function weekdayProfile(
+  occasionsByCustomer: Map<string, Occasion[]>,
+  ctx: IntelContext,
+  weeks = 12
+): { weekdays: WeekdayProfile[]; slowDays: WeekdayProfile[] } {
+  const today = businessDateKey(ctx.now, ctx.timeZone);
+  const start = addDaysToDateKey(today, -weeks * 7);
+  const sales = new Array(7).fill(0);
+  const visits = new Array(7).fill(0);
+  let first: DateKey | null = null;
+  for (const list of occasionsByCustomer.values()) {
+    for (const o of list) {
+      if (o.date < start || o.date >= today) continue;
+      if (!first || o.date < first) first = o.date;
+      const { year, month, day } = parseDateKey(o.date);
+      const wd = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+      sales[wd] += o.amount;
+      visits[wd]++;
+    }
+  }
+  // Count how many of each weekday the data actually covers.
+  const counts = new Array(7).fill(0);
+  if (first) {
+    for (let d: DateKey = first; d < today; d = addDaysToDateKey(d, 1)) {
+      const { year, month, day } = parseDateKey(d);
+      counts[new Date(Date.UTC(year, month - 1, day)).getUTCDay()]++;
+    }
+  }
+  const weekdays = WEEKDAY_NAMES.map((name, wd) => ({
+    weekday: wd,
+    name,
+    averageSales: counts[wd] ? sales[wd] / counts[wd] : 0,
+    averageVisits: counts[wd] ? visits[wd] / counts[wd] : 0,
+  }));
+  const enoughData = counts.every((c) => c >= 3);
+  const open = weekdays.filter((w) => w.averageVisits > 0);
+  const slowDays = enoughData && open.length >= 4 ? [...open].sort((a, b) => a.averageSales - b.averageSales).slice(0, 2) : [];
+  return { weekdays, slowDays };
+}
+
+/* ------------------------------- Pulse --------------------------------- */
+
+export function pulse(occasionsByCustomer: Map<string, Occasion[]>, ctx: IntelContext): Pulse {
+  const today = businessDateKey(ctx.now, ctx.timeZone);
+  const salesByDay = new Map<DateKey, number>();
+  const visitsByDay = new Map<DateKey, number>();
+  let firstDay: DateKey | null = null;
+  let newCustomers30 = 0;
+  let returningCustomers30 = 0;
+  const since30 = addDaysToDateKey(today, -30);
+
+  for (const list of occasionsByCustomer.values()) {
+    if (list.length === 0) continue;
+    const firstVisit = list[0].date;
+    if (!firstDay || firstVisit < firstDay) firstDay = firstVisit;
+    const recent = list.some((o) => o.date > since30 && o.date <= today);
+    if (recent) {
+      if (firstVisit > since30) newCustomers30++;
+      else returningCustomers30++;
+    }
+    for (const o of list) {
+      salesByDay.set(o.date, (salesByDay.get(o.date) ?? 0) + o.amount);
+      visitsByDay.set(o.date, (visitsByDay.get(o.date) ?? 0) + 1);
+    }
+  }
+
+  const sameWeekday: number[] = [];
+  for (let w = 1; w <= 8; w++) {
+    const d = addDaysToDateKey(today, -7 * w);
+    if (firstDay && d >= firstDay) sameWeekday.push(salesByDay.get(d) ?? 0);
+  }
+  const usualSales = sameWeekday.length >= 3 ? (median(sameWeekday) as number) : null;
+  const todaySales = salesByDay.get(today) ?? 0;
+
+  const sumRange = (fromDaysAgo: number, toDaysAgo: number) => {
+    let s = 0;
+    for (let i = fromDaysAgo; i >= toDaysAgo; i--) s += salesByDay.get(addDaysToDateKey(today, -i)) ?? 0;
+    return s;
+  };
+  const last7Sales = sumRange(6, 0);
+  const coversPrior4Weeks = firstDay != null && firstDay <= addDaysToDateKey(today, -34);
+  const usual7Sales = coversPrior4Weeks ? sumRange(34, 7) / 4 : null;
+
+  return {
+    today,
+    todaySales,
+    todayVisits: visitsByDay.get(today) ?? 0,
+    usualSales,
+    changePct: usualSales && usualSales > 0 ? (todaySales - usualSales) / usualSales : null,
+    last7Sales,
+    usual7Sales,
+    change7Pct: usual7Sales && usual7Sales > 0 ? (last7Sales - usual7Sales) / usual7Sales : null,
+    newCustomers30,
+    returningCustomers30,
+  };
+}
+
+/* ------------------------------- Pairs --------------------------------- */
+
+/** Services this salon's customers often have together (at least 5 times, 25%+). */
+export function servicePairs(occasionsByCustomer: Map<string, Occasion[]>, minTogether = 5, minShare = 0.25): ServicePair[] {
+  const single = new Map<string, number>();
+  const pair = new Map<string, number>();
+  for (const list of occasionsByCustomer.values()) {
+    for (const o of list) {
+      const keys = o.services.filter((k) => k !== "general");
+      for (const a of keys) {
+        single.set(a, (single.get(a) ?? 0) + 1);
+        for (const b of keys) if (a !== b) pair.set(`${a}\u0000${b}`, (pair.get(`${a}\u0000${b}`) ?? 0) + 1);
+      }
+    }
+  }
+  const result: ServicePair[] = [];
+  for (const [k, together] of pair) {
+    const [from, to] = k.split("\u0000");
+    const share = together / (single.get(from) ?? 1);
+    if (together >= minTogether && share >= minShare) {
+      result.push({ from, fromLabel: labelForKey(from), to, toLabel: labelForKey(to), share, together });
+    }
+  }
+  return result.sort((a, b) => b.share - a.share);
+}
+
+/* ------------------------ Counter suggestions -------------------------- */
+
+export interface CounterSuggestion {
+  key: string;
+  label: string;
+  reason: string;
+}
+
+/**
+ * What to suggest while billing this customer, given what's already on the
+ * bill: services they're due for, their own habits, then what this salon's
+ * customers usually add. At most 3, never a service already on the bill.
+ */
+export function counterSuggestions(
+  insight: CustomerInsight,
+  onBillKeys: string[],
+  pairs: ServicePair[] = [],
+  limit = 3
+): CounterSuggestion[] {
+  const out: CounterSuggestion[] = [];
+  const taken = new Set(onBillKeys);
+  const push = (s: CounterSuggestion) => {
+    if (out.length < limit && !taken.has(s.key) && s.key !== "general") {
+      out.push(s);
+      taken.add(s.key);
+    }
+  };
+
+  for (const s of insight.services) {
+    if (s.cycle && (s.status === "due" || s.status === "overdue" || (s.status === "due_soon" && s.daysSince >= s.cycle.days * 0.85))) {
+      push({ key: s.key, label: s.label, reason: `Due: last ${s.label.toLowerCase()} ${s.daysSince} days ago (usually every ${s.cycle.days})` });
+    }
+  }
+  if (insight.occasions >= 3) {
+    for (const s of insight.services) {
+      if (s.occasions / insight.occasions >= 0.5) push({ key: s.key, label: s.label, reason: `Usually has it (${s.occasions} of ${insight.occasions} visits)` });
+    }
+  }
+  for (const key of onBillKeys) {
+    for (const p of pairs.filter((x) => x.from === key)) {
+      push({ key: p.to, label: p.toLabel, reason: `${Math.round(p.share * 100)}% of ${p.fromLabel.toLowerCase()} customers here add it` });
+    }
+    const knowledge = getServiceKnowledge(key);
+    for (const to of knowledge?.pairsWith ?? []) {
+      const known = getServiceKnowledge(to);
+      if (known && (!insight.customer.gender || known.audience === "all" || (known.audience === "women") === (insight.customer.gender === "female"))) {
+        push({ key: to, label: known.label, reason: `Often done with ${labelForKey(key).toLowerCase()}` });
+      }
+    }
+  }
+  return out;
+}
+
+/* ------------------------------ Helpers -------------------------------- */
+
+export function weekdayOf(instant: Date, timeZone: string): number {
+  return getZonedParts(instant, timeZone).weekday;
+}

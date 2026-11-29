@@ -1,0 +1,448 @@
+/**
+ * Accelio Intelligence: per-customer analysis.
+ *
+ * Input is plain data (no Supabase): visits (one row per service line,
+ * like customer_events), customers, and context. Output explains every
+ * number in words an owner understands.
+ */
+
+import { businessDateKey, daysBetweenDateKeys, getZonedParts, type DateKey } from "@/lib/dates";
+import { getServiceKnowledge, matchService, normalizeServiceName, type ServiceKnowledge } from "./knowledge";
+import {
+  REMINDER_TIMING_FACTOR,
+  effectiveUplift,
+  estimateCycle,
+  median,
+  returnStatus,
+  returnWithin,
+  stillWithUs,
+  type Cycle,
+  type CyclePrior,
+  type ReturnStatus,
+} from "./models";
+
+export interface IntelVisit {
+  customerId: string;
+  /** ISO timestamp. */
+  at: string;
+  service: string | null;
+  amount: number | null;
+  billId: string | null;
+  staff: string | null;
+}
+
+export interface IntelCustomer {
+  id: string;
+  name: string;
+  phone: string;
+  gender: "female" | "male" | "other" | null;
+  /** Consented and not opted out. */
+  canMessage: boolean;
+  /** Last WhatsApp message actually sent to them, if any. */
+  lastMessagedAt: string | null;
+}
+
+export interface IntelContext {
+  now: Date;
+  timeZone: string;
+  salonType: "salon" | "parlour" | "unisex" | null;
+  /** Measured reminder uplift from the hold-back group (0..1), if known. */
+  measuredUplift?: number | null;
+  /** Owner-set return days by normalized service name (Settings -> Services). */
+  ownerReturnDays?: Record<string, number>;
+  /** Don't suggest reminding someone messaged within this many days. Default 7. */
+  cooldownDays?: number;
+}
+
+/** A visit = everything a customer had on one day (or one bill). */
+export interface Occasion {
+  date: DateKey;
+  at: string;
+  /** Service keys done in this visit ("haircut_men", "custom:nose wax", "general"). */
+  services: string[];
+  amount: number;
+  staff: string[];
+}
+
+export interface ServiceInsight {
+  key: string;
+  label: string;
+  discreet: boolean;
+  occasions: number;
+  lastDate: DateKey;
+  daysSince: number;
+  cycle: Cycle | null;
+  status: ReturnStatus | null;
+  /** Average spent on this service per visit that included it. */
+  averageAmount: number | null;
+}
+
+export interface CustomerInsight {
+  customer: IntelCustomer;
+  occasions: number;
+  firstDate: DateKey | null;
+  lastDate: DateKey | null;
+  daysSince: number | null;
+  /** Rhythm across all services. */
+  cycle: Cycle | null;
+  status: ReturnStatus | null;
+  /** P(still a customer). */
+  stillWithUs: number;
+  /** P(they come back in the next 7 days). */
+  returnThisWeek: number;
+  averageTicket: number | null;
+  totalSpent: number;
+  visitsPerYear: number | null;
+  /** Expected ₹ over the next year, given they may already be gone. */
+  expectedYearValue: number;
+  /** ₹ a month they used to bring in, if they're overdue or slipping. */
+  monthlyAtRisk: number;
+  services: ServiceInsight[];
+  /** The service most worth reminding about, if any. */
+  focus: ServiceInsight | null;
+  usualWeekday: number | null;
+  usualTime: "morning" | "afternoon" | "evening" | null;
+  /** Expected extra ₹ from reminding them now (0 = don't). */
+  reminderGain: number;
+  canRemindNow: boolean;
+  /** Why not, when canRemindNow is false. */
+  blockedReason: string | null;
+  /** Plain-language reasons behind the numbers. */
+  reasons: string[];
+}
+
+export const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/* --------------------------- Building blocks -------------------------- */
+
+export function serviceKeyFor(service: string | null, ctx: { gender?: IntelCustomer["gender"]; salonType?: IntelContext["salonType"] }): string {
+  if (!service || !service.trim()) return "general";
+  const known = matchService(service, { gender: ctx.gender, salonType: ctx.salonType });
+  if (known) return known.key;
+  return `custom:${normalizeServiceName(service)}`;
+}
+
+export function labelForKey(key: string, original?: string | null): string {
+  if (key === "general") return "Visit";
+  const known = getServiceKnowledge(key);
+  if (known) return known.label;
+  const raw = original?.trim() || key.replace(/^custom:/, "");
+  return raw.charAt(0).toUpperCase() + raw.slice(1);
+}
+
+/** Groups a customer's service lines into visits: everything on the same business day is one visit. */
+export function groupOccasions(visits: IntelVisit[], timeZone: string, keyFor: (v: IntelVisit) => string): Occasion[] {
+  const byGroup = new Map<string, Occasion>();
+  for (const v of visits) {
+    const t = new Date(v.at);
+    if (!Number.isFinite(t.getTime())) continue;
+    const date = businessDateKey(t, timeZone);
+    let occ = byGroup.get(date);
+    if (!occ) {
+      occ = { date, at: v.at, services: [], amount: 0, staff: [] };
+      byGroup.set(date, occ);
+    }
+    const key = keyFor(v);
+    if (!occ.services.includes(key)) occ.services.push(key);
+    occ.amount += v.amount && v.amount > 0 ? v.amount : 0;
+    if (v.staff && !occ.staff.includes(v.staff)) occ.staff.push(v.staff);
+    if (v.at < occ.at) occ.at = v.at;
+  }
+  return Array.from(byGroup.values()).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}
+
+function gapsBetween(dates: DateKey[]): number[] {
+  const gaps: number[] = [];
+  for (let i = 1; i < dates.length; i++) gaps.push(daysBetweenDateKeys(dates[i - 1], dates[i]));
+  return gaps;
+}
+
+function scalePrior(knowledge: ServiceKnowledge | null, typical: number, source: CyclePrior["source"]): CyclePrior {
+  if (knowledge?.cycle) {
+    const ratio = typical / knowledge.cycle.typical;
+    return { typical, min: Math.max(1, knowledge.cycle.min * ratio), max: knowledge.cycle.max * ratio, source };
+  }
+  return { typical, min: Math.max(1, typical * 0.6), max: typical * 1.7, source };
+}
+
+/** Default rhythm for a visit with no named service. */
+const GENERAL_PRIOR: CyclePrior = { typical: 30, min: 14, max: 60, source: "standard" };
+
+/* ----------------------------- Priors ---------------------------------- */
+
+export interface LearnedCycle {
+  key: string;
+  label: string;
+  standardDays: number | null;
+  ownerDays: number | null;
+  /** This salon's measured median cycle, if at least MIN_CUSTOMERS_TO_LEARN customers have 2+ visits for it. */
+  salonDays: number | null;
+  customersMeasured: number;
+}
+
+export const MIN_CUSTOMERS_TO_LEARN = 5;
+
+/**
+ * Learns each service's real cycle in this salon: the median of each
+ * customer's own median gap (so one very frequent customer can't skew it).
+ */
+export function learnSalonCycles(
+  occasionsByCustomer: Map<string, Occasion[]>,
+  ownerReturnDays: Record<string, number> = {},
+  originalNames: Map<string, string> = new Map()
+): Map<string, LearnedCycle> {
+  const perService = new Map<string, number[]>();
+  for (const occasions of occasionsByCustomer.values()) {
+    const datesByService = new Map<string, DateKey[]>();
+    for (const occ of occasions) {
+      for (const key of occ.services) {
+        const list = datesByService.get(key) ?? [];
+        list.push(occ.date);
+        datesByService.set(key, list);
+      }
+    }
+    for (const [key, dates] of datesByService) {
+      if (dates.length < 2) continue;
+      const knowledge = getServiceKnowledge(key);
+      if (knowledge && !knowledge.cycle) continue;
+      const prior = knowledge?.cycle ? scalePrior(knowledge, knowledge.cycle.typical, "standard") : GENERAL_PRIOR;
+      const gaps = gapsBetween(dates).filter((g) => g > 0 && g <= prior.max * 2.5);
+      const m = median(gaps);
+      if (m != null) {
+        const list = perService.get(key) ?? [];
+        list.push(m);
+        perService.set(key, list);
+      }
+    }
+  }
+
+  const result = new Map<string, LearnedCycle>();
+  const keys = new Set<string>([...perService.keys()]);
+  for (const key of keys) {
+    const knowledge = getServiceKnowledge(key);
+    const medians = perService.get(key) ?? [];
+    const original = originalNames.get(key) ?? null;
+    const ownerDays = ownerDaysFor(key, original, ownerReturnDays);
+    result.set(key, {
+      key,
+      label: labelForKey(key, original),
+      standardDays: knowledge?.cycle?.typical ?? null,
+      ownerDays,
+      salonDays: medians.length >= MIN_CUSTOMERS_TO_LEARN ? Math.round(median(medians) as number) : null,
+      customersMeasured: medians.length,
+    });
+  }
+  return result;
+}
+
+function ownerDaysFor(key: string, original: string | null, ownerReturnDays: Record<string, number>): number | null {
+  if (original) {
+    const days = ownerReturnDays[normalizeServiceName(original)];
+    if (days && days > 0) return days;
+  }
+  // An owner's "Haircut" setting applies to anything that maps to the same key.
+  for (const [name, days] of Object.entries(ownerReturnDays)) {
+    if (days > 0 && serviceKeyFor(name, {}) === key) return days;
+  }
+  return null;
+}
+
+/** The prior for a service: this salon's learned cycle, else the owner's setting, else standard knowledge. */
+export function priorFor(key: string, learned: LearnedCycle | undefined, ownerDays: number | null): CyclePrior | null {
+  const knowledge = getServiceKnowledge(key);
+  if (knowledge && !knowledge.cycle) return null; // one-off services
+  if (learned?.salonDays) return scalePrior(knowledge, learned.salonDays, "salon");
+  if (ownerDays) return scalePrior(knowledge, ownerDays, "owner");
+  if (knowledge?.cycle) return { ...knowledge.cycle, source: "standard" };
+  if (key === "general") return GENERAL_PRIOR;
+  return { ...GENERAL_PRIOR };
+}
+
+/* ------------------------ Per-customer analysis ------------------------ */
+
+function usualWeekday(occasions: Occasion[], timeZone: string): number | null {
+  if (occasions.length < 3) return null;
+  const counts = new Array(7).fill(0);
+  for (const o of occasions) counts[getZonedParts(new Date(o.at), timeZone).weekday]++;
+  const max = Math.max(...counts);
+  return max / occasions.length >= 0.4 && max >= 2 ? counts.indexOf(max) : null;
+}
+
+function usualTime(occasions: Occasion[], timeZone: string): CustomerInsight["usualTime"] {
+  if (occasions.length < 3) return null;
+  const bands = { morning: 0, afternoon: 0, evening: 0 };
+  for (const o of occasions) {
+    const h = getZonedParts(new Date(o.at), timeZone).hour;
+    if (h < 12) bands.morning++;
+    else if (h < 17) bands.afternoon++;
+    else bands.evening++;
+  }
+  const [band, count] = Object.entries(bands).sort((a, b) => b[1] - a[1])[0];
+  return count / occasions.length >= 0.5 ? (band as CustomerInsight["usualTime"]) : null;
+}
+
+function rupees(n: number): string {
+  return `₹${Math.round(n).toLocaleString("en-IN")}`;
+}
+
+export interface AnalyzeCustomerInput {
+  customer: IntelCustomer;
+  visits: IntelVisit[];
+  ctx: IntelContext;
+  learned: Map<string, LearnedCycle>;
+}
+
+export function analyzeCustomer({ customer, visits, ctx, learned }: AnalyzeCustomerInput): CustomerInsight {
+  const today = businessDateKey(ctx.now, ctx.timeZone);
+  const originalByKey = new Map<string, string>();
+  const keyFor = (v: IntelVisit) => {
+    const key = serviceKeyFor(v.service, { gender: customer.gender, salonType: ctx.salonType });
+    if (v.service && !originalByKey.has(key)) originalByKey.set(key, v.service);
+    return key;
+  };
+  const occasions = groupOccasions(visits, ctx.timeZone, keyFor);
+  const totalSpent = occasions.reduce((a, o) => a + o.amount, 0);
+  const paid = occasions.filter((o) => o.amount > 0);
+  const averageTicket = paid.length ? paid.reduce((a, o) => a + o.amount, 0) / paid.length : null;
+
+  const empty: CustomerInsight = {
+    customer,
+    occasions: 0,
+    firstDate: null,
+    lastDate: null,
+    daysSince: null,
+    cycle: null,
+    status: null,
+    stillWithUs: 0,
+    returnThisWeek: 0,
+    averageTicket: null,
+    totalSpent: 0,
+    visitsPerYear: null,
+    expectedYearValue: 0,
+    monthlyAtRisk: 0,
+    services: [],
+    focus: null,
+    usualWeekday: null,
+    usualTime: null,
+    reminderGain: 0,
+    canRemindNow: false,
+    blockedReason: "No visits yet",
+    reasons: [],
+  };
+  if (occasions.length === 0) return empty;
+
+  // Per-service rhythm.
+  const services: ServiceInsight[] = [];
+  const serviceKeys = new Set(occasions.flatMap((o) => o.services));
+  for (const key of serviceKeys) {
+    const withService = occasions.filter((o) => o.services.includes(key));
+    const dates = withService.map((o) => o.date);
+    const lastDate = dates[dates.length - 1];
+    const daysSince = Math.max(0, daysBetweenDateKeys(lastDate, today));
+    const original = originalByKey.get(key) ?? null;
+    const prior = priorFor(key, learned.get(key), ownerDaysFor(key, original, ctx.ownerReturnDays ?? {}));
+    const cycle = prior ? estimateCycle(gapsBetween(dates), prior) : null;
+    const amounts = visits
+      .filter((v) => keyFor(v) === key && v.amount && v.amount > 0)
+      .map((v) => v.amount as number);
+    const knowledge = getServiceKnowledge(key);
+    const alive = cycle ? stillWithUs(daysSince, cycle, withService.length) : 0;
+    services.push({
+      key,
+      label: labelForKey(key, original),
+      discreet: knowledge?.discreet ?? false,
+      occasions: withService.length,
+      lastDate,
+      daysSince,
+      cycle,
+      status: cycle ? returnStatus(daysSince, cycle, alive) : null,
+      averageAmount: amounts.length ? amounts.reduce((a, b) => a + b, 0) / amounts.length : null,
+    });
+  }
+
+  // Overall rhythm: the most frequent of their cyclical services anchors the prior.
+  const dates = occasions.map((o) => o.date);
+  const lastDate = dates[dates.length - 1];
+  const daysSince = Math.max(0, daysBetweenDateKeys(lastDate, today));
+  const cyclical = services.filter((s) => s.cycle).sort((a, b) => (a.cycle as Cycle).days - (b.cycle as Cycle).days);
+  const anchorCycle = cyclical.length
+    ? (cyclical.find((s) => s.occasions >= 2) ?? cyclical[cyclical.length - 1]).cycle
+    : null;
+  const overallPrior: CyclePrior = anchorCycle
+    ? { typical: anchorCycle.days, min: Math.max(1, anchorCycle.low * 0.8), max: anchorCycle.high * 1.3, source: anchorCycle.source === "salon" ? "salon" : anchorCycle.source === "owner" ? "owner" : "standard" }
+    : GENERAL_PRIOR;
+  const cycle = estimateCycle(gapsBetween(dates), overallPrior);
+  const alive = stillWithUs(daysSince, cycle, occasions.length);
+  const status = returnStatus(daysSince, cycle, alive);
+  const visitsPerYear = Math.min(52, 365 / cycle.days);
+  const ticket = averageTicket ?? 0;
+
+  // The service most worth a reminder: due/overdue first, then the shortest cycle.
+  const statusRank: Record<ReturnStatus, number> = { overdue: 0, due: 1, slipping: 2, due_soon: 3, lost: 4, early: 5 };
+  const focus =
+    [...services]
+      .filter((s) => s.status && s.status !== "early")
+      .sort((a, b) => statusRank[a.status as ReturnStatus] - statusRank[b.status as ReturnStatus] || (a.cycle?.days ?? 999) - (b.cycle?.days ?? 999))[0] ?? null;
+
+  const timingStatus = focus?.status ?? status;
+  const timingAlive = focus?.cycle ? stillWithUs(focus.daysSince, focus.cycle, focus.occasions) : alive;
+  const uplift = effectiveUplift(ctx.measuredUplift);
+  const gain = ticket * Math.max(alive, timingAlive) * uplift * REMINDER_TIMING_FACTOR[timingStatus];
+
+  const cooldown = ctx.cooldownDays ?? 7;
+  const messagedDaysAgo = customer.lastMessagedAt
+    ? daysBetweenDateKeys(businessDateKey(new Date(customer.lastMessagedAt), ctx.timeZone), today)
+    : null;
+  let blockedReason: string | null = null;
+  if (!customer.canMessage) blockedReason = "Hasn't agreed to WhatsApp messages";
+  else if (messagedDaysAgo != null && messagedDaysAgo < cooldown) blockedReason = `Messaged ${messagedDaysAgo === 0 ? "today" : `${messagedDaysAgo} day${messagedDaysAgo === 1 ? "" : "s"} ago`}`;
+  else if (REMINDER_TIMING_FACTOR[timingStatus] === 0) blockedReason = "Not due yet";
+
+  const weekday = usualWeekday(occasions, ctx.timeZone);
+  const time = usualTime(occasions, ctx.timeZone);
+
+  const reasons: string[] = [];
+  const anchor = focus ?? null;
+  if (anchor?.cycle) {
+    const name = anchor.key === "general" ? "visits" : anchor.label;
+    reasons.push(
+      `${anchor.occasions >= 2 ? `Comes about every ${anchor.cycle.days} days` : `${name} is usually needed every ${anchor.cycle.days} days`}${anchor.key === "general" ? "" : anchor.occasions >= 2 ? ` for ${name}` : ""}; last time ${anchor.daysSince} days ago`
+    );
+  } else {
+    reasons.push(`Usually comes every ${cycle.days} days; last visit ${daysSince} days ago`);
+  }
+  if (averageTicket) reasons.push(`Spends about ${rupees(averageTicket)} a visit`);
+  if (occasions.length >= 5) reasons.push(`Regular: ${occasions.length} visits`);
+  else if (occasions.length === 1) reasons.push("Came once so far");
+  if (weekday != null) reasons.push(`Usually comes on ${WEEKDAY_NAMES[weekday]}s`);
+
+  return {
+    customer,
+    occasions: occasions.length,
+    firstDate: dates[0],
+    lastDate,
+    daysSince,
+    cycle,
+    status,
+    stillWithUs: alive,
+    returnThisWeek: returnWithin(daysSince, 7, cycle, occasions.length),
+    averageTicket,
+    totalSpent,
+    visitsPerYear,
+    expectedYearValue: ticket * visitsPerYear * alive,
+    monthlyAtRisk: status === "overdue" || status === "slipping" ? ticket * Math.min(30 / cycle.days, 4) : 0,
+    services: services.sort((a, b) => b.occasions - a.occasions),
+    focus,
+    usualWeekday: weekday,
+    usualTime: time,
+    reminderGain: blockedReason ? 0 : gain,
+    canRemindNow: blockedReason === null && gain > 0,
+    blockedReason,
+    reasons,
+  };
+}
+
+/** The day before their usual weekday, as a weekday index, or null. */
+export function bestReminderWeekday(insight: Pick<CustomerInsight, "usualWeekday">): number | null {
+  return insight.usualWeekday == null ? null : (insight.usualWeekday + 6) % 7;
+}
