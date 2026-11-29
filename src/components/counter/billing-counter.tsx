@@ -21,6 +21,7 @@ import {
 } from "@/lib/counter/actions";
 import { rewardDiscountAmount, rewardLabel, stampStatus, type StampSettings } from "@/lib/counter/loyalty";
 import type { WhatsAppBillResult } from "@/lib/counter/whatsapp-bill";
+import { billShareText, whatsappShareLink } from "@/lib/counter/share";
 import { suggestAtCounter } from "@/lib/intelligence/counter";
 import type { ExpectedCustomer } from "@/lib/intelligence/expected";
 import { repeatLastVisitLines } from "@/lib/counter/quick";
@@ -31,8 +32,8 @@ interface BillingCounterProps {
   services: ServiceRow[];
   staff: StaffMemberRow[];
   salonType: SalonType | null;
-  /** Regulars likely to come in today (Accelio Intelligence). */
-  expected?: ExpectedCustomer[];
+  /** For the "Share bill on WhatsApp" text. */
+  businessName?: string;
   /** Milestone 4 — stamp card settings (target 0 = off). */
   stampSettings: StampSettings;
   sendWhatsAppBills: boolean;
@@ -71,8 +72,7 @@ function daysAgoLabel(iso: string | null, lang: StaffLanguage = "hi"): string {
  * needs only a name (+ gender at parlours/unisex) on top of the number
  * already typed (target ~20 seconds).
  */
-export function BillingCounter({ services, staff, salonType, stampSettings, sendWhatsAppBills, expected = [] }: BillingCounterProps) {
-  const [numericSearch, setNumericSearch] = React.useState(true);
+export function BillingCounter({ services, staff, salonType, stampSettings, sendWhatsAppBills, businessName }: BillingCounterProps) {
   const [mode, setMode] = React.useState<Mode>("search");
   const [query, setQuery] = React.useState("");
   const [results, setResults] = React.useState<CounterSearchResult[]>([]);
@@ -279,6 +279,33 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
             {whatsappStatus === "sending" ? "Sending WhatsApp bill…" : whatsappStatus.status === "sent" ? "✓ WhatsApp bill sent" : `WhatsApp bill not sent: ${whatsappStatus.message}`}
           </p>
         )}
+        {(() => {
+          // Free for every plan: open the staff member's own WhatsApp with the bill typed in.
+          const sent = whatsappStatus !== null && whatsappStatus !== "sending" && whatsappStatus.status === "sent";
+          const link =
+            !sent && saved.customerName && card
+              ? whatsappShareLink(
+                  card.customer.phone,
+                  billShareText({
+                    businessName: businessName ?? null,
+                    customerName: saved.customerName,
+                    billNumber: saved.bill.bill_number,
+                    items: lines.map((l) => ({ name: l.name, amount: (Number(l.unitPrice) || 0) * l.quantity })),
+                    total: Number(saved.bill.total),
+                  })
+                )
+              : null;
+          return link ? (
+            <a
+              href={link}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex min-h-12 w-full items-center justify-center rounded-xl border border-success-500 px-4 text-sm font-semibold text-success-600 active:bg-success-50"
+            >
+              Share bill on WhatsApp
+            </a>
+          ) : null;
+        })()}
         <Button size="lg" className="h-14 w-full text-base" onClick={reset} autoFocus>
           New bill / {L.newBill}
         </Button>

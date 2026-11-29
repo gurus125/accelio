@@ -165,3 +165,22 @@ export async function countActiveAutomations(businessId: string, supabase?: Supa
 }
 
 export { countStaffSeatsUsed };
+
+/** Extra WhatsApp messages from paid top-ups this billing period
+ * (migration 0030). 0 if none, or if the table isn't there yet. */
+export async function sumTopUpMessagesSince(
+  businessId: string,
+  periodStart: Date,
+  supabase?: SupabaseClient
+): Promise<number> {
+  const client = supabase ?? createClient();
+  const { data, error } = await client
+    .from("whatsapp_topups")
+    .select("messages")
+    .eq("business_id", businessId)
+    .eq("status", "paid")
+    .gte("paid_at", periodStart.toISOString())
+    .limit(200);
+  if (error) return 0;
+  return ((data ?? []) as { messages: number }[]).reduce((sum, r) => sum + Number(r.messages || 0), 0);
+}

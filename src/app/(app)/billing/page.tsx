@@ -14,7 +14,9 @@ import {
   countStaffSeatsUsed,
   countWhatsAppMessagesSince,
   resolvePeriodStart,
+  sumTopUpMessagesSince,
 } from "@/lib/billing/usage";
+import { TopUpCard } from "@/components/billing/topup-card";
 import { PLANS, PLAN_ORDER, formatPlanPrice } from "@/lib/billing/plans";
 import { UsageBar } from "@/components/billing/usage-bar";
 import { PlanCheckoutButton } from "@/components/billing/plan-checkout-button";
@@ -99,7 +101,7 @@ export default async function BillingPage() {
   }
 
   const periodStart = resolvePeriodStart(snapshot.subscription);
-  const [customers, staff, aiGenerations, whatsappMessages, campaigns, activeAutomations, history] = await Promise.all([
+  const [customers, staff, aiGenerations, whatsappMessages, campaigns, activeAutomations, history, topUpMessages] = await Promise.all([
     countCustomersForBusiness(membership.business.id),
     countStaffSeatsUsed(membership.business.id),
     // Needs the service-role key (ai_generation_log has no user policy).
@@ -112,6 +114,7 @@ export default async function BillingPage() {
     countCampaignsCreatedSince(membership.business.id, periodStart),
     countActiveAutomations(membership.business.id),
     listBillingEventsForBusiness(membership.business.id),
+    sumTopUpMessagesSince(membership.business.id, periodStart),
   ]);
 
   const otherPlans = PLAN_ORDER.filter((id) => id !== snapshot.plan.id).map((id) => PLANS[id]);
@@ -166,11 +169,17 @@ export default async function BillingPage() {
             <UsageBar label="Customers" used={customers} limit={snapshot.plan.limits.maxCustomers} />
             <UsageBar label="Staff seats" used={staff} limit={snapshot.plan.limits.maxStaff} />
             <UsageBar label="AI-generated messages this period" used={aiGenerations} limit={snapshot.plan.limits.maxAiGenerationsPerMonth} />
-            <UsageBar label="WhatsApp messages this period" used={whatsappMessages} limit={snapshot.plan.limits.maxWhatsappMessagesPerMonth} />
+            <UsageBar
+              label={topUpMessages > 0 ? `WhatsApp messages this period (incl. ${topUpMessages.toLocaleString("en-IN")} top-up)` : "WhatsApp messages this period"}
+              used={whatsappMessages}
+              limit={snapshot.plan.limits.maxWhatsappMessagesPerMonth + topUpMessages}
+            />
             <UsageBar label="Campaigns this period" used={campaigns} limit={snapshot.plan.limits.maxCampaignsPerMonth} />
             <UsageBar label="Active automations" used={activeAutomations} limit={snapshot.plan.limits.maxActiveAutomations} />
           </CardContent>
         </Card>
+
+        <TopUpCard topUpMessages={topUpMessages} canBuy={snapshot.plan.id !== "free" && snapshot.isInGoodStanding} />
 
         {canManage && !snapshot.subscription.cancel_at_period_end && otherPlans.length > 0 && (
           <Card>

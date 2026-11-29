@@ -27,6 +27,7 @@ import {
   countCustomersForBusiness,
   countStaffSeatsUsed,
   countWhatsAppMessagesSince,
+  sumTopUpMessagesSince,
   recordAiGeneration,
   releaseAiGeneration,
   reserveAiGeneration,
@@ -147,10 +148,17 @@ export async function assertCanSendWhatsAppMessage(
 ): Promise<void> {
   const snapshot = await requireGoodStanding(businessId, supabase);
   const periodStart = resolvePeriodStart(snapshot.subscription);
-  const used = await countWhatsAppMessagesSince(businessId, periodStart, supabase);
-  if (used + additional > snapshot.plan.limits.maxWhatsappMessagesPerMonth) {
+  const [used, topUps] = await Promise.all([
+    countWhatsAppMessagesSince(businessId, periodStart, supabase),
+    sumTopUpMessagesSince(businessId, periodStart, supabase),
+  ]);
+  const limit = snapshot.plan.limits.maxWhatsappMessagesPerMonth + topUps;
+  if (used + additional > limit) {
+    if (snapshot.plan.limits.maxWhatsappMessagesPerMonth === 0) {
+      throw new Error(`WhatsApp messages from Accelio come with a paid plan. ${upgradeCta(snapshot.plan.id)}`);
+    }
     throw new Error(
-      `You've used all ${snapshot.plan.limits.maxWhatsappMessagesPerMonth} WhatsApp messages included in your ${snapshot.plan.name} plan this month. ${upgradeCta(snapshot.plan.id)}`
+      `You've used all ${limit.toLocaleString("en-IN")} WhatsApp messages for this month. Buy a top-up on the Billing page${snapshot.plan.id === "growth" ? "." : `, or: ${upgradeCta(snapshot.plan.id)}`}`
     );
   }
 }
@@ -164,8 +172,11 @@ export async function getRemainingWhatsAppMessageQuota(businessId: string, supab
   const snapshot = await getBillingSnapshotForBusiness(businessId, supabase);
   if (!snapshot || !snapshot.isInGoodStanding) return 0;
   const periodStart = resolvePeriodStart(snapshot.subscription);
-  const used = await countWhatsAppMessagesSince(businessId, periodStart, supabase);
-  return Math.max(0, snapshot.plan.limits.maxWhatsappMessagesPerMonth - used);
+  const [used, topUps] = await Promise.all([
+    countWhatsAppMessagesSince(businessId, periodStart, supabase),
+    sumTopUpMessagesSince(businessId, periodStart, supabase),
+  ]);
+  return Math.max(0, snapshot.plan.limits.maxWhatsappMessagesPerMonth + topUps - used);
 }
 
 /**
@@ -183,9 +194,10 @@ export async function getWhatsAppReservationContext(
 ): Promise<{ periodStart: Date; limit: number } | null> {
   const snapshot = await getBillingSnapshotForBusiness(businessId, supabase);
   if (!snapshot || !snapshot.isInGoodStanding) return null;
+  const periodStart = resolvePeriodStart(snapshot.subscription);
   return {
-    periodStart: resolvePeriodStart(snapshot.subscription),
-    limit: snapshot.plan.limits.maxWhatsappMessagesPerMonth,
+    periodStart,
+    limit: snapshot.plan.limits.maxWhatsappMessagesPerMonth + (await sumTopUpMessagesSince(businessId, periodStart, supabase)),
   };
 }
 
