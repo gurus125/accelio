@@ -13,6 +13,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getBusinessTimeZone } from "@/lib/dates";
 import { DEMO_STAFF, generateDemoSalon } from "./generate";
 import { planDemoBills } from "./plan";
+import { invalidateInsightCache } from "@/lib/intelligence/queries";
 
 const DEMO_CUSTOMERS = 120;
 const BATCH = 500;
@@ -151,6 +152,7 @@ export async function seedDemoSalon(): Promise<{ error?: string; customers?: num
       if (error) throw new Error(error.message);
     }
 
+    await invalidateInsightCache(business.id, supabase);
     revalidatePath("/", "layout");
     return { customers: customerIds.size, bills: bills.length };
   } catch (err) {

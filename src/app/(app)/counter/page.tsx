@@ -5,7 +5,7 @@ import { isSupabaseConfigured } from "@/lib/config";
 import { getBusinessForCurrentUser } from "@/lib/business/queries";
 import { listServices, listStaff } from "@/lib/counter/queries";
 import { buttonVariants } from "@/components/ui/button";
-import { loadBusinessInsight } from "@/lib/intelligence/queries";
+import { getBusinessInsight } from "@/lib/intelligence/queries";
 import { expectedToday, type ExpectedCustomer } from "@/lib/intelligence/expected";
 
 export const dynamic = "force-dynamic";
@@ -40,7 +40,7 @@ export default async function CounterPage() {
   // Accelio Intelligence: regulars likely to walk in today (tap instead of typing).
   let expected: ExpectedCustomer[] = [];
   try {
-    expected = expectedToday((await loadBusinessInsight(business)).customers);
+    expected = expectedToday((await getBusinessInsight(business)).customers);
   } catch {
     expected = []; // never block the counter
   }

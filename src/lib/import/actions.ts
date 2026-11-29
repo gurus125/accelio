@@ -9,6 +9,7 @@ import { INVALID_PHONE_MESSAGE, normalizeIndianMobile } from "@/lib/phone";
 import { chunk, fetchAllPages } from "@/lib/supabase/paginate";
 import { buildImportedEvents } from "@/lib/import/events";
 import { getBusinessTimeZone } from "@/lib/dates";
+import { invalidateInsightCache } from "@/lib/intelligence/queries";
 
 /**
  * Returns only the phone numbers already on file for the CURRENT business —
@@ -221,6 +222,8 @@ export async function importCustomerBatch(
     }
   }
 
+  // Many customers changed at once: the next screen re-runs the full analysis.
+  await invalidateInsightCache(business.id, supabase);
   revalidatePath("/customers");
   revalidatePath("/dashboard");
 

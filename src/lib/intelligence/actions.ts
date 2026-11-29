@@ -10,7 +10,7 @@
 import { revalidatePath } from "next/cache";
 import { requireOwner } from "@/lib/auth/access";
 import { addRecipients, createCampaign, setCampaignMessage } from "@/lib/campaigns/actions";
-import { loadBusinessInsight } from "./queries";
+import { getBusinessInsight } from "./queries";
 import { findMoment, pickForMoment } from "./seasons";
 
 type Result<T = object> = ({ error?: undefined } & T) | { error: string };
@@ -28,7 +28,7 @@ export async function createSeasonCampaign(momentKey: string, offerText: string)
   if (offer.length < 3 || offer.length > 200) return { error: "Write the offer (3–200 characters)." };
 
   try {
-    const insight = await loadBusinessInsight(business);
+    const insight = await getBusinessInsight(business);
     const recipients = pickForMoment(insight.customers, moment);
     if (recipients.length === 0) return { error: "No customers who agreed to WhatsApp messages fit this offer yet." };
 

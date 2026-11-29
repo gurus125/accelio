@@ -6,7 +6,10 @@ import { Card, CardContent } from "@/components/ui/card";
 import { InsightsBody } from "@/components/insights/insights-body";
 import { isSupabaseConfigured } from "@/lib/config";
 import { getCurrentMembership } from "@/lib/business/queries";
-import { loadBusinessInsight } from "@/lib/intelligence/queries";
+import { getBusinessInsight, loadRecentSnapshots, loadTodaySnapshot } from "@/lib/intelligence/queries";
+import { createClient } from "@/lib/supabase/server";
+import { EngineHealthCard } from "@/components/insights/engine-health-card";
+import type { InsightSnapshotRow } from "@/lib/intelligence/cache";
 import type { BusinessInsight } from "@/lib/intelligence/business";
 import { ComingUpCard } from "@/components/insights/coming-up-card";
 import { upcomingMoments } from "@/lib/intelligence/seasons";
@@ -30,8 +33,15 @@ export default async function InsightsPage() {
 
   let insight: BusinessInsight | null = null;
   let loadError: string | null = null;
+  let snapshot: InsightSnapshotRow | null = null;
+  let history: InsightSnapshotRow[] = [];
   try {
-    insight = await loadBusinessInsight(membership.business);
+    insight = await getBusinessInsight(membership.business);
+    const supabase = createClient();
+    [snapshot, history] = await Promise.all([
+      loadTodaySnapshot(supabase, membership.business),
+      loadRecentSnapshots(supabase, membership.business.id, 35),
+    ]);
   } catch (err) {
     loadError = err instanceof Error ? err.message : "Couldn't load insights.";
   }
@@ -51,7 +61,10 @@ export default async function InsightsPage() {
         ) : insight.customers.every((c) => c.occasions === 0) ? (
           <EmptyState />
         ) : (
-          <InsightsBody insight={insight} />
+          <>
+            <InsightsBody insight={insight} />
+            <EngineHealthCard snapshot={snapshot} history={history} />
+          </>
         )}
       </div>
     </>

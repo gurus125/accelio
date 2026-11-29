@@ -7,6 +7,7 @@ import { requireOwner, getCurrentUser } from "@/lib/auth/access";
 import { assertCanAddCustomer } from "@/lib/billing/limits";
 import { INVALID_PHONE_MESSAGE, normalizeIndianMobile } from "@/lib/phone";
 import type { CustomerEventType } from "@/types/database";
+import { refreshCustomerInsight } from "@/lib/intelligence/queries";
 
 export interface CustomerInput {
   name: string;
@@ -203,6 +204,7 @@ export async function addCustomerEvent(
 
   if (error) return { error: error.message };
 
+  if (input.eventType === "visit") await refreshCustomerInsight(business, customerId, supabase);
   revalidatePath(`/customers/${customerId}`);
   revalidatePath("/customers");
   revalidatePath("/dashboard");

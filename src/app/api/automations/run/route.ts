@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { runSchedulerTick } from "@/lib/automations/scheduler";
 import { runWalletExpiryReminders } from "@/lib/counter/wallet-reminders";
 import { runOwnerNotifications } from "@/lib/owner/notifications";
+import { runNightlyInsights } from "@/lib/intelligence/nightly";
 
 /** Phase 19 hardening — a plain `!==` string comparison on a secret token
  * leaks timing information proportional to how many leading characters
@@ -63,9 +64,15 @@ export async function POST(request: Request) {
       console.error("[automations/run] Owner notifications failed.", err instanceof Error ? err.message : err);
       return null;
     });
+    // Accelio Intelligence: stored predictions, data check and accuracy test, once a night.
+    const insights = await runNightlyInsights(supabase).catch((err) => {
+      console.error("[automations/run] Nightly insights failed.", err instanceof Error ? err.message : err);
+      return null;
+    });
     const summary = {
       walletReminders,
       owner,
+      insights,
       automationsRun: results.length,
       sent: results.reduce((n, r) => n + r.outcomes.filter((o) => o.status === "sent").length, 0),
       skipped: results.reduce((n, r) => n + r.outcomes.filter((o) => o.status === "skipped").length, 0),

@@ -182,6 +182,10 @@ exact text that will go out, and why.
 - **Evening summary**: one extra line from the engine after the summary (slipping regulars by name, tomorrow being a slow day, or how many are due). It's free text, so it reaches the owner only inside their 24-hour WhatsApp window.
 - **Learned cycles saved** (migration `0027`, table `service_cycle_stats`): refreshed when the owner opens Insights and each evening, and used by the counter and customer page.
 - **Also**: regulars slipping away (with a call button), status mix, this salon's real cycles vs the standard, staff "came back" rate, slow weekdays, yesterday and last-7-days pulse, and services often done together.
+- **One engine**: Opportunities, the customer list status, the dashboard, daily recommendations and automations all read Accelio Intelligence (see "Customer opportunity engine" below).
+- **Calculated once, read fast** (migration `0032`): each customer's answer is stored in `customer_insights` (status, next-visit range, value, risk, confidence, data flags) and each day's totals in `insight_snapshots`. Screens read these instead of every bill. A customer's row refreshes right after a bill (or a manual visit); imports and the demo salon reset the day's snapshot so the next screen re-runs the full analysis. The scheduler tick (`/api/automations/run`) refreshes every business once a night after 2am local time, including the accuracy test. Consent and "messaged in the last 7 days" are always re-checked live, so a stored answer never sends to someone who opted out.
+- **Accuracy test** (`backtest.ts`): every night Accelio pretends it's 60 days ago, predicts, and compares with what happened: share of returners within ±5 days of the predicted date, share inside the predicted range, typical miss, ranking skill and calibration ("when it said 60%, did 60% come?"). Shown on Insights → "How accurate is Accelio?". Run it yourself with `npm run backtest` (simulated salon) or `npm run backtest -- visits.csv` (columns `customer,date,service,amount`; names/phones can be removed). On the 2,000-customer simulated salon: 70% within ±5 days, 87% inside the range, median miss 3 days.
+- **Data check** (`/insights/data-check`, `data-quality.ts`): finds double entries, imports that put one date on most customers, the same service under different names, and names Accelio doesn't recognise. One tap merges names or maps an unknown name to a known service; these fixes are stored as `service_aliases` and applied when reading, so bills are never rewritten. Customers with thin or suspect history are marked "early guess" and an import-date customer is never counted as due.
 
 ## Bengali (বাংলা)
 
@@ -541,47 +545,21 @@ Please run `npm install && npm run build` locally as the first step.
   don't affect the running app and are common in any fresh Next.js project;
   not something Phase 2 needed to chase down.
 
-## Customer opportunity engine (Phase 6)
+## Customer opportunity engine (Phase 6, now part of Accelio Intelligence)
 
-`/opportunities`, the dashboard, and each customer profile now surface
-**real, deterministic** recommendations of who's worth contacting today —
-computed live from `customers` and `customer_events`, with no AI/ML and
-nothing persisted to the database.
+`/opportunities`, the customer list, the dashboard, daily recommendations and
+automations all read **one engine**: Accelio Intelligence. The old
+rule-based engine (`rules.ts`, `scoring.ts`, `stats.ts`, `service-defaults.ts`)
+was removed in Nov 2026. `src/lib/opportunities/calculate.ts` only translates
+each customer's intelligence answer into the opportunity shape the screens use:
 
-- `src/lib/opportunities/` holds all the logic, kept separate from the UI:
-  `constants.ts` (every tunable threshold), `types.ts`, `stats.ts` (turns a
-  customer's events into a visit pattern — visit count, total spend, days
-  since last visit, average return interval, favorite service),
-  `rules.ts` (five priority-ordered rules), `scoring.ts` (an internal-only
-  ranking score and a high/medium/low confidence rating — never shown to
-  the business owner), `calculate.ts` (the entry points, wrapped so one bad
-  record can't break the whole calculation), and a server-side
-  `queries.ts` that reuses the same business-scoped, RLS-protected
-  `listCustomers`/`listEventsForBusiness` queries as everything else.
-- The five opportunity types, checked in this order per customer (first
-  match wins — one opportunity per customer):
-  1. **High-value customer gone quiet** — total spend at/above ₹5,000 and
-     inactive 90+ days.
-  2. **Due to return** — only once a customer has 3+ visits (enough to
-     trust an average return interval) and is now 25%+ past it.
-  3. **Service reminder** — 3+ visits for the same named service, and
-     approaching (not yet overdue for) their usual interval for it.
-  4. **Inactive** — catch-all for anyone quiet 90+ days that the above
-     didn't already catch.
-  5. **Follow-up** — intentionally a permanent no-op. The spec calls for
-     flagging an unconverted enquiry, but `customer_events.event_type` only
-     allows `visit | note | other` — there's no enquiry/lead event to
-     detect a non-conversion from. Rather than invent logic the data can't
-     support, this rule is a documented stub, ready for whenever enquiry
-     tracking exists.
-- Customers with zero logged visits are skipped entirely (never flagged as
-  "inactive") — the UI instead shows an honest "not enough history yet"
-  state, separate from "nothing stands out right now."
-- `/opportunities` supports filtering by type and sorting by
-  recommended/most overdue/highest value. Each opportunity has a detail
-  page (`/opportunities/[customerId]`) with a "Continue" button that's
-  intentionally disabled — sending anything (WhatsApp, SMS) is later-phase
-  work.
+- **Due to return / Service reminder**: status due or overdue (named service = service reminder).
+- **Big spender gone quiet**: slipping or probably lost, and ₹5,000+ spent (or ₹10,000+ a year).
+- **Slipping away / Probably lost**: slipping or lost, everyone else.
+- **First visit: say thanks**: one visit, 3–14 days ago.
+
+Owner return days from Settings → Service return intervals (`service_baselines`)
+and Settings → Services are both used; the price list wins if both are set.
 
 ## AI message generation (Phase 7)
 
