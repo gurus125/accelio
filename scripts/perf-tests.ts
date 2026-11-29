@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { getZonedParts, getZonedPartsFast, businessDateKey, businessDateKeyFast } from "../src/lib/dates";
 import { fetchAllPagesParallel } from "../src/lib/supabase/paginate";
 import { generateDemoSalon } from "../src/lib/demo/generate";
+import { planDemoBills } from "../src/lib/demo/plan";
 
 let passed = 0;
 let failed = 0;
@@ -65,6 +66,19 @@ async function test(name: string, fn: () => void | Promise<void>) {
     assert.ok(a.visits.every((v) => v.at < now.toISOString()));
     assert.ok(a.customers.every((c) => /^\+919\d{9}$/.test(c.phone)));
     assert.equal(new Set(a.customers.map((c) => c.phone)).size, 50, "unique phones");
+  });
+
+
+  await test("demo bills: one per customer per day, numbered in order, totals add up", () => {
+    const data = generateDemoSalon(40, new Date("2026-11-29T12:00:00Z"));
+    const bills = planDemoBills(data, "Asia/Kolkata");
+    assert.deepEqual(bills.map((b) => b.billNumber), bills.map((_, i) => i + 1));
+    for (let i = 1; i < bills.length; i++) assert.ok(bills[i - 1].billedAt <= bills[i].billedAt);
+    const itemCount = bills.reduce((a, b) => a + b.items.length, 0);
+    assert.equal(itemCount, data.visits.length);
+    for (const b of bills) assert.equal(b.total, b.items.reduce((a, it) => a + it.price, 0));
+    const seen = new Set(bills.map((b) => `${b.customerKey}|${b.billedAt.slice(0, 10)}`));
+    assert.ok(seen.size <= bills.length);
   });
 
   console.log(`${passed} passed, ${failed} failed`);

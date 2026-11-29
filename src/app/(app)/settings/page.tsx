@@ -1,3 +1,4 @@
+import { DemoSalonCard } from "@/components/settings/demo-salon-card";
 import { FileText, Gift, Scissors, Store, MessageCircle, Database, Bell, CreditCard, Server, UserCircle, Wrench, Globe, Zap, CalendarClock } from "lucide-react";
 import { headers } from "next/headers";
 import { TopBar } from "@/components/layout/topbar";
@@ -64,6 +65,13 @@ export default async function SettingsPage() {
   const messageTemplates = isSupabaseConfigured && business ? await listMessageTemplates(business.id) : [];
   const services = isSupabaseConfigured && business ? await listServices(business.id, undefined, true) : [];
   const staff = isSupabaseConfigured && business ? await listStaff(business.id, undefined, true) : [];
+  // Demo salon card: only on an empty account, or on a demo salon.
+  let customerCount = 0;
+  if (isSupabaseConfigured && business) {
+    const { count } = await createClient().from("customers").select("id", { count: "exact", head: true }).eq("business_id", business.id);
+    customerCount = count ?? 0;
+  }
+  const isDemo = Boolean(business?.is_demo);
 
   // Derived from the request itself (never hardcoded) so the embed snippet
   // always points at wherever this Accelio instance is actually running —
@@ -406,6 +414,8 @@ export default async function SettingsPage() {
             </p>
           </CardContent>
         </Card>
+
+        {isSupabaseConfigured && business && (customerCount === 0 || isDemo) && <DemoSalonCard isDemo={isDemo} />}
 
         {isDevelopment && isSupabaseConfigured && business && (
           <Card>
