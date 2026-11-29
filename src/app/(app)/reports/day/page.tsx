@@ -73,6 +73,17 @@ export default async function DayReportPage({ searchParams }: { searchParams: { 
                   {report.bill_count} bill{report.bill_count === 1 ? "" : "s"}
                   {Number(report.total_discount) > 0 ? ` · ${formatINR(Number(report.total_discount))} discount` : ""}
                 </p>
+                {Number(report.wallet_used ?? 0) > 0 && (
+                  <p className="text-xs text-muted-foreground">
+                    Collected {formatINR(Number(report.total_collected ?? report.total_sales))} · {formatINR(Number(report.wallet_used))} from wallets
+                  </p>
+                )}
+                {(Number(report.cashback_given ?? 0) > 0 || Number(report.stamp_rewards ?? 0) > 0) && (
+                  <p className="text-xs text-muted-foreground">
+                    {formatINR(Number(report.cashback_given ?? 0))} cashback given · {report.stamp_rewards ?? 0} stamp reward
+                    {report.stamp_rewards === 1 ? "" : "s"}
+                  </p>
+                )}
               </Card>
               <Card className="p-4">
                 <p className="text-xs text-muted-foreground">Customers</p>
@@ -86,7 +97,7 @@ export default async function DayReportPage({ searchParams }: { searchParams: { 
 
             <Card>
               <CardHeader className="pb-2">
-                <CardTitle className="text-base">Cash vs UPI vs card</CardTitle>
+                <CardTitle className="text-base">Cash vs UPI vs card (money collected)</CardTitle>
               </CardHeader>
               <CardContent className="grid grid-cols-3 gap-2 text-sm">
                 {PAYMENT_MODES.map((m) => (

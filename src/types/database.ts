@@ -42,6 +42,13 @@ export interface BusinessRow {
   discreet_reminders?: boolean | null;
   /** Milestone 3 (migration 0021) — salon | parlour | unisex. */
   salon_type?: SalonType | null;
+  /** Milestone 4 (migration 0022) — customer benefit settings. */
+  send_whatsapp_bills?: boolean | null;
+  wallet_cashback_per_visit?: number | null;
+  wallet_expiry_days?: number | null;
+  stamp_target?: number | null;
+  stamp_reward_type?: "percent" | "amount" | null;
+  stamp_reward_value?: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -63,6 +70,8 @@ export interface CustomerRow {
   opted_out_at: string | null;
   /** Milestone 3 — optional; asked for at parlours / unisex salons. */
   gender?: "female" | "male" | "other" | null;
+  /** Milestone 4 — stamps since the last reward. */
+  stamp_count?: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -355,6 +364,24 @@ export interface BillRow {
   notes: string | null;
   billed_at: string;
   created_by: string | null;
+  created_at: string;
+  /** Milestone 4 */
+  wallet_used?: number;
+  amount_due?: number;
+  cashback_earned?: number;
+  stamp_reward_applied?: boolean;
+}
+
+/** Milestone 4 — `wallet_credits`. */
+export interface WalletCreditRow {
+  id: string;
+  business_id: string;
+  customer_id: string;
+  bill_id: string | null;
+  amount: number;
+  remaining: number;
+  expires_at: string;
+  reminded_at: string | null;
   created_at: string;
 }
 

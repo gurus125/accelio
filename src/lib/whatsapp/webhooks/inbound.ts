@@ -10,6 +10,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { normalizeIndianMobile } from "@/lib/phone";
 import { parseOptKeyword } from "@/lib/consent";
+import { parseConsentButton } from "@/lib/counter/loyalty";
 
 interface MetaInboundMessage {
   id?: unknown;
@@ -152,6 +153,23 @@ export async function handleInboundMessages(
     // message from this business; START opts them back in. Applied even
     // when Meta re-delivers a message we already stored (idempotent).
     const buttonText = messageType === "button" && typeof raw.button?.text === "string" ? raw.button.text : null;
+
+    // Milestone 4 — "Get reminders and offers? Yes / No" on the WhatsApp
+    // bill. Yes is an explicit opt-in (also undoes an earlier STOP); No
+    // withdraws marketing consent (bills still arrive).
+    const consentChoice = messageType === "button" ? parseConsentButton(typeof raw.button?.payload === "string" ? raw.button.payload : null) : null;
+    if (consentChoice && customerId) {
+      const { error: consentError } = await admin
+        .from("customers")
+        .update(
+          consentChoice === "yes"
+            ? { whatsapp_consent: true, consent_source: "billing", consent_at: receivedAt, opted_out_at: null }
+            : { whatsapp_consent: false }
+        )
+        .eq("business_id", businessId)
+        .eq("id", customerId);
+      if (consentError) console.error("[whatsapp/webhooks] Failed to record bill consent button.", consentError.message);
+    }
     const keyword = parseOptKeyword(content) ?? parseOptKeyword(buttonText);
     if (keyword) {
       // A number can be both a customer and an old lead — opt out both.

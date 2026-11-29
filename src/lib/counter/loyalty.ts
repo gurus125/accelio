@@ -132,3 +132,40 @@ export function parseConsentButton(payload: string | null | undefined): "yes" | 
   if (payload === "CONSENT_NO") return "no";
   return null;
 }
+
+/** How many days before expiry the cashback reminder goes out. */
+export const WALLET_REMINDER_DAYS_BEFORE = 3;
+
+export interface ExpiringCredit {
+  id: string;
+  business_id: string;
+  customer_id: string;
+  remaining: number;
+  expires_at: string;
+}
+
+/** One reminder per customer: their total expiring cashback and the
+ * soonest expiry date among the credits it covers. */
+export function groupExpiringCredits(credits: ExpiringCredit[]): {
+  businessId: string;
+  customerId: string;
+  amount: number;
+  expiresAt: string;
+  creditIds: string[];
+}[] {
+  const map = new Map<string, { businessId: string; customerId: string; paise: number; expiresAt: string; creditIds: string[] }>();
+  for (const c of credits) {
+    const cur = map.get(c.customer_id);
+    const paise = Math.round(Number(c.remaining) * 100);
+    if (!cur) {
+      map.set(c.customer_id, { businessId: c.business_id, customerId: c.customer_id, paise, expiresAt: c.expires_at, creditIds: [c.id] });
+    } else {
+      cur.paise += paise;
+      cur.creditIds.push(c.id);
+      if (c.expires_at < cur.expiresAt) cur.expiresAt = c.expires_at;
+    }
+  }
+  return Array.from(map.values())
+    .filter((g) => g.paise > 0)
+    .map(({ paise, ...g }) => ({ ...g, amount: paise / 100 }));
+}

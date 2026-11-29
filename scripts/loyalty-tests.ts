@@ -5,6 +5,7 @@
 import {
   buildLoyaltyLine,
   formatBillItems,
+  groupExpiringCredits,
   nextWalletExpiry,
   parseConsentButton,
   rewardDiscountAmount,
@@ -98,6 +99,17 @@ eq(payload.components[1], { type: "BUTTONS", buttons: [{ type: "QUICK_REPLY", te
 const wallet = DEFAULT_TEMPLATES.find((t) => t.key === "wallet_expiry" && t.language === "hi")!;
 const w = buildTemplateParameters(wallet.variables, { customer_first_name: "प्रिया", business_name: "Glow", wallet_amount: "50", expiry_date: "5 Dec" });
 eq(w.ok ? renderTemplateBody(wallet.body, w.parameters).startsWith("नमस्ते प्रिया, Glow पर आपका ₹50 कैशबैक 5 Dec को") : null, true, "Hindi wallet expiry renders in order");
+
+// Expiry reminders: one per customer, soonest date, total amount.
+eq(
+  groupExpiringCredits([
+    { id: "1", business_id: "b", customer_id: "c1", remaining: 20, expires_at: "2026-12-02T00:00:00Z" },
+    { id: "2", business_id: "b", customer_id: "c1", remaining: 30.5, expires_at: "2026-12-01T00:00:00Z" },
+    { id: "3", business_id: "b", customer_id: "c2", remaining: 0, expires_at: "2026-12-01T00:00:00Z" },
+  ]),
+  [{ businessId: "b", customerId: "c1", expiresAt: "2026-12-01T00:00:00Z", creditIds: ["1", "2"], amount: 50.5 }],
+  "expiring credits grouped per customer; empty credits dropped"
+);
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

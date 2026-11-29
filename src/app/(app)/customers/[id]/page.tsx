@@ -25,6 +25,7 @@ import { listRecurringSchedulesForCustomer } from "@/lib/recurring-schedules/que
 import { Badge } from "@/components/ui/badge";
 import type { OpportunityType } from "@/lib/opportunities/types";
 import { getCommunicationTimelineForCustomer } from "@/lib/whatsapp/queries";
+import { listBillsForCustomer } from "@/lib/counter/queries";
 import { getCustomerAnalyticsSummary } from "@/lib/analytics/customers";
 import { REACTIVATION_ATTRIBUTION_DAYS } from "@/lib/analytics/reactivation";
 import { isEligibleToday } from "@/lib/recommendations/filters";
@@ -102,6 +103,7 @@ export default async function CustomerProfilePage({ params }: { params: { id: st
   const campaignActivity = await listCampaignActivityForCustomer(customer.id);
   const analyticsSummary = await getCustomerAnalyticsSummary(business.id, customer.id);
   const recurringSchedules = await listRecurringSchedulesForCustomer(business.id, customer.id);
+  const bills = await listBillsForCustomer(business.id, customer.id);
   // Phase 12 — "Recommended today" indicator, reusing the exact same
   // eligibility rule `lib/recommendations` applies on the dashboard (no
   // second rule set) against data this page already fetched above, so no
@@ -191,6 +193,33 @@ export default async function CustomerProfilePage({ params }: { params: { id: st
             <p className="mt-4 border-t border-border pt-4 text-sm text-muted-foreground">{customer.notes}</p>
           )}
         </Card>
+
+        {bills.length > 0 && (
+          <Card className="p-5">
+            <h3 className="text-sm font-semibold">Service history / सर्विस हिस्ट्री</h3>
+            {customer.notes && <p className="mt-2 rounded-lg bg-muted/60 p-2 text-sm">📝 {customer.notes}</p>}
+            <ul className="mt-3 divide-y divide-border text-sm">
+              {bills.map((b) => (
+                <li key={b.id} className="py-2">
+                  <p className="text-xs text-muted-foreground">
+                    {new Date(b.billed_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })} · Bill #
+                    {b.bill_number} · {formatINR(Number(b.total))}
+                    {Number(b.wallet_used ?? 0) > 0 ? ` · ${formatINR(Number(b.wallet_used))} from wallet` : ""}
+                    {b.stamp_reward_applied ? " · stamp reward" : ""}
+                  </p>
+                  {b.items.map((i) => (
+                    <p key={i.id}>
+                      {i.service_name}
+                      {i.quantity > 1 ? ` ×${i.quantity}` : ""}
+                      {i.staff_name ? <span className="text-muted-foreground"> · {i.staff_name}</span> : null}
+                      {i.note ? <span className="block text-xs">📝 {i.note}</span> : null}
+                    </p>
+                  ))}
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
 
         <Card className="p-5">
           {opportunity ? (
