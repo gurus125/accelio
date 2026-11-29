@@ -9,6 +9,7 @@ import { getCurrentMembership } from "@/lib/business/queries";
 import { getBusinessInsight, loadRecentSnapshots, loadTodaySnapshot } from "@/lib/intelligence/queries";
 import { createClient } from "@/lib/supabase/server";
 import { EngineHealthCard } from "@/components/insights/engine-health-card";
+import { SignalsCards } from "@/components/insights/signals-cards";
 import type { InsightSnapshotRow } from "@/lib/intelligence/cache";
 import type { BusinessInsight } from "@/lib/intelligence/business";
 import { ComingUpCard } from "@/components/insights/coming-up-card";
@@ -63,6 +64,7 @@ export default async function InsightsPage() {
         ) : (
           <>
             <InsightsBody insight={insight} />
+            <SignalsCards insight={insight} timeZone={getBusinessTimeZone(membership.business)} />
             <EngineHealthCard snapshot={snapshot} history={history} />
           </>
         )}

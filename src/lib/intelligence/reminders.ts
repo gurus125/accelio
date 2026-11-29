@@ -85,7 +85,9 @@ export function pickReminders(insights: CustomerInsight[], options: PickReminder
 
     const best = bestReminderWeekday(insight);
     const isBestDay = best !== null && best === today;
-    if (!SENDABLE.includes(focus.status) && !(focus.status === "due_soon" && isBestDay)) continue;
+    // A first-timer inside their second-visit window is worth a nudge even before they're "due".
+    const firstTimerNudge = insight.occasions === 1 && Boolean(insight.secondVisit) && insight.canRemindNow;
+    if (!SENDABLE.includes(focus.status) && !(focus.status === "due_soon" && isBestDay) && !firstTimerNudge) continue;
 
     const pick: ReminderPick = {
       customerId: insight.customer.id,

@@ -108,6 +108,12 @@ export const UI_TRANSLATIONS: Record<string, Pair> = {
   "Possible double entries": { hi: "शायद दो बार लिखा", bn: "সম্ভবত দুবার লেখা" },
   "Your name fixes": { hi: "आपके नाम सुधार", bn: "আপনার নাম সংশোধন" },
 
+  // Predictions
+  "Your customer groups": { hi: "आपके ग्राहकों के समूह", bn: "আপনার গ্রাহকদের দল" },
+  "Early warning signs": { hi: "पहले से चेतावनी", bn: "আগাম সতর্কতা" },
+  "New customers: the second visit": { hi: "नए ग्राहक: दूसरी विज़िट", bn: "নতুন গ্রাহক: দ্বিতীয় ভিজিট" },
+  "Customers loyal to one staff member": { hi: "एक ही स्टाफ के पक्के ग्राहक", bn: "একজন স্টাফের বাঁধা গ্রাহক" },
+
   // Settings
   "Screen language": { hi: "स्क्रीन की भाषा", bn: "স্ক্রিনের ভাষা" },
   "Message language": { hi: "मैसेज की भाषा", bn: "মেসেজের ভাষা" },

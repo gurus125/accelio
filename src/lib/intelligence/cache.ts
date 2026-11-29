@@ -7,6 +7,7 @@ import type { BusinessInsight } from "./business";
 import { summarizeCustomers } from "./business";
 import { predictedWindow, type BacktestReport } from "./backtest";
 import type { CustomerDataFlag } from "./data-quality";
+import { EMPTY_SALON_SIGNALS } from "./signals";
 import { refreshOutreach, type CustomerInsight, type IntelContext, type IntelCustomer } from "./engine";
 
 export type InsightConfidence = "high" | "medium" | "low" | "thin";
@@ -37,7 +38,7 @@ export type StoredDetail = Omit<CustomerInsight, "customer">;
 /** The business-level parts of an insight that don't come from per-customer rows. */
 export type StoredSummary = Pick<
   BusinessInsight,
-  "learnedCycles" | "staff" | "weekdays" | "slowDays" | "pulse" | "pairs" | "upliftUsed" | "upliftMeasured"
+  "learnedCycles" | "staff" | "weekdays" | "slowDays" | "pulse" | "pairs" | "upliftUsed" | "upliftMeasured" | "salon" | "staffLoyalty"
 >;
 
 export interface InsightSnapshotRow {
@@ -72,7 +73,7 @@ export function toInsightRow(
   flags: CustomerDataFlag[] = []
 ): CustomerInsightRow {
   const { customer, ...detail } = insight;
-  const window = insight.occasions > 0 ? predictedWindow(insight) : null;
+  const window = insight.nextVisit ? { low: insight.nextVisit.from, high: insight.nextVisit.to } : insight.occasions > 0 ? predictedWindow(insight) : null;
   return {
     business_id: businessId,
     customer_id: customer.id,
@@ -163,6 +164,8 @@ export function toSnapshotRow(
       pairs: insight.pairs,
       upliftUsed: insight.upliftUsed,
       upliftMeasured: insight.upliftMeasured,
+      salon: insight.salon,
+      staffLoyalty: insight.staffLoyalty,
     },
     backtest: extras.backtest ?? null,
     computed_at: computedAt,
@@ -171,5 +174,10 @@ export function toSnapshotRow(
 
 /** A full BusinessInsight from stored customer insights plus the day's stored summary. */
 export function rebuildBusinessInsight(customers: CustomerInsight[], summary: StoredSummary, remindLimit = 20): BusinessInsight {
-  return { ...summarizeCustomers(customers, remindLimit), ...summary };
+  return {
+    ...summarizeCustomers(customers, remindLimit),
+    ...summary,
+    salon: summary.salon ?? EMPTY_SALON_SIGNALS,
+    staffLoyalty: summary.staffLoyalty ?? [],
+  };
 }

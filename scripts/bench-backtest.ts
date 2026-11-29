@@ -49,7 +49,7 @@ const r = runBacktest({ customers, visits, ctx: { now, timeZone: "Asia/Kolkata",
 const pct = (n: number | null) => (n == null ? "—" : `${(n * 100).toFixed(1)}%`);
 console.log(describeBacktest(r));
 console.log(`customers scored ${r.customersScored}, came back ${r.returned} (${Date.now() - t} ms)`);
-console.log(`within ±${r.toleranceDays} days: ${pct(r.dateHitRate)} | in range: ${pct(r.rangeCoverage)} | median miss: ${r.medianErrorDays ?? "—"} days`);
+console.log(`within ±${r.toleranceDays} days: ${pct(r.dateHitRate)} (plain cycle: ${pct(r.baseHitRate ?? null)}) | in range: ${pct(r.rangeCoverage)} | median miss: ${r.medianErrorDays ?? "—"} days`);
 console.log(`AUC ${r.auc?.toFixed(3) ?? "—"} | Brier ${r.brier?.toFixed(3) ?? "—"}`);
 console.log("calibration (said -> came):");
 for (const b of r.calibration) console.log(`  ${b.label.padEnd(9)} n=${String(b.customers).padStart(5)}  said ${pct(b.predicted).padStart(6)}  came ${pct(b.actual).padStart(6)}`);

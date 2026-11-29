@@ -1,4 +1,4 @@
-import { Sparkles } from "lucide-react";
+import { AlertTriangle, CalendarClock, Sparkles, UserRound } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import type { RhythmSummary } from "@/lib/intelligence/describe";
@@ -34,6 +34,35 @@ export function CustomerRhythmCard({ summary }: { summary: RhythmSummary }) {
       <p className="mt-1 text-sm text-muted-foreground">
         {[summary.value, summary.usualDay].filter(Boolean).join(" · ")}
       </p>
+      {summary.segment && (
+        <p className="mt-3 text-sm">
+          <Badge variant="outline">{summary.segment.label}</Badge> <span className="text-muted-foreground">{summary.segment.hint}</span>
+        </p>
+      )}
+      {summary.nextVisit && (
+        <p className="mt-3 flex items-start gap-2 text-sm">
+          <CalendarClock className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" />
+          <span>
+            <span className="font-medium">{summary.nextVisit}</span>
+            {summary.nextVisitWhy.length > 0 && <span className="text-muted-foreground"> · {summary.nextVisitWhy.join(" · ")}</span>}
+          </span>
+        </p>
+      )}
+      {summary.secondVisit && <p className="mt-2 text-sm text-muted-foreground">{summary.secondVisit}</p>}
+      {summary.favouriteStaff && (
+        <p className="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
+          <UserRound className="h-4 w-4" /> Usually sees {summary.favouriteStaff}
+        </p>
+      )}
+      {summary.warnings.length > 0 && (
+        <ul className="mt-3 space-y-1.5">
+          {summary.warnings.map((w) => (
+            <li key={w.text} className={`flex items-start gap-2 rounded-lg px-3 py-2 text-sm ${w.severity >= 3 ? "bg-danger-50 text-danger-600" : "bg-amber-50 text-amber-800"}`}>
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> {w.text}
+            </li>
+          ))}
+        </ul>
+      )}
       {summary.services.length > 0 && (
         <ul className="mt-4 divide-y divide-border rounded-xl border border-border">
           {summary.services.map((s) => (
