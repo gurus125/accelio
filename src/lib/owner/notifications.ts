@@ -20,10 +20,6 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fetchAllPages } from "@/lib/supabase/paginate";
-import { listCustomers, listEventsForBusiness } from "@/lib/customers/queries";
-import { listServiceBaselines } from "@/lib/opportunities/baselines";
-import { calculateOpportunities, groupEventsByCustomer } from "@/lib/opportunities/calculate";
-import { computeVisitPattern } from "@/lib/opportunities/stats";
 import { getOutreachContextForBusiness } from "@/lib/recommendations/utils";
 import { canMessageCustomer } from "@/lib/consent";
 import { addDaysToDateKey, businessDateKey, getBusinessTimeZone, zonedTimeToUtc } from "@/lib/dates";
@@ -40,7 +36,10 @@ import { planText } from "@/lib/templates/plan";
 import type { TemplateValues } from "@/lib/templates/render";
 import type { TemplateKey } from "@/lib/templates/catalog";
 import { assignDueGroups, markReminderSent } from "@/lib/proof/assignments";
-import { formatAmount, ownerFirstName, ownerSlotAt, pickDueCustomers, sumEstimated, type DueCandidate, type DueCustomer } from "./digest";
+import { MAX_REMINDERS_PER_DIGEST, formatAmount, ownerFirstName, ownerSlotAt, sumEstimated, type DueCustomer } from "./digest";
+import { loadBusinessInsight } from "@/lib/intelligence/queries";
+import { pickForDay, pickReminders } from "@/lib/intelligence/reminders";
+import { eveningInsightLine } from "@/lib/intelligence/owner-lines";
 import type { BusinessRow, CustomerRow, OwnerNotificationRow } from "@/types/database";
 
 export interface OwnerRunSummary {
@@ -51,9 +50,14 @@ export interface OwnerRunSummary {
   failed: number;
 }
 
-/** Customers due today (or on `at`), messageable, with estimated ₹ —
- * minus the hold-back group (Milestone 6). With `record`, first-seen
- * hold-back assignments are stored. */
+/**
+ * Customers to remind today (or, for "Fill my slow day", due by the day of
+ * `at`), messageable, with estimated ₹, minus the hold-back group
+ * (Milestone 6). Picked and ranked by Accelio Intelligence (see
+ * src/lib/intelligence/reminders.ts); consent, opt-out, unanswered replies
+ * and the 7-day contact cooldown are enforced there, the hold-back group
+ * here. With `record`, first-seen hold-back assignments are stored.
+ */
 export async function computeDueCustomers(
   business: BusinessRow,
   supabase: SupabaseClient,
@@ -61,33 +65,24 @@ export async function computeDueCustomers(
   now: Date = at,
   options: { record?: boolean } = { record: true }
 ): Promise<DueCustomer[]> {
-  const [customers, events, baselines, outreach, servicesResult] = await Promise.all([
-    listCustomers(business.id, supabase),
-    listEventsForBusiness(business.id, supabase),
-    listServiceBaselines(business.id, supabase),
-    getOutreachContextForBusiness(business.id, supabase),
-    supabase.from("services").select("name, price").eq("business_id", business.id).limit(500),
-  ]);
-  const priceByService = new Map(((servicesResult.data ?? []) as { name: string; price: number }[]).map((s) => [s.name.toLowerCase(), Number(s.price)]));
-  const eventsByCustomer = groupEventsByCustomer(events);
-  const customerById = new Map(customers.map((c) => [c.id, c]));
-  const opportunities = calculateOpportunities(customers, eventsByCustomer, business, baselines, at);
+  const timeZone = getBusinessTimeZone(business);
+  const outreach = await getOutreachContextForBusiness(business.id, supabase);
+  const lastMessagedAt = new Map<string, string | null>();
+  for (const [id, ctx] of outreach) lastMessagedAt.set(id, ctx.lastQualifyingMessageAt);
 
-  const candidates: DueCandidate[] = opportunities.flatMap((opportunity) => {
-    const customer = customerById.get(opportunity.customerId);
-    if (!customer) return [];
-    const pattern = computeVisitPattern(customer.id, eventsByCustomer.get(customer.id) ?? [], at);
-    return [
-      {
-        opportunity,
-        customer,
-        outreach: outreach.get(customer.id),
-        averageSpend: pattern.visitCount > 0 && pattern.totalSpent > 0 ? pattern.totalSpent / pattern.visitCount : null,
-        servicePrice: opportunity.service ? priceByService.get(opportunity.service.toLowerCase()) ?? null : null,
-      },
-    ];
-  });
-  const due = pickDueCustomers(candidates, now);
+  const insight = await loadBusinessInsight(business, { supabase, now, lastMessagedAt });
+  const targetDate = businessDateKey(at, timeZone);
+  const isFutureDay = targetDate > businessDateKey(now, timeZone);
+  const picks = isFutureDay
+    ? pickForDay(insight.customers, { now, timeZone, targetDate, outreach, limit: MAX_REMINDERS_PER_DIGEST })
+    : pickReminders(insight.customers, { now, timeZone, outreach, limit: MAX_REMINDERS_PER_DIGEST }).send;
+
+  const due: DueCustomer[] = picks.map((p) => ({
+    customerId: p.customerId,
+    estimatedValue: p.estimatedValue,
+    lastVisitAt: p.lastVisitAt,
+    opportunityType: p.opportunityType,
+  }));
   const groups = await assignDueGroups(business, due, supabase, { record: options.record, now });
   return due.filter((d) => groups.get(d.customerId) !== "held_back");
 }
@@ -196,6 +191,30 @@ async function runEveningSummary(business: BusinessRow, supabase: SupabaseClient
   });
   if (result.ok) summary.summariesSent++;
   else summary.failed++;
+  if (result.ok) await sendEveningInsight(business, supabase, now, day);
+}
+
+/**
+ * Accelio Intelligence: one useful line after the evening summary
+ * ("3 regulars are slipping away: Ananya, Rohit…"). Free text, so WhatsApp
+ * only delivers it inside the owner's 24-hour window (e.g. they answered
+ * this morning's digest); outside it, it's rejected quietly, the same as
+ * the "reminders sent" note. Also refreshes the salon's learned cycles
+ * once a day. Never fails the summary.
+ */
+async function sendEveningInsight(business: BusinessRow, supabase: SupabaseClient, now: Date, day: string): Promise<void> {
+  try {
+    const insight = await loadBusinessInsight(business, { supabase, now });
+    const tomorrow = new Date(`${addDaysToDateKey(day, 1)}T12:00:00Z`).getUTCDay();
+    const line = eveningInsightLine(insight, businessTemplateLanguage(business), tomorrow);
+    const connection = await getActiveWhatsAppConnection(business.id, supabase);
+    const ownerTo = business.phone ? normalizePhoneForWhatsApp(business.phone) : null;
+    if (line && connection && ownerTo && isWhatsAppEnvConfigured) {
+      await sendWhatsAppText(connection.phone_number_id, { to: ownerTo, body: line }).catch(() => undefined);
+    }
+  } catch (err) {
+    console.warn("[owner] Evening insight skipped:", err instanceof Error ? err.message : err);
+  }
 }
 
 /** Sends the return reminders the owner approved this morning. */
@@ -286,6 +305,8 @@ export async function processApprovedDigest(
     const text =
       lang === "hi"
         ? `✅ ${result.sent} ग्राहकों को रिमाइंडर भेज दिया गया।${result.skipped ? ` ${result.skipped} छोड़े गए (मना किया / पहले ही मैसेज किया)।` : ""}`
+        : lang === "bn"
+          ? `✅ ${result.sent} জন গ্রাহককে রিমাইন্ডার পাঠানো হয়েছে।${result.skipped ? ` ${result.skipped} জনকে বাদ দেওয়া হয়েছে (মেসেজ বন্ধ / আগেই মেসেজ করা)।` : ""}`
         : lang === "hinglish"
           ? `✅ ${result.sent} customers ko reminder bhej diya.${result.skipped ? ` ${result.skipped} skip kiye (opt-out / pehle hi message).` : ""}`
           : `✅ Reminders sent to ${result.sent} customers.${result.skipped ? ` ${result.skipped} skipped (opted out or already messaged).` : ""}`;

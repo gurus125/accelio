@@ -4,7 +4,7 @@
  */
 import * as fs from "fs";
 import * as path from "path";
-import { DEFAULT_TEMPLATES, TEMPLATE_KEYS, TEMPLATE_LANGUAGES, VARIABLE_EXAMPLES } from "@/lib/templates/catalog";
+import { DEFAULT_TEMPLATES, META_LANGUAGE_CODE, TEMPLATE_KEYS, TEMPLATE_LANGUAGES, VARIABLE_EXAMPLES } from "@/lib/templates/catalog";
 import { bodyPlaceholders, buildTemplateParameters, renderTemplateBody, sanitizeTemplateParameter, firstName } from "@/lib/templates/render";
 import { templateSeedValuesSql } from "@/lib/templates/seed-sql";
 import { buildMetaTemplatePayload, mapMetaTemplateStatus, matchMetaStatuses } from "@/lib/templates/meta";
@@ -29,7 +29,7 @@ for (const language of TEMPLATE_LANGUAGES) {
   const discreet = DEFAULT_TEMPLATES.find((t) => t.key === "return_reminder" && t.language === language && t.variant === "discreet");
   eq(discreet !== undefined && !discreet.variables.includes("service"), true, `discreet return reminder (${language}) never has a service slot`);
 }
-eq(DEFAULT_TEMPLATES.length, 24, "7 templates x 3 languages + 3 discreet");
+eq(DEFAULT_TEMPLATES.length, 32, "7 templates x 4 languages + 4 discreet");
 
 // Meta's body rules, checked for every template.
 for (const t of DEFAULT_TEMPLATES) {
@@ -45,7 +45,7 @@ for (const t of DEFAULT_TEMPLATES) {
   }
 }
 // Same name may be reused only across different Meta language codes.
-const nameLang = DEFAULT_TEMPLATES.map((t) => `${t.name}|${t.language === "hi" ? "hi" : "en"}`);
+const nameLang = DEFAULT_TEMPLATES.map((t) => `${t.name}|${META_LANGUAGE_CODE[t.language]}`);
 eq(new Set(nameLang).size, nameLang.length, "every (template name, Meta language) pair is unique");
 
 // Rendering.
@@ -125,3 +125,19 @@ if (block !== expected) console.log(`Paste this between the GENERATED markers in
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);
+
+// Bengali (Milestone: Kolkata) — loyalty line and owner replies.
+import { buildLoyaltyLine, rewardLabel } from "@/lib/counter/loyalty";
+import { parseOwnerReply } from "@/lib/owner/digest";
+{
+  const label = rewardLabel({ target: 6, rewardType: "percent", rewardValue: 20 }, "bn");
+  eq(label, "20% ছাড়", "Bengali reward label");
+  const line = buildLoyaltyLine({
+    language: "bn",
+    stamps: { enabled: true, count: 5, target: 6, label, usedNow: false } as never,
+    wallet: { balance: 20, earnedNow: 20, usedNow: 50, expiresOn: "28 Jan 2027" },
+  });
+  eq(line.includes("স্ট্যাম্প: 5/6") && line.includes("ওয়ালেট: ₹20 ক্যাশব্যাক, 28 Jan 2027 পর্যন্ত"), true, `Bengali loyalty line: ${line}`);
+  eq(parseOwnerReply(null, "হ্যাঁ"), "send", "Bengali yes sends reminders");
+  eq(parseOwnerReply(null, "আজ নয়"), "skip", "Bengali 'not today' skips");
+}

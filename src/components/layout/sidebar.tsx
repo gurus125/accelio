@@ -55,7 +55,8 @@ export function Sidebar({ businessName = BUSINESS.name, email, role }: SidebarPr
               )}
             >
               <Icon className="h-4 w-4" />
-              {item.label}
+              <span className="flex-1">{item.label}</span>
+              <span className="text-[11px] font-normal text-muted-foreground/80">{item.hi}</span>
             </Link>
           );
         })}

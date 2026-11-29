@@ -1,3 +1,4 @@
+import { staffLanguageFor } from "@/lib/i18n/staff-labels";
 import Link from "next/link";
 import { TopBar } from "@/components/layout/topbar";
 import { BillingCounter } from "@/components/counter/billing-counter";
@@ -5,6 +6,8 @@ import { isSupabaseConfigured } from "@/lib/config";
 import { getBusinessForCurrentUser } from "@/lib/business/queries";
 import { listServices, listStaff } from "@/lib/counter/queries";
 import { buttonVariants } from "@/components/ui/button";
+import { loadBusinessInsight } from "@/lib/intelligence/queries";
+import { expectedToday, type ExpectedCustomer } from "@/lib/intelligence/expected";
 
 export const dynamic = "force-dynamic";
 
@@ -35,6 +38,13 @@ export default async function CounterPage() {
   }
 
   const [services, staff] = await Promise.all([listServices(business.id), listStaff(business.id)]);
+  // Accelio Intelligence: regulars likely to walk in today (tap instead of typing).
+  let expected: ExpectedCustomer[] = [];
+  try {
+    expected = expectedToday((await loadBusinessInsight(business)).customers);
+  } catch {
+    expected = []; // never block the counter
+  }
 
   return (
     <>
@@ -43,12 +53,14 @@ export default async function CounterPage() {
         services={services}
         staff={staff}
         salonType={business.salon_type ?? null}
+        staffLanguage={staffLanguageFor(business.whatsapp_language)}
         stampSettings={{
           target: Number(business.stamp_target ?? 0),
           rewardType: business.stamp_reward_type === "amount" ? "amount" : "percent",
           rewardValue: Number(business.stamp_reward_value ?? 0),
         }}
         sendWhatsAppBills={business.send_whatsapp_bills !== false}
+        expected={expected}
       />
     </>
   );

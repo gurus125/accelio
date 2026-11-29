@@ -53,10 +53,10 @@ export function stampStatus(count: number, settings: StampSettings): StampStatus
 
 export function rewardLabel(settings: StampSettings, language: TemplateLanguage = "en"): string {
   if (settings.rewardType === "percent" && settings.rewardValue >= 100) {
-    return language === "hi" ? "मुफ़्त विज़िट" : language === "hinglish" ? "free visit" : "free visit";
+    return language === "hi" ? "मुफ़्त विज़िट" : language === "bn" ? "ফ্রি ভিজিট" : "free visit";
   }
-  if (settings.rewardType === "percent") return language === "hi" ? `${settings.rewardValue}% छूट` : `${settings.rewardValue}% off`;
-  return language === "hi" ? `₹${settings.rewardValue} छूट` : `₹${settings.rewardValue} off`;
+  if (settings.rewardType === "percent") return language === "hi" ? `${settings.rewardValue}% छूट` : language === "bn" ? `${settings.rewardValue}% ছাড়` : `${settings.rewardValue}% off`;
+  return language === "hi" ? `₹${settings.rewardValue} छूट` : language === "bn" ? `₹${settings.rewardValue} ছাড়` : `₹${settings.rewardValue} off`;
 }
 
 /** Reward discount in rupees on what's left after the manual discount. */
@@ -95,12 +95,14 @@ export function buildLoyaltyLine(input: LoyaltyLineInput): string {
 
   if (stamps?.enabled) {
     if (stamps.usedNow) {
-      parts.push(lang === "hi" ? `आपका ${stamps.label} इस बिल में लगा दिया गया है।` : lang === "hinglish" ? `Aapka ${stamps.label} is bill mein lag gaya hai.` : `Your ${stamps.label} was applied to this bill.`);
+      parts.push(lang === "hi" ? `आपका ${stamps.label} इस बिल में लगा दिया गया है।` : lang === "bn" ? `আপনার ${stamps.label} এই বিলে দেওয়া হয়েছে।` : lang === "hinglish" ? `Aapka ${stamps.label} is bill mein lag gaya hai.` : `Your ${stamps.label} was applied to this bill.`);
     } else {
       const left = Math.max(0, stamps.target - stamps.count);
       parts.push(
         lang === "hi"
           ? `स्टैम्प: ${stamps.count}/${stamps.target}${left === 0 ? `, अगली विज़िट पर ${stamps.label}!` : `, ${left} और विज़िट पर ${stamps.label}।`}`
+          : lang === "bn"
+            ? `স্ট্যাম্প: ${stamps.count}/${stamps.target}${left === 0 ? `, পরের ভিজিটে ${stamps.label}!` : `, আর ${left}টি ভিজিটে ${stamps.label}।`}`
           : lang === "hinglish"
             ? `Stamps: ${stamps.count}/${stamps.target}${left === 0 ? `, agle visit par ${stamps.label}!` : `, ${left} aur visit par ${stamps.label}.`}`
             : `Stamps: ${stamps.count} of ${stamps.target}${left === 0 ? ` — your next visit gets ${stamps.label}!` : ` — ${left} more for ${stamps.label}.`}`
@@ -109,11 +111,13 @@ export function buildLoyaltyLine(input: LoyaltyLineInput): string {
   }
 
   if (wallet && (wallet.balance > 0 || wallet.earnedNow > 0)) {
-    const used = wallet.usedNow > 0 ? (lang === "en" ? `${rupees(wallet.usedNow)} used. ` : lang === "hi" ? `${rupees(wallet.usedNow)} इस्तेमाल हुए। ` : `${rupees(wallet.usedNow)} use hue. `) : "";
-    const until = wallet.expiresOn ? (lang === "en" ? `, use by ${wallet.expiresOn}` : lang === "hi" ? `, ${wallet.expiresOn} तक` : `, ${wallet.expiresOn} tak`) : "";
+    const used = wallet.usedNow > 0 ? (lang === "en" ? `${rupees(wallet.usedNow)} used. ` : lang === "hi" ? `${rupees(wallet.usedNow)} इस्तेमाल हुए। ` : lang === "bn" ? `${rupees(wallet.usedNow)} ব্যবহার হয়েছে। ` : `${rupees(wallet.usedNow)} use hue. `) : "";
+    const until = wallet.expiresOn ? (lang === "en" ? `, use by ${wallet.expiresOn}` : lang === "hi" ? `, ${wallet.expiresOn} तक` : lang === "bn" ? `, ${wallet.expiresOn} পর্যন্ত` : `, ${wallet.expiresOn} tak`) : "";
     parts.push(
       lang === "hi"
         ? `${used}वॉलेट: ${rupees(wallet.balance)} कैशबैक${until}।`
+        : lang === "bn"
+          ? `${used}ওয়ালেট: ${rupees(wallet.balance)} ক্যাশব্যাক${until}।`
         : lang === "hinglish"
           ? `${used}Wallet: ${rupees(wallet.balance)} cashback${until}.`
           : `${used}Wallet: ${rupees(wallet.balance)} cashback${until}.`
@@ -121,7 +125,7 @@ export function buildLoyaltyLine(input: LoyaltyLineInput): string {
   }
 
   if (parts.length === 0) {
-    return lang === "hi" ? "हमें चुनने के लिए धन्यवाद!" : lang === "hinglish" ? "Humein chunne ke liye shukriya!" : "Thank you for choosing us!";
+    return lang === "hi" ? "हमें चुनने के लिए धन्यवाद!" : lang === "bn" ? "আমাদের বেছে নেওয়ার জন্য ধন্যবাদ!" : lang === "hinglish" ? "Humein chunne ke liye shukriya!" : "Thank you for choosing us!";
   }
   return parts.join(" ");
 }

@@ -74,8 +74,8 @@ export function formatAmount(n: number): string {
   return Math.round(n).toLocaleString("en-IN");
 }
 
-const SEND_WORDS = new Set(["send", "yes", "haan", "han", "ha", "ok", "okay", "bhejo", "bhej do", "भेजो", "भेज दो", "हाँ", "हां", "send reminders", "reminders bhejo", "रिमाइंडर भेजें"]);
-const SKIP_WORDS = new Set(["skip", "no", "nahi", "nahin", "not today", "aaj nahi", "नहीं", "आज नहीं"]);
+const SEND_WORDS = new Set(["send", "yes", "haan", "han", "ha", "ok", "okay", "bhejo", "bhej do", "भेजो", "भेज दो", "हाँ", "हां", "send reminders", "reminders bhejo", "रिमाइंडर भेजें", "হ্যাঁ", "পাঠান", "পাঠাও", "রিমাইন্ডার পাঠান"]);
+const SKIP_WORDS = new Set(["skip", "no", "nahi", "nahin", "not today", "aaj nahi", "नहीं", "आज नहीं", "না", "আজ নয়", "আজ না"]);
 
 /** The owner's answer to the morning digest — a button tap (payload) or a
  * short typed reply. Anything else is ignored. */
@@ -89,7 +89,7 @@ export function parseOwnerReply(payload: string | null | undefined, text: string
   return null;
 }
 
-export function ownerFirstName(ownerName: string | null | undefined, language: "en" | "hi" | "hinglish"): string {
+export function ownerFirstName(ownerName: string | null | undefined, language: "en" | "hi" | "hinglish" | "bn"): string {
   const first = (ownerName ?? "").trim().split(/\s+/)[0];
-  return first || (language === "hi" ? "जी" : "there");
+  return first || (language === "hi" ? "जी" : language === "bn" ? "বন্ধু" : "there");
 }

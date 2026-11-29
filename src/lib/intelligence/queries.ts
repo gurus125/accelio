@@ -10,6 +10,7 @@ import type { BusinessRow } from "@/types/database";
 import { normalizeServiceName } from "./knowledge";
 import { analyzeBusiness, type BusinessInsight } from "./business";
 import type { IntelContext, IntelCustomer, IntelVisit } from "./engine";
+import { saveLearnedCycles } from "./cycle-store";
 
 interface VisitEventRow {
   customer_id: string;
@@ -40,7 +41,15 @@ const HISTORY_DAYS = 730;
  */
 export async function loadBusinessInsight(
   business: BusinessRow,
-  options: { now?: Date; remindLimit?: number; supabase?: SupabaseClient } = {}
+  options: {
+    now?: Date;
+    remindLimit?: number;
+    supabase?: SupabaseClient;
+    /** Store the salon's learned cycles for the counter (default true). */
+    saveCycles?: boolean;
+    /** Override "last messaged" per customer (e.g. business-wide outreach context). */
+    lastMessagedAt?: Map<string, string | null>;
+  } = {}
 ): Promise<BusinessInsight> {
   const supabase = options.supabase ?? createClient();
   const now = options.now ?? new Date();
@@ -118,7 +127,7 @@ export async function loadBusinessInsight(
     phone: c.phone,
     gender: c.gender ?? null,
     canMessage: canMessageCustomer(c),
-    lastMessagedAt: lastMessaged.get(c.id) ?? null,
+    lastMessagedAt: options.lastMessagedAt?.has(c.id) ? (options.lastMessagedAt.get(c.id) ?? null) : (lastMessaged.get(c.id) ?? null),
   }));
 
   const visits: IntelVisit[] = events.map((e) => ({
@@ -137,7 +146,9 @@ export async function loadBusinessInsight(
     measuredUplift,
     ownerReturnDays,
   };
-  return analyzeBusiness({ customers, visits, ctx, remindLimit: options.remindLimit ?? 20 });
+  const insight = analyzeBusiness({ customers, visits, ctx, remindLimit: options.remindLimit ?? 20 });
+  if (options.saveCycles !== false) await saveLearnedCycles(supabase, business.id, insight.learnedCycles);
+  return insight;
 }
 
 /**

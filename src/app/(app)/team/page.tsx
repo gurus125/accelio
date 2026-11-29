@@ -14,7 +14,7 @@ export default async function TeamPage() {
   if (!isSupabaseConfigured) {
     return (
       <>
-        <TopBar title="Team" />
+        <TopBar title="Team / टीम" />
         <div className="flex-1 p-4 sm:p-8">
           <p className="text-sm text-muted-foreground">This feature isn&apos;t available yet.</p>
         </div>

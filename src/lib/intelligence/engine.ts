@@ -82,6 +82,8 @@ export interface CustomerInsight {
   occasions: number;
   firstDate: DateKey | null;
   lastDate: DateKey | null;
+  /** ISO time of their latest visit (for hold-back episode keys). */
+  lastVisitAt: string | null;
   daysSince: number | null;
   /** Rhythm across all services. */
   cycle: Cycle | null;
@@ -318,6 +320,7 @@ export function analyzeCustomer({ customer, visits, ctx, learned }: AnalyzeCusto
     occasions: 0,
     firstDate: null,
     lastDate: null,
+    lastVisitAt: null,
     daysSince: null,
     cycle: null,
     status: null,
@@ -439,6 +442,7 @@ export function analyzeCustomer({ customer, visits, ctx, learned }: AnalyzeCusto
     occasions: occasions.length,
     firstDate: dates[0],
     lastDate,
+    lastVisitAt: visits.reduce<string | null>((latest, v) => (latest === null || v.at > latest ? v.at : latest), null),
     daysSince,
     cycle,
     status,
