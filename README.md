@@ -196,12 +196,10 @@ The public homepage (`src/app/page.tsx`, sections in `src/components/marketing/h
 - **Phone videos:** the three looping videos (`public/marketing/videos/*.mp4`, posters in `public/marketing/posters/`) are recorded from scripted scenes in `src/components/marketing/studio` that use the real template texts. To change and re-record them: run `npm run dev`, then `BASE_URL=http://localhost:3000 npm run record:marketing` (needs Playwright with Chromium and `ffmpeg`). You can preview a scene at `/studio/bill`, `/studio/customer-chat` or `/studio/owner`.
 - **Prices and limits** on the homepage come from `src/lib/billing/plans.ts`, so they change with the plans.
 
-## Festival calendar & wedding seasons
+## Demo salon and performance
 
-`src/lib/intelligence/seasons.ts` holds Kolkata's festival and wedding calendar: Durga Puja, Kali Puja & Diwali, Bhai Phonta, Christmas & New Year, Saraswati Puja, Valentine's Day, both Eids, Dol/Holi, Poila Baisakh, Jamai Sasthi (men's salons), and the Bengali wedding seasons (parlours and unisex). Each entry has when to start offers (1–4 weeks ahead), the services to push, a suggested offer and a tip.
-
-- **Insights → Coming up** shows the next 60 days for the salon's type, with "Start by…", "Send offers now" or "On now". "Create offer campaign" builds a review-ready campaign for customers who agreed to WhatsApp and are probably still customers (most valuable first; women-only or men-only where it fits). Nothing is sent until the owner sends it from the campaign page.
-- **Lunar dates are estimates** (`confirmed: false`, shown as "date to confirm"). Check them against a Bengali panjika or the West Bengal holiday list each year, and add the next year's dates to `MOMENTS`.
+- **Demo salon** (Settings → Demo salon, migration `0029`): on an **empty** account, "Fill with demo data" adds a realistic Kolkata salon: 120 customers, about 18 months of bills and visits, 4 staff, slow Tuesdays, regulars and customers drifting away. Use a **separate account** for demos. It's marked `is_demo` for good, and the database refuses a WhatsApp connection for demo businesses, so none of the made-up numbers can ever be messaged.
+- **Speed**: `npm run bench:intelligence` (N=5000 by default) runs the intelligence engine on a simulated salon. 5,000 customers / 132,000 visits takes about 1.5 s. The visit read is paged 6 at a time after a count (`fetchAllPagesParallel`).
 
 ## Environment variables
 

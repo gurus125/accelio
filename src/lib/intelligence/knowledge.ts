@@ -308,20 +308,34 @@ export interface MatchContext {
  * "root touch up" beats "touch up" and "hair colour" beats "colour".
  * Haircuts are split by who the customer is (gender, else salon type).
  */
+/** Every alias, normalized once, longest first. */
+const ALIAS_INDEX: { phrase: string; service: ServiceKnowledge }[] = SERVICE_KNOWLEDGE.flatMap((service) =>
+  service.aliases.map((alias) => ({ phrase: normalizeServiceName(alias), service }))
+).sort((a, b) => b.phrase.length - a.phrase.length);
+
+const matchCache = new Map<string, ServiceKnowledge | null>();
+
 export function matchService(name: string | null | undefined, context: MatchContext = {}): ServiceKnowledge | null {
   if (!name) return null;
+  const cacheKey = `${name}\u0000${context.gender ?? ""}\u0000${context.salonType ?? ""}`;
+  const cached = matchCache.get(cacheKey);
+  if (cached !== undefined) return cached;
+  const result = matchServiceUncached(name, context);
+  if (matchCache.size > 20000) matchCache.clear();
+  matchCache.set(cacheKey, result);
+  return result;
+}
+
+function matchServiceUncached(name: string, context: MatchContext): ServiceKnowledge | null {
   const text = normalizeServiceName(name);
   if (!text) return null;
 
+  // Longest alias first, so the first hit is the most specific one.
   let best: ServiceKnowledge | null = null;
-  let bestLength = 0;
-  for (const service of SERVICE_KNOWLEDGE) {
-    for (const alias of service.aliases) {
-      const phrase = normalizeServiceName(alias);
-      if (phrase.length > bestLength && containsPhrase(text, phrase)) {
-        best = service;
-        bestLength = phrase.length;
-      }
+  for (const { phrase, service } of ALIAS_INDEX) {
+    if (containsPhrase(text, phrase)) {
+      best = service;
+      break;
     }
   }
   if (!best) return null;

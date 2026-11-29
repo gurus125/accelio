@@ -114,6 +114,41 @@ export function timeZoneOffsetMinutes(instant: Date, timeZone: string): number {
   return Math.round((asUtc - Math.floor(instant.getTime() / 1000) * 1000) / 60000);
 }
 
+const offsetCache = new Map<string, number>();
+
+/**
+ * Same result as getZonedParts, but caches the zone's UTC offset per UTC
+ * hour, so loops over tens of thousands of timestamps (Accelio
+ * Intelligence) don't call Intl for each one.
+ */
+export function getZonedPartsFast(instant: Date, timeZone: string): ZonedParts {
+  const t = instant.getTime();
+  const bucket = Math.floor(t / 3600000);
+  const key = `${timeZone}|${bucket}`;
+  let offset = offsetCache.get(key);
+  if (offset === undefined) {
+    offset = timeZoneOffsetMinutes(new Date(bucket * 3600000), timeZone);
+    if (offsetCache.size > 100000) offsetCache.clear();
+    offsetCache.set(key, offset);
+  }
+  const d = new Date(t + offset * 60000);
+  return {
+    year: d.getUTCFullYear(),
+    month: d.getUTCMonth() + 1,
+    day: d.getUTCDate(),
+    hour: d.getUTCHours(),
+    minute: d.getUTCMinutes(),
+    second: d.getUTCSeconds(),
+    weekday: d.getUTCDay(),
+  };
+}
+
+/** businessDateKey using getZonedPartsFast. */
+export function businessDateKeyFast(instant: Date, timeZone: string): DateKey {
+  const p = getZonedPartsFast(instant, timeZone);
+  return toDateKey(p.year, p.month, p.day);
+}
+
 /** The UTC instant at which the wall clock in `timeZone` reads
  * `dateKey` `hh:mm`. Handles DST by re-checking the offset once. */
 export function zonedTimeToUtc(dateKey: DateKey, time: string, timeZone: string): Date {

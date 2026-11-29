@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "next lint",
     "test": "node scripts/run-tests.js",
-    "record:marketing": "node scripts/record-marketing-media.mjs"
+    "record:marketing": "node scripts/record-marketing-media.mjs",
+    "bench:intelligence": "tsc -p tsconfig.tests.json && TEST_BUILD_DIR=.test-build node -r ./.test-alias-register.js .test-build/scripts/bench-intelligence.js"
   },
   "dependencies": {
     "next": "14.2.35",

@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
-import { fetchAllPages } from "@/lib/supabase/paginate";
+import { fetchAllPages, fetchAllPagesParallel } from "@/lib/supabase/paginate";
 import { listCustomers } from "@/lib/customers/queries";
 import { canMessageCustomer } from "@/lib/consent";
 import { addDaysToDateKey, businessDateKey, getBusinessTimeZone, zonedTimeToUtc } from "@/lib/dates";
@@ -58,18 +58,28 @@ export async function loadBusinessInsight(
   const since = zonedTimeToUtc(addDaysToDateKey(today, -HISTORY_DAYS), "00:00", timeZone).toISOString();
   const messagesSince = zonedTimeToUtc(addDaysToDateKey(today, -30), "00:00", timeZone).toISOString();
 
+  // The visits are the big read (100k+ rows for a large salon): count
+  // first, then fetch pages 6 at a time.
+  const { count: visitCount } = await supabase
+    .from("customer_events")
+    .select("id", { count: "exact", head: true })
+    .eq("business_id", business.id)
+    .eq("event_type", "visit")
+    .gte("occurred_at", since);
+  const visitPage = (from: number, to: number) =>
+    supabase
+      .from("customer_events")
+      .select("customer_id, occurred_at, service, amount, bill_id")
+      .eq("business_id", business.id)
+      .eq("event_type", "visit")
+      .gte("occurred_at", since)
+      .order("id")
+      .range(from, to);
+
   const [customerRows, events, items, messages, services, measuredUplift] = await Promise.all([
     listCustomers(business.id, supabase),
-    fetchAllPages<VisitEventRow>((from, to) =>
-      supabase
-        .from("customer_events")
-        .select("customer_id, occurred_at, service, amount, bill_id")
-        .eq("business_id", business.id)
-        .eq("event_type", "visit")
-        .gte("occurred_at", since)
-        .order("id")
-        .range(from, to)
-    ),
+    // Rows added between the count and the read are picked up next time.
+    visitCount != null ? fetchAllPagesParallel<VisitEventRow>(visitPage, visitCount) : fetchAllPages<VisitEventRow>(visitPage),
     fetchAllPages<BillItemStaffRow>((from, to) =>
       supabase
         .from("bill_items")

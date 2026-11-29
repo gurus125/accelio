@@ -6,7 +6,7 @@
  * number in words an owner understands.
  */
 
-import { businessDateKey, daysBetweenDateKeys, getZonedParts, type DateKey } from "@/lib/dates";
+import { businessDateKeyFast as businessDateKey, daysBetweenDateKeys, getZonedPartsFast as getZonedParts, type DateKey } from "@/lib/dates";
 import { getServiceKnowledge, matchService, normalizeServiceName, type ServiceKnowledge } from "./knowledge";
 import {
   REMINDER_TIMING_FACTOR,
@@ -117,11 +117,18 @@ export const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thurs
 
 /* --------------------------- Building blocks -------------------------- */
 
+const keyCache = new Map<string, string>();
+
 export function serviceKeyFor(service: string | null, ctx: { gender?: IntelCustomer["gender"]; salonType?: IntelContext["salonType"] }): string {
   if (!service || !service.trim()) return "general";
+  const cacheKey = `${service}\u0000${ctx.gender ?? ""}\u0000${ctx.salonType ?? ""}`;
+  const cached = keyCache.get(cacheKey);
+  if (cached !== undefined) return cached;
   const known = matchService(service, { gender: ctx.gender, salonType: ctx.salonType });
-  if (known) return known.key;
-  return `custom:${normalizeServiceName(service)}`;
+  const key = known ? known.key : `custom:${normalizeServiceName(service)}`;
+  if (keyCache.size > 20000) keyCache.clear();
+  keyCache.set(cacheKey, key);
+  return key;
 }
 
 export function labelForKey(key: string, original?: string | null): string {
@@ -303,6 +310,7 @@ export function analyzeCustomer({ customer, visits, ctx, learned }: AnalyzeCusto
     return key;
   };
   const occasions = groupOccasions(visits, ctx.timeZone, keyFor);
+  const visitKeys = visits.map(keyFor);
   const totalSpent = occasions.reduce((a, o) => a + o.amount, 0);
   const paid = occasions.filter((o) => o.amount > 0);
   const averageTicket = paid.length ? paid.reduce((a, o) => a + o.amount, 0) / paid.length : null;
@@ -346,7 +354,7 @@ export function analyzeCustomer({ customer, visits, ctx, learned }: AnalyzeCusto
     const prior = priorFor(key, learned.get(key), ownerDaysFor(key, original, ctx.ownerReturnDays ?? {}));
     const cycle = prior ? estimateCycle(gapsBetween(dates), prior) : null;
     const amounts = visits
-      .filter((v) => keyFor(v) === key && v.amount && v.amount > 0)
+      .filter((v, i) => visitKeys[i] === key && v.amount && v.amount > 0)
       .map((v) => v.amount as number);
     const knowledge = getServiceKnowledge(key);
     const alive = cycle ? stillWithUs(daysSince, cycle, withService.length) : 0;
