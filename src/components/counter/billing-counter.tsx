@@ -58,8 +58,8 @@ function savePrefs(prefs: { paymentMode?: PaymentMode; staffId?: string }) {
   }
 }
 
-function daysAgoLabel(iso: string | null): string {
-  if (!iso) return "No visits yet / पहली बार";
+function daysAgoLabel(iso: string | null, lang: StaffLanguage = "hi"): string {
+  if (!iso) return `No visits yet / ${STAFF_LABELS.firstTime[lang]}`;
   const days = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000));
   return days === 0 ? "Today" : days === 1 ? "Yesterday" : `${days} days ago`;
 }
@@ -280,7 +280,7 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
           </p>
         )}
         <Button size="lg" className="h-14 w-full text-base" onClick={reset} autoFocus>
-          New bill / नया बिल
+          New bill / {L.newBill}
         </Button>
       </div>
     );
@@ -302,7 +302,7 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
               autoFocus
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Phone or name / फ़ोन या नाम"
+              placeholder={`Phone or name / ${L.phoneOrName}`}
               aria-label="Search customer by phone or name"
               className="h-14 pl-10 pr-16 text-lg"
               autoComplete="off"
@@ -368,7 +368,7 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
       {mode === "new" && (
         <section className="space-y-3 rounded-2xl border border-border bg-white p-4">
           <div className="flex items-center justify-between">
-            <h2 className="font-semibold">New customer / नया ग्राहक</h2>
+            <h2 className="font-semibold">New customer / {L.newCustomer}</h2>
             <button aria-label="Back" className="flex h-11 w-11 items-center justify-center" onClick={() => setMode("search")}>
               <X className="h-5 w-5" />
             </button>
@@ -377,11 +377,11 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             inputMode="tel"
-            placeholder="Mobile number / मोबाइल नंबर"
+            placeholder={`Mobile number / ${L.mobile}`}
             aria-label="Mobile number"
             className="h-12 text-base"
           />
-          <Input autoFocus value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Name / नाम" aria-label="Name" className="h-12 text-base" />
+          <Input autoFocus value={newName} onChange={(e) => setNewName(e.target.value)} placeholder={`Name / ${L.name}`} aria-label="Name" className="h-12 text-base" />
           {needsGender && (
             <div className="grid grid-cols-3 gap-2" role="group" aria-label="Gender">
               {(["female", "male", "other"] as const).map((g) => (
@@ -390,14 +390,14 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
                   onClick={() => setNewGender(g)}
                   className={cn("h-12 rounded-xl border text-sm font-medium", newGender === g ? "border-brand-500 bg-brand-50 text-brand-700" : "border-border bg-white")}
                 >
-                  {g === "female" ? "Female / महिला" : g === "male" ? "Male / पुरुष" : "Other"}
+                  {g === "female" ? `Female / ${L.female}` : g === "male" ? `Male / ${L.male}` : "Other"}
                 </button>
               ))}
             </div>
           )}
           <label className="flex min-h-11 items-start gap-3 text-sm">
             <input type="checkbox" className="mt-0.5 h-5 w-5 accent-brand-600" checked={newConsent} onChange={(e) => setNewConsent(e.target.checked)} />
-            <span>Agreed to WhatsApp reminders &amp; offers / WhatsApp पर मैसेज के लिए हाँ</span>
+            <span>Agreed to WhatsApp reminders &amp; offers / {L.consent}</span>
           </label>
           <Button className="h-12 w-full" onClick={createNew} disabled={!newName.trim() || (needsGender && !newGender)}>
             Continue to bill
@@ -420,7 +420,7 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
           <dl className="grid grid-cols-2 gap-2 text-sm">
             <div>
               <dt className="text-xs text-muted-foreground">Last visit</dt>
-              <dd className="font-medium">{daysAgoLabel(card.lastVisitAt)}</dd>
+              <dd className="font-medium">{daysAgoLabel(card.lastVisitAt, staffLanguage)}</dd>
             </div>
             <div>
               <dt className="text-xs text-muted-foreground">Visits</dt>
@@ -465,7 +465,7 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
           )}
           {notesDraft === null ? (
             <button className="block min-h-11 w-full rounded-lg bg-muted/60 p-2 text-left text-sm" onClick={() => setNotesDraft(card.customer.notes ?? "")}>
-              📝 {card.customer.notes || <span className="text-muted-foreground">Add a note (e.g. colour shade) / नोट</span>}
+              📝 {card.customer.notes || <span className="text-muted-foreground">Add a note (e.g. colour shade) / {L.note}</span>}
             </button>
           ) : (
             <div className="space-y-2">
@@ -485,7 +485,7 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
           )}
           {card.history.length > 0 && (
             <details className="text-sm">
-              <summary className="min-h-11 cursor-pointer py-2 text-muted-foreground">Service history / पिछली सर्विस</summary>
+              <summary className="min-h-11 cursor-pointer py-2 text-muted-foreground">Service history / {L.history}</summary>
               <ul className="space-y-2">
                 {card.history.map((b) => (
                   <li key={b.id} className="rounded-lg border border-border p-2">
@@ -549,7 +549,7 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
       {billing && suggestions.length > 0 && (
         <section className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50/60 p-3" aria-label="Suggestions">
           <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-amber-800">
-            <Sparkles className="h-3.5 w-3.5" /> Accelio suggests / सुझाव
+            <Sparkles className="h-3.5 w-3.5" /> Accelio suggests / {L.suggests}
           </p>
           {suggestions.map((sug) => (
             <button
@@ -570,7 +570,7 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
       {/* 2. What did they have? */}
       {billing && (
         <section className="space-y-2">
-          <h3 className="text-sm font-medium text-muted-foreground">Services / सर्विस</h3>
+          <h3 className="text-sm font-medium text-muted-foreground">Services / {L.services}</h3>
           {services.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               No price list yet. <Link className="text-brand-600 underline" href="/settings#services">Add services in Settings</Link>.
@@ -639,7 +639,7 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
                     }}
                     className="h-11 flex-1 rounded-lg border border-border bg-white px-2 text-sm"
                   >
-                    <option value="">Staff / स्टाफ…</option>
+                    <option value="">Staff / {L.staff}…</option>
                     {staff.map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.name}
@@ -654,7 +654,7 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
                   className="h-11"
                   value={l.note ?? ""}
                   onChange={(e) => updateLine(l.key, { note: e.target.value })}
-                  placeholder="Note, e.g. shade 5.0 / नोट"
+                  placeholder={`Note, e.g. shade 5.0 / ${L.note}`}
                 />
               )}
             </div>

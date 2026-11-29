@@ -1,3 +1,4 @@
+import { staffLanguageFor } from "@/lib/i18n/staff-labels";
 import Link from "next/link";
 import { TopBar } from "@/components/layout/topbar";
 import { BillingCounter } from "@/components/counter/billing-counter";
@@ -52,6 +53,7 @@ export default async function CounterPage() {
         services={services}
         staff={staff}
         salonType={business.salon_type ?? null}
+        staffLanguage={staffLanguageFor(business.whatsapp_language)}
         stampSettings={{
           target: Number(business.stamp_target ?? 0),
           rewardType: business.stamp_reward_type === "amount" ? "amount" : "percent",

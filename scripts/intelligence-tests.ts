@@ -14,6 +14,9 @@ import {
 import { analyzeCustomer, groupOccasions, serviceKeyFor, type IntelContext, type IntelCustomer, type IntelVisit } from "../src/lib/intelligence/engine";
 import { analyzeBusiness, counterSuggestions, servicePairs, staffInsights } from "../src/lib/intelligence/business";
 import { buildCounterRhythm, suggestAtCounter } from "../src/lib/intelligence/counter";
+import { pickForDay, pickReminders } from "../src/lib/intelligence/reminders";
+import { describeRhythm, dueText } from "../src/lib/intelligence/describe";
+import { eveningInsightLine } from "../src/lib/intelligence/owner-lines";
 
 let passed = 0;
 let failed = 0;
@@ -358,6 +361,116 @@ test("counter pairs respect who the customer is and the price list", () => {
   const forWoman = suggestAtCounter(null, ["Haircut"], PRICE_LIST, { gender: "female" });
   assert.ok(!forWoman.some((c) => c.service.id === "s2"), "no beard trim for women");
   assert.deepEqual(suggestAtCounter(null, [], PRICE_LIST), []);
+});
+
+
+/* ------------------------------ Reminders ------------------------------ */
+
+// NOW is Sunday 29 Nov 2026. 32, 60, 88, 116 days ago were Wednesdays.
+const WEDNESDAYS = [32, 60, 88, 116];
+
+function insightFor(id: string, agos: number[], amount: number, extra: Partial<IntelCustomer> = {}) {
+  return analyzeCustomer({
+    customer: customer(id, { phone: "+919830012345", ...extra }),
+    visits: agos.map((a) => visit(id, a, "Haircut", amount)),
+    ctx,
+    learned: new Map(),
+  });
+}
+
+// 34, 62, 90, 118 days ago were Mondays, so Sunday (today) is their best day.
+const MONDAYS = [34, 62, 90, 118];
+
+test("reminders respect consent, replies, cooldown and phone", () => {
+  const ok = insightFor("ok", MONDAYS, 300);
+  const noConsent = insightFor("nc", MONDAYS, 300, { canMessage: false });
+  const badPhone = insightFor("bp", MONDAYS, 300, { phone: "12345" });
+  const replied = insightFor("rp", MONDAYS, 300);
+  const recent = insightFor("rc", MONDAYS, 300);
+  const outreach = new Map([
+    ["rp", { lastQualifyingMessageAt: null, hasUnansweredReply: true }],
+    ["rc", { lastQualifyingMessageAt: daysAgo(3), hasUnansweredReply: false }],
+  ]);
+  const { send } = pickReminders([ok, noConsent, badPhone, replied, recent], { now: NOW, timeZone: "Asia/Kolkata", outreach });
+  assert.deepEqual(send.map((p) => p.customerId), ["ok"]);
+  assert.equal(send[0].opportunityType, "service_reminder");
+  assert.ok(send[0].lastVisitAt?.startsWith("2026-10-26"));
+});
+
+test("reminders are ranked by expected ₹ and capped", () => {
+  const big = insightFor("big", MONDAYS, 1500);
+  const small = insightFor("small", MONDAYS, 150);
+  const { send } = pickReminders([small, big], { now: NOW, timeZone: "Asia/Kolkata" });
+  assert.deepEqual(send.map((p) => p.customerId), ["big", "small"]);
+  assert.equal(pickReminders([small, big], { now: NOW, timeZone: "Asia/Kolkata", limit: 1 }).send.length, 1);
+});
+
+test("a just-due customer waits for the day before their usual day", () => {
+  const wed = insightFor("wed", WEDNESDAYS, 400);
+  assert.equal(wed.usualWeekday, 3);
+  assert.equal(wed.focus?.status, "due");
+  const { send, deferred } = pickReminders([wed], { now: NOW, timeZone: "Asia/Kolkata" });
+  assert.equal(send.length, 0);
+  assert.equal(deferred.length, 1);
+  assert.equal(deferred[0].waitingFor, 2); // Tuesday
+  // On Tuesday it goes out.
+  const tuesday = new Date("2026-12-01T05:00:00Z");
+  const tue = analyzeCustomer({ customer: customer("wed", { phone: "+919830012345" }), visits: WEDNESDAYS.map((a) => visit("wed", a, "Haircut", 400)), ctx: { ...ctx, now: tuesday }, learned: new Map() });
+  assert.equal(pickReminders([tue], { now: tuesday, timeZone: "Asia/Kolkata" }).send.length, 1);
+});
+
+test("an overdue customer is never made to wait", () => {
+  const late = insightFor("late", WEDNESDAYS.map((a) => a + 21), 400);
+  assert.equal(late.focus?.status === "overdue" || late.focus?.status === "slipping", true, late.focus?.status ?? "none");
+  const { send, deferred } = pickReminders([late], { now: NOW, timeZone: "Asia/Kolkata" });
+  assert.equal(send.length, 1);
+  assert.equal(deferred.length, 0);
+});
+
+test("slow day prefers customers who usually come that weekday", () => {
+  const wed = insightFor("wed", WEDNESDAYS, 400);
+  const other = insightFor("other", [33, 61, 89, 117], 400); // Tuesdays
+  const picks = pickForDay([other, wed], { now: NOW, timeZone: "Asia/Kolkata", targetDate: "2026-12-02" });
+  assert.equal(picks[0].customerId, "wed");
+  assert.equal(picks[0].usualDay, true);
+  assert.ok(picks.some((p) => p.customerId === "other"));
+  // Nobody who isn't due by then.
+  const fresh = insightFor("fresh", [2, 30, 58], 400);
+  assert.ok(!pickForDay([fresh], { now: NOW, timeZone: "Asia/Kolkata", targetDate: "2026-12-02" }).some((p) => p.customerId === "fresh"));
+});
+
+
+test("rhythm wording", () => {
+  assert.equal(dueText(27, 31), "due in 4 days");
+  assert.equal(dueText(30, 31), "due tomorrow");
+  assert.equal(dueText(31, 31), "due today");
+  assert.equal(dueText(32, 31), "1 day late");
+  assert.equal(dueText(43, 31), "12 days late");
+  const i = insightFor("d", MONDAYS, 650);
+  const d = describeRhythm(i);
+  assert.match(d.every ?? "", /^Usually every \d+ days$/);
+  assert.ok(d.stillYoursPct !== null && d.stillYoursPct > 50);
+  assert.match(d.value ?? "", /₹650 a visit/);
+  assert.equal(d.usualDay, "Usually comes on Mondays");
+  assert.equal(d.services[0].label, "Haircut");
+  const none = describeRhythm(analyzeCustomer({ customer: customer("n"), visits: [], ctx, learned: new Map() }));
+  assert.equal(none.every, null);
+});
+
+
+test("evening line names slipping regulars first", () => {
+  const customers = [customer("a", { name: "Ananya Das" }), customer("b", { name: "Rohit Sen" })];
+  const visits = [
+    ...[200, 172, 144, 116, 88].map((x) => visit("a", x, "Haircut", 400)),
+    ...[34, 62, 90, 118].map((x) => visit("b", x, "Haircut", 300)),
+  ];
+  const b = analyzeBusiness({ customers, visits, ctx });
+  const line = eveningInsightLine(b, "en", 1) ?? "";
+  assert.match(line, /Ananya/);
+  assert.match(line, /slipping away/);
+  assert.match(eveningInsightLine(b, "hi", 1) ?? "", /दूर हो रहे/);
+  const empty = analyzeBusiness({ customers: [], visits: [], ctx });
+  assert.equal(eveningInsightLine(empty, "en", 1), null);
 });
 
 console.log(`${passed} passed, ${failed} failed`);

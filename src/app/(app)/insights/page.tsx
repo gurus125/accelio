@@ -8,6 +8,9 @@ import { isSupabaseConfigured } from "@/lib/config";
 import { getCurrentMembership } from "@/lib/business/queries";
 import { loadBusinessInsight } from "@/lib/intelligence/queries";
 import type { BusinessInsight } from "@/lib/intelligence/business";
+import { ComingUpCard } from "@/components/insights/coming-up-card";
+import { upcomingMoments } from "@/lib/intelligence/seasons";
+import { businessDateKey, getBusinessTimeZone } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 
@@ -33,10 +36,14 @@ export default async function InsightsPage() {
     loadError = err instanceof Error ? err.message : "Couldn't load insights.";
   }
 
+  const today = businessDateKey(new Date(), getBusinessTimeZone(membership.business));
+  const moments = upcomingMoments(today, membership.business.salon_type ?? null, 60);
+
   return (
     <>
       <TopBar title="Insights / समझ" subtitle="What your bills say about your customers" />
       <div className="mx-auto w-full max-w-3xl flex-1 space-y-4 p-4 sm:p-8">
+        <ComingUpCard moments={moments} />
         {loadError || !insight ? (
           <Card>
             <CardContent className="p-5 text-sm text-danger-600">{loadError ?? "Couldn't load insights."}</CardContent>

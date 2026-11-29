@@ -5,7 +5,7 @@
  * browser as lines are added). Pure.
  */
 
-import { analyzeCustomer, serviceKeyFor, type IntelContext, type IntelCustomer, type IntelVisit } from "./engine";
+import { analyzeCustomer, serviceKeyFor, type IntelContext, type IntelCustomer, type IntelVisit, type LearnedCycle } from "./engine";
 import { getServiceKnowledge } from "./knowledge";
 import type { ReturnStatus } from "./models";
 
@@ -24,8 +24,13 @@ export interface CounterRhythm {
 }
 
 /** The selected customer's per-service rhythm, small enough to send to the browser. */
-export function buildCounterRhythm(customer: IntelCustomer, visits: IntelVisit[], ctx: IntelContext): CounterRhythm {
-  const insight = analyzeCustomer({ customer, visits, ctx, learned: new Map() });
+export function buildCounterRhythm(
+  customer: IntelCustomer,
+  visits: IntelVisit[],
+  ctx: IntelContext,
+  learned: Map<string, LearnedCycle> = new Map()
+): CounterRhythm {
+  const insight = analyzeCustomer({ customer, visits, ctx, learned });
   return {
     occasions: insight.occasions,
     services: insight.services.map((s) => ({
@@ -92,7 +97,7 @@ export function suggestAtCounter(
     const due = rhythm.services
       .filter((s) => s.cycleDays && (s.status === "due" || s.status === "overdue" || (s.status === "due_soon" && s.daysSince >= s.cycleDays * 0.85)))
       .sort((a, b) => b.daysSince / (b.cycleDays ?? 1) - a.daysSince / (a.cycleDays ?? 1));
-    for (const s of due) push(s.key, `Due: last time ${s.daysSince} days ago, usually every ${s.cycleDays} / बाकी है`, "due");
+    for (const s of due) push(s.key, `Due: last time ${s.daysSince} days ago, usually every ${s.cycleDays}`, "due");
 
     if (rhythm.occasions >= 3) {
       for (const s of rhythm.services) {

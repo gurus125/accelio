@@ -197,7 +197,7 @@ export function WhatsAppTemplatesCard({
                 <span className="flex flex-wrap gap-1">
                   {group.map((t) => (
                     <Badge key={t.id} variant={STATUS_BADGE[t.status].variant}>
-                      {t.language === "hi" ? "HI" : t.language === "hinglish" ? "Hinglish" : "EN"}
+                      {t.language === "hi" ? "HI" : t.language === "hinglish" ? "Hinglish" : t.language === "bn" ? "BN" : "EN"}
                       {t.variant === "discreet" ? " · discreet" : ""}: {STATUS_BADGE[t.status].label}
                     </Badge>
                   ))}
