@@ -5,7 +5,7 @@
  * browser as lines are added). Pure.
  */
 
-import { analyzeCustomer, serviceKeyFor, type IntelContext, type IntelCustomer, type IntelVisit } from "./engine";
+import { analyzeCustomer, serviceKeyFor, type IntelContext, type IntelCustomer, type IntelVisit, type LearnedCycle } from "./engine";
 import { getServiceKnowledge } from "./knowledge";
 import type { ReturnStatus } from "./models";
 
@@ -24,8 +24,13 @@ export interface CounterRhythm {
 }
 
 /** The selected customer's per-service rhythm, small enough to send to the browser. */
-export function buildCounterRhythm(customer: IntelCustomer, visits: IntelVisit[], ctx: IntelContext): CounterRhythm {
-  const insight = analyzeCustomer({ customer, visits, ctx, learned: new Map() });
+export function buildCounterRhythm(
+  customer: IntelCustomer,
+  visits: IntelVisit[],
+  ctx: IntelContext,
+  learned: Map<string, LearnedCycle> = new Map()
+): CounterRhythm {
+  const insight = analyzeCustomer({ customer, visits, ctx, learned });
   return {
     occasions: insight.occasions,
     services: insight.services.map((s) => ({

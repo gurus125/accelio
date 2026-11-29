@@ -34,6 +34,14 @@ import { listCampaignActivityForCustomer } from "@/lib/campaigns/queries";
 import type { CampaignRecipientStatus } from "@/lib/campaigns/types";
 import { normalizePhoneForWhatsApp } from "@/lib/whatsapp/phone";
 import { CommunicationHistory } from "@/components/customers/communication-history";
+import { CustomerRhythmCard } from "@/components/insights/customer-rhythm-card";
+import { createClient } from "@/lib/supabase/server";
+import { canMessageCustomer } from "@/lib/consent";
+import { getBusinessTimeZone } from "@/lib/dates";
+import { analyzeCustomer } from "@/lib/intelligence/engine";
+import { describeRhythm } from "@/lib/intelligence/describe";
+import { loadLearnedCycles } from "@/lib/intelligence/cycle-store";
+import { normalizeServiceName } from "@/lib/intelligence/knowledge";
 
 const CAMPAIGN_RECIPIENT_STATUS_LABEL: Record<CampaignRecipientStatus, string> = {
   selected: "Selected",
@@ -110,6 +118,33 @@ export default async function CustomerProfilePage({ params }: { params: { id: st
   // extra business-wide query is needed just to check one customer.
   const isRecommendedToday = Boolean(
     opportunity && isEligibleToday(opportunity, deriveOutreachContextFromTimeline(timeline))
+  );
+  // Accelio Intelligence: this customer's rhythm in plain words.
+  const supabase = createClient();
+  const [learned, servicesResult] = await Promise.all([
+    loadLearnedCycles(supabase, business.id),
+    supabase.from("services").select("name, default_return_days").eq("business_id", business.id).limit(500),
+  ]);
+  const ownerReturnDays: Record<string, number> = {};
+  for (const svc of (servicesResult.data ?? []) as { name: string; default_return_days: number | null }[]) {
+    if (svc.default_return_days && svc.default_return_days > 0) ownerReturnDays[normalizeServiceName(svc.name)] = svc.default_return_days;
+  }
+  const rhythm = describeRhythm(
+    analyzeCustomer({
+      customer: {
+        id: customer.id,
+        name: customer.name,
+        phone: customer.phone,
+        gender: customer.gender ?? null,
+        canMessage: canMessageCustomer(customer),
+        lastMessagedAt: deriveOutreachContextFromTimeline(timeline).lastQualifyingMessageAt,
+      },
+      visits: events
+        .filter((e) => e.event_type === "visit")
+        .map((e) => ({ customerId: customer.id, at: e.occurred_at, service: e.service, amount: e.amount === null ? null : Number(e.amount), billId: null, staff: null })),
+      ctx: { now: new Date(), timeZone: getBusinessTimeZone(business), salonType: business.salon_type ?? null, ownerReturnDays },
+      learned,
+    })
   );
   const normalizedPhone = normalizePhoneForWhatsApp(customer.phone);
   const whatsappDeepLink = normalizedPhone ? `https://wa.me/${normalizedPhone}` : null;
@@ -193,6 +228,8 @@ export default async function CustomerProfilePage({ params }: { params: { id: st
             <p className="mt-4 border-t border-border pt-4 text-sm text-muted-foreground">{customer.notes}</p>
           )}
         </Card>
+
+        <CustomerRhythmCard summary={rhythm} />
 
         {bills.length > 0 && (
           <Card className="p-5">

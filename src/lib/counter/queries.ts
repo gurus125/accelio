@@ -14,6 +14,7 @@ import { canMessageCustomer } from "@/lib/consent";
 import { DEFAULT_BUSINESS_TIMEZONE } from "@/lib/dates";
 import { normalizeServiceName } from "@/lib/intelligence/knowledge";
 import { buildCounterRhythm, type CounterRhythm } from "@/lib/intelligence/counter";
+import { loadLearnedCycles } from "@/lib/intelligence/cycle-store";
 
 export async function listServices(businessId: string, supabase: SupabaseClient = createClient(), includeInactive = false): Promise<ServiceRow[]> {
   let query = supabase.from("services").select("*").eq("business_id", businessId);
@@ -92,7 +93,7 @@ export async function getCounterCustomerCard(
   if (error) throw new Error(error.message);
   if (!customer) return null;
 
-  const [eventsResult, billsResult, servicesResult] = await Promise.all([
+  const [eventsResult, billsResult, servicesResult, learned] = await Promise.all([
     supabase
       .from("customer_events")
       .select("occurred_at, service, event_type, amount")
@@ -107,6 +108,7 @@ export async function getCounterCustomerCard(
       .order("billed_at", { ascending: false })
       .limit(30),
     supabase.from("services").select("name, default_return_days").eq("business_id", businessId).limit(500),
+    loadLearnedCycles(supabase, businessId),
   ]);
   if (eventsResult.error) throw new Error(eventsResult.error.message);
   if (billsResult.error) throw new Error(billsResult.error.message);
@@ -157,7 +159,8 @@ export async function getCounterCustomerCard(
         billId: null,
         staff: null,
       })),
-      { now, timeZone: context.timeZone || DEFAULT_BUSINESS_TIMEZONE, salonType: context.salonType ?? null, ownerReturnDays }
+      { now, timeZone: context.timeZone || DEFAULT_BUSINESS_TIMEZONE, salonType: context.salonType ?? null, ownerReturnDays },
+      learned
     );
   } catch {
     rhythm = null; // suggestions are a nice-to-have; never block billing

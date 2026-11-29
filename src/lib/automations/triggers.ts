@@ -20,6 +20,9 @@ import type { BusinessRow, CustomerRow } from "@/types/database";
 import type { CustomerConsentFields } from "@/lib/consent";
 import { DEFAULT_BUSINESS_TIMEZONE, getBusinessTimeZone } from "@/lib/dates";
 import { assignDueGroups } from "@/lib/proof/assignments";
+import { getOutreachContextForBusiness } from "@/lib/recommendations/utils";
+import { loadBusinessInsight } from "@/lib/intelligence/queries";
+import { pickReminders } from "@/lib/intelligence/reminders";
 import type { AutomationCandidate, AutomationType } from "./types";
 
 function pickConsent(customer: CustomerRow | undefined): CustomerConsentFields | undefined {
@@ -78,6 +81,9 @@ export async function findOpportunityBasedCandidates(
 ): Promise<AutomationCandidate[]> {
   const opportunityType = AUTOMATION_TYPE_TO_OPPORTUNITY_TYPE[automationType];
   if (!opportunityType) return [];
+  if (opportunityType === "due_to_return" || opportunityType === "service_reminder") {
+    return findIntelligentReminderCandidates(opportunityType, business, supabase, now);
+  }
 
   const [customers, events, serviceBaselines] = await Promise.all([
     listCustomers(business.id, supabase),
@@ -88,21 +94,10 @@ export async function findOpportunityBasedCandidates(
   const opportunities = calculateOpportunities(customers, eventsByCustomer, business, serviceBaselines, now);
   const customerById = new Map(customers.map((c) => [c.id, c]));
 
+  // Only follow-up remains here: due reminders go through Accelio
+  // Intelligence above (with the hold-back group).
   const matching = opportunities.filter((opportunity) => opportunity.type === opportunityType);
-  // Milestone 6 — reminders for due customers skip the hold-back group.
-  const isDueReminder = opportunityType === "due_to_return" || opportunityType === "service_reminder";
-  const groups = isDueReminder
-    ? await assignDueGroups(
-        business,
-        matching.map((o) => ({ customerId: o.customerId, lastVisitAt: o.lastVisitAt ?? null, opportunityType: o.type })),
-        supabase,
-        { record: true, now }
-      )
-    : new Map<string, string>();
-
-  return matching
-    .filter((opportunity) => groups.get(opportunity.customerId) !== "held_back")
-    .map((opportunity) => ({
+  return matching.map((opportunity) => ({
       entityEventKey: opportunity.id,
       customerId: opportunity.customerId,
       // Opportunities are recomputed fresh every tick with no stored
@@ -113,6 +108,45 @@ export async function findOpportunityBasedCandidates(
       templateContext: { customerName: opportunity.customerName },
       phone: opportunity.customerPhone,
       customerConsent: pickConsent(customerById.get(opportunity.customerId)),
+    }));
+}
+
+/**
+ * Due-for-return and service-reminder candidates, picked and ranked by
+ * Accelio Intelligence (src/lib/intelligence/reminders.ts): consent,
+ * unanswered replies and the 7-day contact cooldown are checked there, the
+ * hold-back group here, and every send-time gate in the executor still runs.
+ * Keys stay `<customerId>:<opportunityType>`, the same as before, so the
+ * duplicate-send guard keeps working across the switch.
+ */
+async function findIntelligentReminderCandidates(
+  opportunityType: "due_to_return" | "service_reminder",
+  business: BusinessRow,
+  supabase: SupabaseClient,
+  now: Date
+): Promise<AutomationCandidate[]> {
+  const outreach = await getOutreachContextForBusiness(business.id, supabase);
+  const lastMessagedAt = new Map<string, string | null>();
+  for (const [id, ctx] of outreach) lastMessagedAt.set(id, ctx.lastQualifyingMessageAt);
+  const insight = await loadBusinessInsight(business, { supabase, now, lastMessagedAt, saveCycles: false });
+  const { send } = pickReminders(insight.customers, { now, timeZone: getBusinessTimeZone(business), outreach });
+  const matching = send.filter((p) => p.opportunityType === opportunityType);
+  const groups = await assignDueGroups(
+    business,
+    matching.map((p) => ({ customerId: p.customerId, lastVisitAt: p.lastVisitAt, opportunityType: p.opportunityType })),
+    supabase,
+    { record: true, now }
+  );
+  return matching
+    .filter((p) => groups.get(p.customerId) !== "held_back")
+    .map((p) => ({
+      entityEventKey: `${p.customerId}:${opportunityType}`,
+      customerId: p.customerId,
+      triggeredAt: now,
+      templateContext: { customerName: p.name },
+      phone: p.phone,
+      // pickReminders only returns customers who agreed and haven't opted out.
+      customerConsent: { whatsapp_consent: true, opted_out_at: null },
     }));
 }
 
