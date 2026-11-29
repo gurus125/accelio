@@ -70,6 +70,27 @@ Apply migrations `0015`–`0019` in order (SQL Editor or `supabase db push`).
   per staff, top services, new vs returning customers, for any day in the
   business's time zone (aggregated in SQL by `day_end_report()`).
 
+## Proof of money (Milestone 6)
+
+- **Hold-back group:** when customers become due, a random 20% (owner can
+  choose 0/10/20/30%, on the Money back page) are **not** reminded for that
+  visit cycle. The choice is stable (a hash of business + customer + last
+  visit) and stored in `reminder_assignments` the first time it's seen. It
+  never changes, and the next visit is a fresh draw. Held-back customers
+  are left out of the morning digest, reminder automations, reminder
+  campaigns, Fill my slow day and today's recommendations. A manual "due"
+  reminder to them is refused with an explanation.
+- **Money back** (`/reports/money-back`, owner only): return rate of
+  reminded vs held-back customers within 30 days, customers returned and
+  their ₹, and **estimated ₹ recovered** = (difference in return rates) ×
+  customers reminded × average return-visit spend. It's labelled
+  estimated, with a warning while groups are under 20. Aggregated in SQL
+  (`money_back_report()`, migration `0024`).
+- **Free "₹ you're losing" check** (`/check`, public): upload an Excel/CSV
+  customer list and see the estimated ₹ per month lost to regulars who
+  stopped coming. Read in the browser and never uploaded. The same
+  estimate shows after an import.
+
 ## Owner on WhatsApp (Milestone 5)
 
 Sent to the owner's own number (Settings → Business profile → phone), on

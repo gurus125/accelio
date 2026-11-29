@@ -89,9 +89,9 @@ GST tax invoices, inventory, payroll, appointment calendar, multi-branch, custom
 - [x] "Fill my slow day" action: pick a day, offer to due customers.
 
 ### Milestone 6 — Proof of money
-- [ ] Hold-back group: a configurable share (default 20%) of due customers is randomly NOT messaged and recorded.
-- [ ] Money-back report: return rate messaged vs held back, customers returned, ₹ recovered (labelled "estimated").
-- [ ] Free "₹ you're losing" check from an imported customer list.
+- [x] Hold-back group: a configurable share (default 20%) of due customers is randomly NOT messaged and recorded.
+- [x] Money-back report: return rate messaged vs held back, customers returned, ₹ recovered (labelled "estimated").
+- [x] Free "₹ you're losing" check from an imported customer list.
 
 ### Later (do not start without founder approval)
 Register photo import (AI vision), Google review requests, referrals, birthdays, packages, season campaigns, booking link, billing-software integrations.
