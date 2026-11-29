@@ -1,0 +1,139 @@
+/**
+ * Milestone 3 — reads for the billing counter and day-end report.
+ * Every list here is per business and small (price list, staff), or
+ * explicitly limited (search, card history), or aggregated in SQL (report).
+ */
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { createClient } from "@/lib/supabase/server";
+import { parseCounterQuery } from "./search";
+import { summariseCustomerCard, type CustomerCardSummary, type CardBillItem } from "./customer-card";
+import type { BillItemRow, BillRow, CustomerRow, ServiceRow, StaffMemberRow } from "@/types/database";
+
+export async function listServices(businessId: string, supabase: SupabaseClient = createClient(), includeInactive = false): Promise<ServiceRow[]> {
+  let query = supabase.from("services").select("*").eq("business_id", businessId);
+  if (!includeInactive) query = query.eq("active", true);
+  const { data, error } = await query.order("sort_order").order("name").limit(500);
+  if (error) {
+    console.error("[counter] Couldn't load services.", error.message);
+    return [];
+  }
+  return (data ?? []) as ServiceRow[];
+}
+
+export async function listStaff(businessId: string, supabase: SupabaseClient = createClient(), includeInactive = false): Promise<StaffMemberRow[]> {
+  let query = supabase.from("staff_members").select("*").eq("business_id", businessId);
+  if (!includeInactive) query = query.eq("active", true);
+  const { data, error } = await query.order("created_at").limit(200);
+  if (error) {
+    console.error("[counter] Couldn't load staff.", error.message);
+    return [];
+  }
+  return (data ?? []) as StaffMemberRow[];
+}
+
+export type CounterSearchResult = Pick<CustomerRow, "id" | "name" | "phone">;
+
+export async function searchCustomersForCounter(
+  businessId: string,
+  raw: string,
+  supabase: SupabaseClient = createClient()
+): Promise<CounterSearchResult[]> {
+  const query = parseCounterQuery(raw);
+  if (!query) return [];
+  let builder = supabase.from("customers").select("id, name, phone").eq("business_id", businessId);
+  builder = query.kind === "phone" ? builder.ilike("phone", `%${query.digits}%`) : builder.ilike("name", `%${query.text}%`);
+  const { data, error } = await builder.order("updated_at", { ascending: false }).limit(8);
+  if (error) throw new Error(error.message);
+  return (data ?? []) as CounterSearchResult[];
+}
+
+export interface CounterCustomerCard extends CustomerCardSummary {
+  customer: CustomerRow;
+}
+
+export async function getCounterCustomerCard(
+  businessId: string,
+  customerId: string,
+  supabase: SupabaseClient = createClient()
+): Promise<CounterCustomerCard | null> {
+  const { data: customer, error } = await supabase
+    .from("customers")
+    .select("*")
+    .eq("business_id", businessId)
+    .eq("id", customerId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!customer) return null;
+
+  const [eventsResult, billsResult] = await Promise.all([
+    supabase
+      .from("customer_events")
+      .select("occurred_at, service, event_type")
+      .eq("customer_id", customerId)
+      .eq("event_type", "visit")
+      .order("occurred_at", { ascending: false })
+      .limit(200),
+    supabase.from("bills").select("id").eq("customer_id", customerId).order("billed_at", { ascending: false }).limit(30),
+  ]);
+  if (eventsResult.error) throw new Error(eventsResult.error.message);
+  if (billsResult.error) throw new Error(billsResult.error.message);
+
+  const billIds = (billsResult.data ?? []).map((b) => b.id as string);
+  let items: CardBillItem[] = [];
+  if (billIds.length > 0) {
+    const { data: itemRows, error: itemsError } = await supabase
+      .from("bill_items")
+      .select("service_name, service_id, unit_price, staff_member_id, staff_name, created_at")
+      .in("bill_id", billIds)
+      .limit(300);
+    if (itemsError) throw new Error(itemsError.message);
+    items = ((itemRows ?? []) as CardBillItem[]).map((i) => ({ ...i, unit_price: Number(i.unit_price) }));
+  }
+
+  return {
+    customer: customer as CustomerRow,
+    ...summariseCustomerCard(eventsResult.data ?? [], items),
+  };
+}
+
+export interface DayEndReport {
+  bill_count: number;
+  total_sales: number;
+  total_discount: number;
+  by_payment_mode: Partial<Record<"cash" | "upi" | "card", { count: number; amount: number }>>;
+  by_staff: { staff: string; amount: number; items: number }[];
+  top_services: { service: string; count: number; amount: number }[];
+  new_customers: number;
+  returning_customers: number;
+  guest_bills: number;
+}
+
+export async function getDayEndReport(
+  businessId: string,
+  fromIso: string,
+  toIso: string,
+  supabase: SupabaseClient = createClient()
+): Promise<DayEndReport | null> {
+  const { data, error } = await supabase.rpc("day_end_report", { p_business_id: businessId, p_from: fromIso, p_to: toIso });
+  if (error) {
+    console.error("[counter] Day-end report failed.", error.message);
+    return null;
+  }
+  return data as DayEndReport;
+}
+
+export async function getBillWithItems(
+  businessId: string,
+  billId: string,
+  supabase: SupabaseClient = createClient()
+): Promise<{ bill: BillRow; items: BillItemRow[] } | null> {
+  const [billResult, itemsResult] = await Promise.all([
+    supabase.from("bills").select("*").eq("business_id", businessId).eq("id", billId).maybeSingle(),
+    supabase.from("bill_items").select("*").eq("business_id", businessId).eq("bill_id", billId).order("created_at"),
+  ]);
+  if (billResult.error) throw new Error(billResult.error.message);
+  if (itemsResult.error) throw new Error(itemsResult.error.message);
+  if (!billResult.data) return null;
+  return { bill: billResult.data as BillRow, items: (itemsResult.data ?? []) as BillItemRow[] };
+}

@@ -83,19 +83,25 @@ export function computeVisitPattern(
     .filter((e) => e.event_type === "visit" && isValidDate(e.occurred_at))
     .sort((a, b) => new Date(a.occurred_at).getTime() - new Date(b.occurred_at).getTime());
 
-  const visitCount = visits.length;
+  // Milestone 3 — one bill with several services logs one event per
+  // service, all at the same timestamp. That's ONE visit for the
+  // customer-level numbers (count, overall return gap); each service still
+  // keeps its own events for its own return cycle below.
+  const occasions = visits.filter((v, i) => i === 0 || v.occurred_at !== visits[i - 1].occurred_at);
+
+  const visitCount = occasions.length;
   const totalSpent = visits.reduce((sum, e) => {
     const amount = typeof e.amount === "number" && Number.isFinite(e.amount) ? e.amount : 0;
     return sum + Math.max(0, amount);
   }, 0);
 
-  const lastVisitAt = visitCount > 0 ? visits[visitCount - 1].occurred_at : null;
+  const lastVisitAt = visitCount > 0 ? occasions[visitCount - 1].occurred_at : null;
   const daysSinceLastVisit = lastVisitAt ? Math.max(0, daysBetween(lastVisitAt, now.toISOString())) : null;
 
   // Overall average, across every visit regardless of service — kept for
   // the high-value and plain-inactivity rules, which reason about the
   // customer as a whole, not any one service.
-  const averageReturnDays = computeAverageGap(visits);
+  const averageReturnDays = computeAverageGap(occasions);
   const hasReliableReturnPattern = visitCount >= STRONG_PERSONAL_HISTORY_MIN_VISITS && averageReturnDays !== null;
 
   // Bucket every visit by its named service; visits with no service (or a

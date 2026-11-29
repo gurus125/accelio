@@ -51,6 +51,25 @@ Then open [http://localhost:3000](http://localhost:3000).
 
 Apply migrations `0015`–`0019` in order (SQL Editor or `supabase db push`).
 
+## Billing counter (Milestone 3)
+
+- **Bill** (`/counter`): type 4+ digits of the phone (or 2+ letters of the
+  name), tap the customer, tap their usual service (or any service in the
+  price list), pick the staff member, optional discount (₹ or %), tap
+  Cash / UPI / Card, Save. New customers need a name (+ gender at parlours
+  and unisex salons); "Guest bill" needs nothing.
+- Each saved bill (`create_bill()` in migration `0021`, atomic) stores the
+  bill and its lines and logs one `visit` event per service at the bill's
+  timestamp. The opportunity engine counts that as one visit, but learns
+  each service's return cycle.
+- **Settings → Services & prices**: business type (salon / parlour /
+  unisex) with preset price lists; price and "comes back in (days)" per
+  service. Return days feed the reminder engine (`service_baselines`).
+  **Settings → Staff for bills**: names only, no login needed.
+- **Day report** (`/reports/day`): total sales, cash vs UPI vs card, sales
+  per staff, top services, new vs returning customers, for any day in the
+  business's time zone (aggregated in SQL by `day_end_report()`).
+
 ## WhatsApp templates (Milestone 2)
 
 WhatsApp only delivers your own free-form text to a customer who messaged

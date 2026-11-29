@@ -1,4 +1,4 @@
-import { FileText, Store, MessageCircle, Database, Bell, CreditCard, Server, UserCircle, Wrench, Globe, Zap, CalendarClock } from "lucide-react";
+import { FileText, Scissors, Store, MessageCircle, Database, Bell, CreditCard, Server, UserCircle, Wrench, Globe, Zap, CalendarClock } from "lucide-react";
 import { headers } from "next/headers";
 import { TopBar } from "@/components/layout/topbar";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -14,6 +14,9 @@ import { SeedDemoDataButton } from "@/components/settings/seed-demo-data-button"
 import { WhatsAppConnectionCard } from "@/components/settings/whatsapp-connection-card";
 import { WhatsAppTemplatesCard } from "@/components/settings/whatsapp-templates-card";
 import { listMessageTemplates } from "@/lib/templates/queries";
+import { listServices, listStaff } from "@/lib/counter/queries";
+import { ServicesCard } from "@/components/settings/services-card";
+import { StaffCard } from "@/components/settings/staff-card";
 import { businessTemplateLanguage } from "@/lib/templates/prepare";
 import { LeadWidgetCard } from "@/components/settings/lead-widget-card";
 import { AutomationsPauseAllCard } from "@/components/settings/automations-pause-all-card";
@@ -57,6 +60,8 @@ export default async function SettingsPage() {
   const suggestedServices =
     isSupabaseConfigured && business ? await listDistinctServiceNamesForBusiness(business.id) : [];
   const messageTemplates = isSupabaseConfigured && business ? await listMessageTemplates(business.id) : [];
+  const services = isSupabaseConfigured && business ? await listServices(business.id, undefined, true) : [];
+  const staff = isSupabaseConfigured && business ? await listStaff(business.id, undefined, true) : [];
 
   // Derived from the request itself (never hardcoded) so the embed snippet
   // always points at wherever this Accelio instance is actually running —
@@ -180,6 +185,40 @@ export default async function SettingsPage() {
             )}
           </CardContent>
         </Card>
+
+        {isSupabaseConfigured && business && (
+          <Card id="services">
+            <CardHeader className="flex-row items-center gap-3 space-y-0">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-50 text-brand-600">
+                <Scissors className="h-4 w-4" />
+              </div>
+              <div>
+                <CardTitle>Services &amp; prices</CardTitle>
+                <CardDescription>Your price list for the billing counter. &ldquo;Comes back in&rdquo; drives reminders.</CardDescription>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <ServicesCard salonType={business.salon_type ?? null} services={services} />
+            </CardContent>
+          </Card>
+        )}
+
+        {isSupabaseConfigured && business && (
+          <Card id="staff">
+            <CardHeader className="flex-row items-center gap-3 space-y-0">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-50 text-brand-600">
+                <UserCircle className="h-4 w-4" />
+              </div>
+              <div>
+                <CardTitle>Staff for bills</CardTitle>
+                <CardDescription>Names shown on each bill line and the day-end report. No login needed.</CardDescription>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <StaffCard staff={staff} />
+            </CardContent>
+          </Card>
+        )}
 
         {isSupabaseConfigured && business && (
           <Card id="whatsapp-templates">

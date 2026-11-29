@@ -1,7 +1,9 @@
-import { Home, Target, Users, Megaphone, Activity, BarChart3, Settings, Globe, Zap, UserCog, CreditCard } from "lucide-react";
+import { CalendarCheck, Receipt, Home, Target, Users, Megaphone, Activity, BarChart3, Settings, Globe, Zap, UserCog, CreditCard } from "lucide-react";
 
 export const NAV_ITEMS = [
   { href: "/dashboard", label: "Home", icon: Home },
+  // Milestone 3 — the billing counter is the core daily screen.
+  { href: "/counter", label: "Bill", icon: Receipt },
   { href: "/opportunities", label: "Opportunities", icon: Target },
   { href: "/customers", label: "Customers", icon: Users },
   { href: "/leads", label: "Leads", icon: Globe },
@@ -9,6 +11,7 @@ export const NAV_ITEMS = [
   // Owner-only — filtered out for staff in Sidebar/MobileNav below.
   { href: "/automations", label: "Automations", icon: Zap, ownerOnly: true },
   { href: "/activity", label: "Activity", icon: Activity },
+  { href: "/reports/day", label: "Day report", icon: CalendarCheck },
   { href: "/analytics", label: "Analytics", icon: BarChart3 },
 ] as const;
 

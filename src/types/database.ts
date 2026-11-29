@@ -1,4 +1,6 @@
 import type { ConsentSource } from "@/lib/consent";
+import type { SalonType } from "@/lib/counter/presets";
+import type { PaymentMode } from "@/lib/counter/bill";
 import type {
   TemplateCategory,
   TemplateKey,
@@ -37,6 +39,8 @@ export interface BusinessRow {
   whatsapp_language?: TemplateLanguage | null;
   /** Milestone 2 — parlour "discreet" mode: reminders never name the service. */
   discreet_reminders?: boolean | null;
+  /** Milestone 3 (migration 0021) — salon | parlour | unisex. */
+  salon_type?: SalonType | null;
   created_at: string;
   updated_at: string;
 }
@@ -56,6 +60,8 @@ export interface CustomerRow {
   consent_source: ConsentSource | null;
   consent_at: string | null;
   opted_out_at: string | null;
+  /** Milestone 3 — optional; asked for at parlours / unisex salons. */
+  gender?: "female" | "male" | "other" | null;
   created_at: string;
   updated_at: string;
 }
@@ -308,4 +314,60 @@ export interface MessageTemplateRow {
   status_checked_at: string | null;
   created_at: string;
   updated_at: string;
+}
+
+/** Milestone 3 — `services` (the price list). */
+export interface ServiceRow {
+  id: string;
+  business_id: string;
+  name: string;
+  price: number;
+  default_return_days: number | null;
+  active: boolean;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Milestone 3 — `staff_members` (names for bill attribution). */
+export interface StaffMemberRow {
+  id: string;
+  business_id: string;
+  name: string;
+  active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Milestone 3 — `bills`. */
+export interface BillRow {
+  id: string;
+  business_id: string;
+  customer_id: string | null;
+  bill_number: number;
+  subtotal: number;
+  discount: number;
+  total: number;
+  payment_mode: PaymentMode;
+  notes: string | null;
+  billed_at: string;
+  created_by: string | null;
+  created_at: string;
+}
+
+/** Milestone 3 — `bill_items`. */
+export interface BillItemRow {
+  id: string;
+  business_id: string;
+  bill_id: string;
+  service_id: string | null;
+  service_name: string;
+  unit_price: number;
+  quantity: number;
+  line_total: number;
+  net_amount: number;
+  staff_member_id: string | null;
+  staff_name: string | null;
+  note: string | null;
+  created_at: string;
 }
