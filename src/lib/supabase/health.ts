@@ -41,6 +41,14 @@ export async function checkSupabaseConnection(): Promise<HealthCheckResult> {
     });
 
     if (!response.ok) {
+      // A database that (correctly) refuses anonymous reads answers 401/403
+      // with Postgres error 42501 "permission denied". That still proves the
+      // URL, the key and the database all work — only a signed-in user may
+      // read business rows, which is exactly what RLS/grants should enforce.
+      if (response.status === 401 || response.status === 403) {
+        const body = (await response.json().catch(() => null)) as { code?: string } | null;
+        if (body?.code === "42501") return { ok: true, status: "connected", checkedAt };
+      }
       return {
         ok: false,
         status: "unreachable",
