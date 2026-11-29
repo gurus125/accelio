@@ -1,4 +1,5 @@
 import { timingSafeEqual } from "crypto";
+import { reportError } from "@/lib/monitoring";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { runSchedulerTick } from "@/lib/automations/scheduler";
@@ -73,6 +74,7 @@ export async function POST(request: Request) {
     };
     return NextResponse.json(summary);
   } catch (err) {
+    reportError(err, { where: "scheduler" });
     const message = err instanceof Error ? err.message : "Unknown scheduler error.";
     return NextResponse.json({ error: message }, { status: 500 });
   }

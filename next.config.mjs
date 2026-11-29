@@ -2,6 +2,19 @@
 const nextConfig = {
   reactStrictMode: true,
 
+  // src/instrumentation.ts starts error monitoring (only when SENTRY_DSN is set).
+  experimental: { instrumentationHook: true },
+
+  // Sentry's server SDK pulls in OpenTelemetry, which uses a dynamic require
+  // webpack can't analyse. Harmless; hide only that one warning.
+  webpack(config) {
+    config.ignoreWarnings = [
+      ...(config.ignoreWarnings ?? []),
+      { module: /@opentelemetry\/instrumentation|require-in-the-middle/, message: /Critical dependency/ },
+    ];
+    return config;
+  },
+
   // Phase 19 hardening — baseline security headers on every response.
   //
   // Deliberately NOT including a Content-Security-Policy here: the app
