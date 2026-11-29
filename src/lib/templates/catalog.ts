@@ -30,13 +30,14 @@ export const TEMPLATE_KEYS = [
 ] as const;
 export type TemplateKey = (typeof TEMPLATE_KEYS)[number];
 
-export const TEMPLATE_LANGUAGES = ["en", "hi", "hinglish"] as const;
+export const TEMPLATE_LANGUAGES = ["en", "hi", "hinglish", "bn"] as const;
 export type TemplateLanguage = (typeof TEMPLATE_LANGUAGES)[number];
 
 export const TEMPLATE_LANGUAGE_LABELS: Record<TemplateLanguage, string> = {
   en: "English",
   hi: "हिन्दी (Hindi)",
   hinglish: "Hinglish",
+  bn: "বাংলা (Bengali)",
 };
 
 /** Meta has no "Hinglish" language — Hinglish templates are registered as
@@ -45,6 +46,7 @@ export const META_LANGUAGE_CODE: Record<TemplateLanguage, string> = {
   en: "en",
   hi: "hi",
   hinglish: "en",
+  bn: "bn",
 };
 
 export type TemplateVariant = "standard" | "discreet";
@@ -129,6 +131,7 @@ type Bodies = Record<TemplateLanguage, Body>;
 const STOP_EN = "Reply STOP to stop these messages.";
 const STOP_HI = "मैसेज बंद करने के लिए STOP भेजें।";
 const STOP_HINGLISH = "Messages band karne ke liye STOP bhejein.";
+const STOP_BN = "মেসেজ বন্ধ করতে STOP লিখে পাঠান।";
 
 const RETURN_REMINDER: Bodies = {
   en: {
@@ -142,6 +145,10 @@ const RETURN_REMINDER: Bodies = {
   hinglish: {
     body: `Hi {{1}}, aapka last {{2}} {{3}} par kaafi din pehle hua tha. Agla visit book karne ke liye is message ka reply karein. ${STOP_HINGLISH}`,
     variables: ["customer_first_name", "service", "business_name"],
+  },
+  bn: {
+    body: `নমস্কার {{1}}, {{2}}-এ আপনার শেষ {{3}}-এর পর বেশ কিছুদিন হয়ে গেল। পরের ভিজিট বুক করতে এই মেসেজের উত্তর দিন। ${STOP_BN}`,
+    variables: ["customer_first_name", "business_name", "service"],
   },
 };
 
@@ -159,6 +166,10 @@ const RETURN_REMINDER_DISCREET: Bodies = {
     body: `Hi {{1}}, {{2}} par aapke agle visit ka time ho gaya hai. Slot book karne ke liye is message ka reply karein. ${STOP_HINGLISH}`,
     variables: ["customer_first_name", "business_name"],
   },
+  bn: {
+    body: `নমস্কার {{1}}, {{2}}-এ আপনার পরের ভিজিটের সময় হয়ে গেছে। স্লট বুক করতে এই মেসেজের উত্তর দিন। ${STOP_BN}`,
+    variables: ["customer_first_name", "business_name"],
+  },
 };
 
 const OFFER: Bodies = {
@@ -174,6 +185,10 @@ const OFFER: Bodies = {
     body: `Hi {{1}}, {{2}} ki taraf se aapke liye special offer: {{3}}. Book karne ke liye is message ka reply karein. ${STOP_HINGLISH}`,
     variables: ["customer_first_name", "business_name", "offer_text"],
   },
+  bn: {
+    body: `নমস্কার {{1}}, {{2}}-এর তরফ থেকে আপনার জন্য বিশেষ অফার: {{3}}। বুক করতে এই মেসেজের উত্তর দিন। ${STOP_BN}`,
+    variables: ["customer_first_name", "business_name", "offer_text"],
+  },
 };
 
 const REVIEW_REQUEST: Bodies = {
@@ -187,6 +202,10 @@ const REVIEW_REQUEST: Bodies = {
   },
   hinglish: {
     body: "Hi {{1}}, {{2}} aane ke liye shukriya! Aapka experience kaisa raha? 1 se 5 ke beech rating bhejein. Aapke feedback se hum aur behtar service de paayenge.",
+    variables: ["customer_first_name", "business_name"],
+  },
+  bn: {
+    body: "নমস্কার {{1}}, {{2}}-এ আসার জন্য ধন্যবাদ। আপনার অভিজ্ঞতা কেমন ছিল? 1 থেকে 5-এর মধ্যে রেটিং দিন। আপনার মতামত আমাদের আরও ভালো পরিষেবা দিতে সাহায্য করে।",
     variables: ["customer_first_name", "business_name"],
   },
 };
@@ -206,6 +225,10 @@ const BILL_BUTTONS = {
     { text: "Haan, offers bhejein", payload: "CONSENT_YES" },
     { text: "Nahi, shukriya", payload: "CONSENT_NO" },
   ],
+  bn: [
+    { text: "হ্যাঁ, অফার পাঠান", payload: "CONSENT_YES" },
+    { text: "না, ধন্যবাদ", payload: "CONSENT_NO" },
+  ],
 };
 
 const WHATSAPP_BILL: Bodies = {
@@ -224,6 +247,11 @@ const WHATSAPP_BILL: Bodies = {
     variables: ["customer_first_name", "business_name", "bill_items", "bill_total", "bill_date", "loyalty_line"],
     buttons: BILL_BUTTONS.hinglish,
   },
+  bn: {
+    body: "নমস্কার {{1}}, {{2}}-এ আসার জন্য ধন্যবাদ। আপনার বিল: {{3}}। মোট: ₹{{4}}, তারিখ {{5}}। {{6}} আপনি কি WhatsApp-এ আমাদের রিমাইন্ডার ও অফার পেতে চান?",
+    variables: ["customer_first_name", "business_name", "bill_items", "bill_total", "bill_date", "loyalty_line"],
+    buttons: BILL_BUTTONS.bn,
+  },
 };
 
 const WALLET_EXPIRY: Bodies = {
@@ -237,6 +265,10 @@ const WALLET_EXPIRY: Bodies = {
   },
   hinglish: {
     body: "Hi {{1}}, {{2}} par aapka ₹{{3}} cashback {{4}} ko expire ho jayega. Usse pehle aakar ise apne bill mein use karein. Messages band karne ke liye STOP bhejein.",
+    variables: ["customer_first_name", "business_name", "wallet_amount", "expiry_date"],
+  },
+  bn: {
+    body: `নমস্কার {{1}}, {{2}}-এ আপনার ₹{{3}} ক্যাশব্যাক {{4}} তারিখে শেষ হয়ে যাবে। তার আগে এসে বিলে ব্যবহার করুন। ${STOP_BN}`,
     variables: ["customer_first_name", "business_name", "wallet_amount", "expiry_date"],
   },
 };
@@ -256,6 +288,10 @@ const DIGEST_BUTTONS = {
     { text: "Reminders bhejo", payload: "DIGEST_SEND" },
     { text: "Aaj nahi", payload: "DIGEST_SKIP" },
   ],
+  bn: [
+    { text: "রিমাইন্ডার পাঠান", payload: "DIGEST_SEND" },
+    { text: "আজ নয়", payload: "DIGEST_SKIP" },
+  ],
 };
 
 const OWNER_DAILY_DIGEST: Bodies = {
@@ -274,6 +310,11 @@ const OWNER_DAILY_DIGEST: Bodies = {
     variables: ["owner_first_name", "business_name", "due_count", "estimated_amount"],
     buttons: DIGEST_BUTTONS.hinglish,
   },
+  bn: {
+    body: "সুপ্রভাত {{1}}। আজ {{2}}-এর {{3}} জন গ্রাহকের আবার আসার কথা, প্রায় ₹{{4}}-এর। রিমাইন্ডার পাঠান টিপুন, Accelio আপনার হয়ে তাঁদের মেসেজ করে দেবে।",
+    variables: ["owner_first_name", "business_name", "due_count", "estimated_amount"],
+    buttons: DIGEST_BUTTONS.bn,
+  },
 };
 
 const OWNER_EVENING_SUMMARY: Bodies = {
@@ -287,6 +328,10 @@ const OWNER_EVENING_SUMMARY: Bodies = {
   },
   hinglish: {
     body: "Good evening {{1}}. Aaj {{2}} par {{3}} visits aur ₹{{4}} ki sale hui. {{5}} customers reminder ke baad wapas aaye, ₹{{6}} ke. Poori report ke liye Accelio kholiye.",
+    variables: ["owner_first_name", "business_name", "visit_count", "sales_amount", "returned_count", "returned_amount"],
+  },
+  bn: {
+    body: "শুভ সন্ধ্যা {{1}}। আজ {{2}}-এ {{3}}টি ভিজিট আর ₹{{4}}-এর বিক্রি হয়েছে। রিমাইন্ডারের পরে {{5}} জন গ্রাহক ফিরে এসেছেন, ₹{{6}}-এর। পুরো রিপোর্টের জন্য Accelio খুলুন।",
     variables: ["owner_first_name", "business_name", "visit_count", "sales_amount", "returned_count", "returned_amount"],
   },
 };
