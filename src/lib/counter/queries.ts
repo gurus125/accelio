@@ -8,6 +8,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { parseCounterQuery } from "./search";
 import { summariseCustomerCard, type CustomerCardSummary, type CardBillItem } from "./customer-card";
+import { nextWalletExpiry, walletBalance, type WalletCredit } from "./loyalty";
 import type { BillItemRow, BillRow, CustomerRow, ServiceRow, StaffMemberRow } from "@/types/database";
 
 export async function listServices(businessId: string, supabase: SupabaseClient = createClient(), includeInactive = false): Promise<ServiceRow[]> {
@@ -48,8 +49,21 @@ export async function searchCustomersForCounter(
   return (data ?? []) as CounterSearchResult[];
 }
 
+export interface CardHistoryBill {
+  id: string;
+  bill_number: number;
+  billed_at: string;
+  total: number;
+  items: { service_name: string; staff_name: string | null; note: string | null }[];
+}
+
 export interface CounterCustomerCard extends CustomerCardSummary {
   customer: CustomerRow;
+  /** Milestone 4 */
+  walletBalance: number;
+  walletNextExpiry: string | null;
+  stampCount: number;
+  history: CardHistoryBill[];
 }
 
 export async function getCounterCustomerCard(
@@ -74,26 +88,52 @@ export async function getCounterCustomerCard(
       .eq("event_type", "visit")
       .order("occurred_at", { ascending: false })
       .limit(200),
-    supabase.from("bills").select("id").eq("customer_id", customerId).order("billed_at", { ascending: false }).limit(30),
+    supabase
+      .from("bills")
+      .select("id, bill_number, billed_at, total")
+      .eq("customer_id", customerId)
+      .order("billed_at", { ascending: false })
+      .limit(30),
   ]);
   if (eventsResult.error) throw new Error(eventsResult.error.message);
   if (billsResult.error) throw new Error(billsResult.error.message);
 
   const billIds = (billsResult.data ?? []).map((b) => b.id as string);
-  let items: CardBillItem[] = [];
+  let items: (CardBillItem & { bill_id: string; note: string | null })[] = [];
   if (billIds.length > 0) {
     const { data: itemRows, error: itemsError } = await supabase
       .from("bill_items")
-      .select("service_name, service_id, unit_price, staff_member_id, staff_name, created_at")
+      .select("bill_id, service_name, service_id, unit_price, staff_member_id, staff_name, note, created_at")
       .in("bill_id", billIds)
       .limit(300);
     if (itemsError) throw new Error(itemsError.message);
-    items = ((itemRows ?? []) as CardBillItem[]).map((i) => ({ ...i, unit_price: Number(i.unit_price) }));
+    items = ((itemRows ?? []) as typeof items).map((i) => ({ ...i, unit_price: Number(i.unit_price) }));
   }
+
+  const { data: credits } = await supabase
+    .from("wallet_credits")
+    .select("remaining, expires_at")
+    .eq("customer_id", customerId)
+    .gt("remaining", 0)
+    .limit(200);
+  const now = new Date();
+  const liveCredits = (credits ?? []) as WalletCredit[];
+
+  const history: CardHistoryBill[] = (billsResult.data ?? []).slice(0, 5).map((b) => ({
+    id: b.id as string,
+    bill_number: b.bill_number as number,
+    billed_at: b.billed_at as string,
+    total: Number(b.total),
+    items: items.filter((i) => i.bill_id === b.id).map((i) => ({ service_name: i.service_name, staff_name: i.staff_name, note: i.note })),
+  }));
 
   return {
     customer: customer as CustomerRow,
     ...summariseCustomerCard(eventsResult.data ?? [], items),
+    walletBalance: walletBalance(liveCredits, now),
+    walletNextExpiry: nextWalletExpiry(liveCredits, now),
+    stampCount: Number((customer as CustomerRow).stamp_count ?? 0),
+    history,
   };
 }
 
@@ -107,6 +147,11 @@ export interface DayEndReport {
   new_customers: number;
   returning_customers: number;
   guest_bills: number;
+  /** Milestone 4 (present once migration 0022 is applied). */
+  total_collected?: number;
+  wallet_used?: number;
+  cashback_given?: number;
+  stamp_rewards?: number;
 }
 
 export async function getDayEndReport(
@@ -136,4 +181,29 @@ export async function getBillWithItems(
   if (itemsResult.error) throw new Error(itemsResult.error.message);
   if (!billResult.data) return null;
   return { bill: billResult.data as BillRow, items: (itemsResult.data ?? []) as BillItemRow[] };
+}
+
+/** Milestone 4 — a customer's bills with their lines, newest first, for the
+ * service history on the customer profile (limited to the last 20). */
+export async function listBillsForCustomer(
+  businessId: string,
+  customerId: string,
+  supabase: SupabaseClient = createClient()
+): Promise<(BillRow & { items: BillItemRow[] })[]> {
+  const { data: bills, error } = await supabase
+    .from("bills")
+    .select("*")
+    .eq("business_id", businessId)
+    .eq("customer_id", customerId)
+    .order("billed_at", { ascending: false })
+    .limit(20);
+  if (error) {
+    console.error("[counter] Couldn't load bills.", error.message);
+    return [];
+  }
+  const rows = (bills ?? []) as BillRow[];
+  if (rows.length === 0) return [];
+  const { data: items } = await supabase.from("bill_items").select("*").in("bill_id", rows.map((b) => b.id)).order("created_at");
+  const all = (items ?? []) as BillItemRow[];
+  return rows.map((b) => ({ ...b, items: all.filter((i) => i.bill_id === b.id) }));
 }

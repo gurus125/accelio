@@ -21,6 +21,8 @@ interface SendTemplateParams {
   /** Positional body variables, filling {{1}}, {{2}}, ... in the approved
    * template — never the AI's free-form sentence (see send.ts). */
   bodyParameters: string[];
+  /** Milestone 4 — payloads for the template's quick-reply buttons. */
+  buttonPayloads?: string[];
 }
 
 async function callMetaSendApi(
@@ -98,6 +100,17 @@ export async function sendWhatsAppText(phoneNumberId: string, params: SendTextPa
   });
 }
 
+function buildTemplateComponents(bodyParameters: string[], buttonPayloads: string[]): Record<string, unknown>[] | undefined {
+  const components: Record<string, unknown>[] = [];
+  if (bodyParameters.length > 0) {
+    components.push({ type: "body", parameters: bodyParameters.map((text) => ({ type: "text", text })) });
+  }
+  buttonPayloads.forEach((payload, index) => {
+    components.push({ type: "button", sub_type: "quick_reply", index: String(index), parameters: [{ type: "payload", payload }] });
+  });
+  return components.length > 0 ? components : undefined;
+}
+
 export async function sendWhatsAppTemplate(
   phoneNumberId: string,
   params: SendTemplateParams
@@ -109,14 +122,7 @@ export async function sendWhatsAppTemplate(
     template: {
       name: params.templateName,
       language: { code: params.languageCode },
-      components: params.bodyParameters.length
-        ? [
-            {
-              type: "body",
-              parameters: params.bodyParameters.map((text) => ({ type: "text", text })),
-            },
-          ]
-        : undefined,
+      components: buildTemplateComponents(params.bodyParameters, params.buttonPayloads ?? []),
     },
   });
 }

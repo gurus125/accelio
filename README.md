@@ -70,6 +70,27 @@ Apply migrations `0015`–`0019` in order (SQL Editor or `supabase db push`).
   per staff, top services, new vs returning customers, for any day in the
   business's time zone (aggregated in SQL by `day_end_report()`).
 
+## Customer benefits (Milestone 4)
+
+- **WhatsApp bill** after every bill with a customer (Settings → Customer
+  rewards, on by default): the `whatsapp_bill` v2 utility template with
+  items, total, a stamps/wallet line and "Get reminders and offers?
+  Yes / No" buttons. Tapping Yes records consent (`consent_source =
+  'billing'`, also undoes an earlier STOP); No withdraws it. Never sent
+  after STOP. Needs the v2 bill template approved (Settings → WhatsApp
+  templates).
+- **Wallet cashback**: owner sets ₹ per visit and expiry days. Each credit
+  expires on its own date and is spent soonest-expiring first. The counter
+  shows the balance with "use on this bill". A reminder goes out 3 days
+  before unused cashback expires (scheduler tick, business hours,
+  consented customers, `wallet_expiry` template).
+- **Stamp card**: owner sets "reward on visit no. N" and the reward (% or
+  ₹ off; 100% = free). The counter shows progress and offers the reward
+  on the Nth visit; progress is shown on the WhatsApp bill.
+- **Notes & history**: customer notes editable on the counter card, a note
+  per bill line (e.g. colour shade), last 5 bills on the card, and full
+  service history on the customer profile.
+
 ## WhatsApp templates (Milestone 2)
 
 WhatsApp only delivers your own free-form text to a customer who messaged

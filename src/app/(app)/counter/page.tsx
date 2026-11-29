@@ -39,7 +39,17 @@ export default async function CounterPage() {
   return (
     <>
       <TopBar title="New bill / नया बिल" />
-      <BillingCounter services={services} staff={staff} salonType={business.salon_type ?? null} />
+      <BillingCounter
+        services={services}
+        staff={staff}
+        salonType={business.salon_type ?? null}
+        stampSettings={{
+          target: Number(business.stamp_target ?? 0),
+          rewardType: business.stamp_reward_type === "amount" ? "amount" : "percent",
+          rewardValue: Number(business.stamp_reward_value ?? 0),
+        }}
+        sendWhatsAppBills={business.send_whatsapp_bills !== false}
+      />
     </>
   );
 }

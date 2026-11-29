@@ -34,6 +34,9 @@ const VARIABLE_LABELS: Record<TemplateVariable, string> = {
   owner_first_name: "your first name",
   due_count: "customers due today",
   estimated_amount: "estimated ₹",
+  loyalty_line: "stamps / wallet line",
+  wallet_amount: "cashback ₹",
+  expiry_date: "expiry date",
 };
 
 const STATUS_BADGE: Record<TemplateStatus, { label: string; variant: "success" | "warning" | "danger" | "muted" }> = {

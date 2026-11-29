@@ -12,9 +12,19 @@ import { requireOwner, requireStaffOrOwner } from "@/lib/auth/access";
 import { assertCanAddCustomer } from "@/lib/billing/limits";
 import { INVALID_PHONE_MESSAGE, normalizeIndianMobile } from "@/lib/phone";
 import { computeBill, isPaymentMode, type DiscountInput, type PaymentMode } from "./bill";
+import { rewardDiscountAmount, type StampSettings } from "./loyalty";
+import { sendWhatsAppBill, type WhatsAppBillResult } from "./whatsapp-bill";
 import { isSalonType, PRESET_SERVICES, requiresGender, type SalonType } from "./presets";
 import { getCounterCustomerCard, searchCustomersForCounter, type CounterCustomerCard, type CounterSearchResult } from "./queries";
-import type { BillRow } from "@/types/database";
+import type { BillRow, BusinessRow } from "@/types/database";
+
+function stampSettings(business: BusinessRow): StampSettings {
+  return {
+    target: Number(business.stamp_target ?? 0),
+    rewardType: business.stamp_reward_type === "amount" ? "amount" : "percent",
+    rewardValue: Number(business.stamp_reward_value ?? 0),
+  };
+}
 
 type Result<T = object> = ({ error?: undefined } & T) | { error: string };
 
@@ -250,6 +260,10 @@ export interface SaveBillInput {
   discount: DiscountInput | null;
   paymentMode: PaymentMode;
   notes?: string | null;
+  /** Milestone 4 — ₹ to pay from the customer's wallet. */
+  walletUse?: number;
+  /** Milestone 4 — apply the stamp card reward on this (Nth) visit. */
+  applyStampReward?: boolean;
 }
 
 export async function saveBill(input: SaveBillInput): Promise<Result<{ bill: BillRow }>> {
@@ -267,10 +281,16 @@ export async function saveBill(input: SaveBillInput): Promise<Result<{ bill: Bil
     if (!Number.isFinite(l.unitPrice) || l.unitPrice < 0 || l.unitPrice > 1_000_000) return { error: `Check the price for ${l.name}.` };
   }
 
-  const totals = computeBill(
-    lines.map((l) => ({ unitPrice: l.unitPrice, quantity: l.quantity })),
-    input.discount
-  );
+  const billLines = lines.map((l) => ({ unitPrice: l.unitPrice, quantity: l.quantity }));
+  let totals = computeBill(billLines, input.discount);
+  const applyStampReward = Boolean(input.applyStampReward) && Boolean(input.customerId);
+  if (applyStampReward) {
+    // The reward is an extra discount on what's left after the manual one;
+    // create_bill() checks the customer really earned it.
+    const reward = rewardDiscountAmount(stampSettings(business), totals.total);
+    totals = computeBill(billLines, { type: "amount", value: totals.discount + reward });
+  }
+  const walletUse = input.customerId ? Math.min(Math.max(0, Math.round((input.walletUse ?? 0) * 100) / 100), totals.total) : 0;
   const items = lines.map((l, i) => ({
     service_id: l.serviceId,
     service_name: l.name.trim().slice(0, 80),
@@ -289,10 +309,13 @@ export async function saveBill(input: SaveBillInput): Promise<Result<{ bill: Bil
     p_discount: totals.discount,
     p_payment_mode: input.paymentMode,
     p_notes: input.notes ?? null,
+    p_wallet_use: walletUse,
+    p_stamp_reward: applyStampReward,
   });
   if (error) {
     console.error("[counter] create_bill failed.", error.message);
-    return { error: "Couldn't save the bill. Please try again." };
+    const known = ["Not enough wallet balance.", "This customer has not earned the stamp reward yet."].find((m) => error.message.includes(m));
+    return { error: known ?? "Couldn't save the bill. Please try again." };
   }
 
   revalidatePath("/counter");
@@ -300,4 +323,79 @@ export async function saveBill(input: SaveBillInput): Promise<Result<{ bill: Bil
   revalidatePath("/dashboard");
   if (input.customerId) revalidatePath(`/customers/${input.customerId}`);
   return { bill: data as BillRow };
+}
+
+/** Milestone 4 — called by the counter right after a bill is saved. */
+export async function sendBillOnWhatsApp(billId: string): Promise<WhatsAppBillResult> {
+  try {
+    const { business } = await requireStaffOrOwner();
+    return await sendWhatsAppBill(business, billId);
+  } catch (err) {
+    console.error("[counter] WhatsApp bill failed.", errorMessage(err, ""));
+    return { status: "failed", message: "Couldn't send the WhatsApp bill." };
+  }
+}
+
+/** Milestone 4 — customer notes from the counter (e.g. colour shade). */
+export async function saveCustomerNotes(customerId: string, notes: string): Promise<Result> {
+  let business;
+  try {
+    business = (await requireStaffOrOwner()).business;
+  } catch (err) {
+    return { error: errorMessage(err, "You need to be part of a business to do that.") };
+  }
+  const supabase = createClient();
+  const { error } = await supabase
+    .from("customers")
+    .update({ notes: notes.trim().slice(0, 1000) || null })
+    .eq("id", customerId)
+    .eq("business_id", business.id);
+  if (error) return { error: "Couldn't save the note." };
+  revalidatePath(`/customers/${customerId}`);
+  return {};
+}
+
+export interface RewardSettingsInput {
+  sendWhatsAppBills: boolean;
+  cashbackPerVisit: number;
+  walletExpiryDays: number;
+  stampTarget: number;
+  stampRewardType: "percent" | "amount";
+  stampRewardValue: number;
+}
+
+export async function saveRewardSettings(input: RewardSettingsInput): Promise<Result> {
+  let business;
+  try {
+    business = (await requireOwner()).business;
+  } catch (err) {
+    return { error: errorMessage(err, "Only the business owner can do that.") };
+  }
+  const cashback = Math.round(Number(input.cashbackPerVisit) * 100) / 100;
+  const days = Math.round(Number(input.walletExpiryDays));
+  const target = Math.round(Number(input.stampTarget));
+  const value = Math.round(Number(input.stampRewardValue) * 100) / 100;
+  if (!Number.isFinite(cashback) || cashback < 0 || cashback > 100000) return { error: "Cashback must be between ₹0 and ₹1,00,000." };
+  if (!Number.isFinite(days) || days < 1 || days > 3650) return { error: "Expiry must be between 1 and 3650 days." };
+  if (!Number.isFinite(target) || target < 0 || target > 50) return { error: "Stamp card: choose a visit number from 2 to 50, or 0 to turn it off." };
+  if (target === 1) return { error: "Stamp card: the reward visit must be the 2nd visit or later." };
+  if (!["percent", "amount"].includes(input.stampRewardType)) return { error: "Choose a reward type." };
+  if (!Number.isFinite(value) || value < 0 || (input.stampRewardType === "percent" && value > 100)) return { error: "Enter a valid reward value." };
+
+  const supabase = createClient();
+  const { error } = await supabase
+    .from("businesses")
+    .update({
+      send_whatsapp_bills: input.sendWhatsAppBills === true,
+      wallet_cashback_per_visit: cashback,
+      wallet_expiry_days: days,
+      stamp_target: target,
+      stamp_reward_type: input.stampRewardType,
+      stamp_reward_value: value,
+    })
+    .eq("id", business.id);
+  if (error) return { error: "Couldn't save. Please try again." };
+  revalidatePath("/settings");
+  revalidatePath("/counter");
+  return {};
 }

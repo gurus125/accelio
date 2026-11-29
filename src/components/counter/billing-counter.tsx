@@ -15,8 +15,12 @@ import {
   counterSearch,
   createCounterCustomer,
   saveBill,
+  saveCustomerNotes,
+  sendBillOnWhatsApp,
   type CounterBillLine,
 } from "@/lib/counter/actions";
+import { rewardDiscountAmount, rewardLabel, stampStatus, type StampSettings } from "@/lib/counter/loyalty";
+import type { WhatsAppBillResult } from "@/lib/counter/whatsapp-bill";
 import type { CounterCustomerCard, CounterSearchResult } from "@/lib/counter/queries";
 import type { BillRow, ServiceRow, StaffMemberRow } from "@/types/database";
 
@@ -24,6 +28,9 @@ interface BillingCounterProps {
   services: ServiceRow[];
   staff: StaffMemberRow[];
   salonType: SalonType | null;
+  /** Milestone 4 — stamp card settings (target 0 = off). */
+  stampSettings: StampSettings;
+  sendWhatsAppBills: boolean;
 }
 
 type Line = CounterBillLine & { key: string };
@@ -59,7 +66,7 @@ function daysAgoLabel(iso: string | null): string {
  * needs only a name (+ gender at parlours/unisex) on top of the number
  * already typed (target ~20 seconds).
  */
-export function BillingCounter({ services, staff, salonType }: BillingCounterProps) {
+export function BillingCounter({ services, staff, salonType, stampSettings, sendWhatsAppBills }: BillingCounterProps) {
   const [mode, setMode] = React.useState<Mode>("search");
   const [query, setQuery] = React.useState("");
   const [results, setResults] = React.useState<CounterSearchResult[]>([]);
@@ -76,6 +83,10 @@ export function BillingCounter({ services, staff, salonType }: BillingCounterPro
   const [newName, setNewName] = React.useState("");
   const [newGender, setNewGender] = React.useState<"female" | "male" | "other" | null>(null);
   const [newConsent, setNewConsent] = React.useState(false);
+  const [useWallet, setUseWallet] = React.useState(false);
+  const [applyReward, setApplyReward] = React.useState(false);
+  const [whatsappStatus, setWhatsappStatus] = React.useState<WhatsAppBillResult | "sending" | null>(null);
+  const [notesDraft, setNotesDraft] = React.useState<string | null>(null);
   const searchRef = React.useRef<HTMLInputElement>(null);
   const searchSeq = React.useRef(0);
 
@@ -121,10 +132,14 @@ export function BillingCounter({ services, staff, salonType }: BillingCounterPro
   const removeLine = (key: string) => setLines((prev) => prev.filter((l) => l.key !== key));
 
   const discountNumber = Number(discountValue || 0);
-  const totals = computeBill(
-    lines.map((l) => ({ unitPrice: Number(l.unitPrice) || 0, quantity: l.quantity })),
-    discountNumber > 0 ? { type: discountType, value: discountNumber } : null
-  );
+  const billLines = lines.map((l) => ({ unitPrice: Number(l.unitPrice) || 0, quantity: l.quantity }));
+  const manualTotals = computeBill(billLines, discountNumber > 0 ? { type: discountType, value: discountNumber } : null);
+  const stamps = card ? stampStatus(card.stampCount, stampSettings) : null;
+  const rewardAmount = applyReward && stamps?.rewardDue ? rewardDiscountAmount(stampSettings, manualTotals.total) : 0;
+  const totals = rewardAmount > 0 ? computeBill(billLines, { type: "amount", value: manualTotals.discount + rewardAmount }) : manualTotals;
+  const walletAvailable = mode === "customer" && card ? card.walletBalance : 0;
+  const walletAmount = useWallet ? Math.min(walletAvailable, totals.total) : 0;
+  const amountDue = Math.round((totals.total - walletAmount) * 100) / 100;
 
   const pickCustomer = async (customerId: string) => {
     setError(null);
@@ -134,6 +149,9 @@ export function BillingCounter({ services, staff, salonType }: BillingCounterPro
       return;
     }
     setCard(r.card);
+    setUseWallet(false);
+    setApplyReward(false);
+    setNotesDraft(null);
     setMode("customer");
     setResults([]);
   };
@@ -158,6 +176,10 @@ export function BillingCounter({ services, staff, salonType }: BillingCounterPro
     setNewName("");
     setNewGender(null);
     setNewConsent(false);
+    setUseWallet(false);
+    setApplyReward(false);
+    setWhatsappStatus(null);
+    setNotesDraft(null);
     setSaved(null);
     setError(null);
     setTimeout(() => searchRef.current?.focus(), 0);
@@ -175,6 +197,8 @@ export function BillingCounter({ services, staff, salonType }: BillingCounterPro
       lines: lines.map((l) => ({ serviceId: l.serviceId, name: l.name, unitPrice: Number(l.unitPrice) || 0, quantity: l.quantity, staffId: l.staffId, note: l.note })),
       discount: discountNumber > 0 ? { type: discountType, value: discountNumber } : null,
       paymentMode,
+      walletUse: walletAmount,
+      applyStampReward: rewardAmount > 0,
     });
     setSaving(false);
     if (r.error !== undefined) {
@@ -183,6 +207,22 @@ export function BillingCounter({ services, staff, salonType }: BillingCounterPro
     }
     savePrefs({ paymentMode });
     setSaved({ bill: r.bill, customerName: mode === "customer" ? card?.customer.name ?? null : null });
+    // Milestone 4 — WhatsApp bill right after saving (doesn't block the next bill).
+    if (r.bill.customer_id && sendWhatsAppBills) {
+      setWhatsappStatus("sending");
+      sendBillOnWhatsApp(r.bill.id).then(setWhatsappStatus, () => setWhatsappStatus({ status: "failed", message: "Couldn't send the WhatsApp bill." }));
+    }
+  };
+
+  const saveNotes = async () => {
+    if (!card || notesDraft === null) return;
+    const r = await saveCustomerNotes(card.customer.id, notesDraft);
+    if (r.error !== undefined) {
+      setError(r.error);
+      return;
+    }
+    setCard({ ...card, customer: { ...card.customer, notes: notesDraft.trim() || null } });
+    setNotesDraft(null);
   };
 
   if (saved) {
@@ -191,8 +231,15 @@ export function BillingCounter({ services, staff, salonType }: BillingCounterPro
         <CheckCircle2 className="mx-auto h-14 w-14 text-success-600" />
         <h2 className="text-xl font-semibold">Bill #{saved.bill.bill_number} saved</h2>
         <p className="text-muted-foreground">
-          {saved.customerName ?? "Guest"} · {formatINR(Number(saved.bill.total))} · {PAYMENT_MODE_LABELS[saved.bill.payment_mode]}
+          {saved.customerName ?? "Guest"} · {formatINR(Number(saved.bill.amount_due ?? saved.bill.total))} · {PAYMENT_MODE_LABELS[saved.bill.payment_mode]}
         </p>
+        {Number(saved.bill.wallet_used ?? 0) > 0 && <p className="text-sm text-muted-foreground">{formatINR(Number(saved.bill.wallet_used))} paid from wallet</p>}
+        {Number(saved.bill.cashback_earned ?? 0) > 0 && <p className="text-sm text-success-600">+{formatINR(Number(saved.bill.cashback_earned))} cashback added to wallet</p>}
+        {whatsappStatus && (
+          <p role="status" className={cn("text-sm", whatsappStatus !== "sending" && whatsappStatus.status === "sent" ? "text-success-600" : "text-muted-foreground")}>
+            {whatsappStatus === "sending" ? "Sending WhatsApp bill…" : whatsappStatus.status === "sent" ? "✓ WhatsApp bill sent" : `WhatsApp bill not sent: ${whatsappStatus.message}`}
+          </p>
+        )}
         <Button size="lg" className="h-14 w-full text-base" onClick={reset} autoFocus>
           New bill / नया बिल
         </Button>
@@ -317,7 +364,77 @@ export function BillingCounter({ services, staff, salonType }: BillingCounterPro
               </div>
             )}
           </dl>
-          {card.customer.notes && <p className="rounded-lg bg-muted/60 p-2 text-sm">📝 {card.customer.notes}</p>}
+          {(card.walletBalance > 0 || stamps?.enabled) && (
+            <div className="grid grid-cols-2 gap-2 text-sm">
+              {card.walletBalance > 0 && (
+                <label className="flex min-h-12 items-center gap-2 rounded-xl bg-success-50 px-3">
+                  <input type="checkbox" className="h-5 w-5 accent-brand-600" checked={useWallet} onChange={(e) => setUseWallet(e.target.checked)} />
+                  <span>
+                    Wallet {formatINR(card.walletBalance)}
+                    <span className="block text-xs text-muted-foreground">Use on this bill</span>
+                  </span>
+                </label>
+              )}
+              {stamps?.enabled && (
+                <div className="rounded-xl bg-brand-50 px-3 py-2">
+                  <p aria-label={`${stamps.count} of ${stamps.target} stamps`}>
+                    {Array.from({ length: stamps.target }).map((_, i) => (i < stamps.count ? "●" : "○")).join("")}
+                  </p>
+                  {stamps.rewardDue ? (
+                    <label className="mt-1 flex min-h-11 items-center gap-2">
+                      <input type="checkbox" className="h-5 w-5 accent-brand-600" checked={applyReward} onChange={(e) => setApplyReward(e.target.checked)} />
+                      <span className="font-medium">Give {rewardLabel(stampSettings)}</span>
+                    </label>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      {stamps.target - 1 - stamps.count} more visit{stamps.target - 1 - stamps.count === 1 ? "" : "s"} to {rewardLabel(stampSettings)}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+          {notesDraft === null ? (
+            <button className="block min-h-11 w-full rounded-lg bg-muted/60 p-2 text-left text-sm" onClick={() => setNotesDraft(card.customer.notes ?? "")}>
+              📝 {card.customer.notes || <span className="text-muted-foreground">Add a note (e.g. colour shade) / नोट</span>}
+            </button>
+          ) : (
+            <div className="space-y-2">
+              <textarea
+                autoFocus
+                value={notesDraft}
+                onChange={(e) => setNotesDraft(e.target.value)}
+                rows={2}
+                className="w-full rounded-lg border border-border p-2 text-sm"
+                aria-label="Customer notes"
+              />
+              <div className="flex gap-2">
+                <Button size="sm" className="min-h-11" onClick={saveNotes}>Save note</Button>
+                <Button size="sm" variant="ghost" className="min-h-11" onClick={() => setNotesDraft(null)}>Cancel</Button>
+              </div>
+            </div>
+          )}
+          {card.history.length > 0 && (
+            <details className="text-sm">
+              <summary className="min-h-11 cursor-pointer py-2 text-muted-foreground">Service history / पिछली सर्विस</summary>
+              <ul className="space-y-2">
+                {card.history.map((b) => (
+                  <li key={b.id} className="rounded-lg border border-border p-2">
+                    <p className="text-xs text-muted-foreground">
+                      {new Date(b.billed_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })} · Bill #{b.bill_number} · {formatINR(b.total)}
+                    </p>
+                    {b.items.map((i, idx) => (
+                      <p key={idx}>
+                        {i.service_name}
+                        {i.staff_name ? <span className="text-muted-foreground"> · {i.staff_name}</span> : null}
+                        {i.note ? <span className="block text-xs">📝 {i.note}</span> : null}
+                      </p>
+                    ))}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
           {card.usualServices.length > 0 && (
             <div className="flex flex-wrap gap-2">
               {card.usualServices.map((u) => {
@@ -400,6 +517,11 @@ export function BillingCounter({ services, staff, salonType }: BillingCounterPro
                     <Plus className="h-4 w-4" />
                   </button>
                 </div>
+                {l.note === undefined ? (
+                  <button className="min-h-11 px-2 text-xs text-brand-600" onClick={() => updateLine(l.key, { note: "" })}>
+                    + note
+                  </button>
+                ) : null}
                 {staff.length > 0 && (
                   <select
                     aria-label={`Staff for ${l.name}`}
@@ -423,6 +545,15 @@ export function BillingCounter({ services, staff, salonType }: BillingCounterPro
                   </select>
                 )}
               </div>
+              {l.note !== undefined && (
+                <Input
+                  aria-label={`Note for ${l.name}`}
+                  className="h-11"
+                  value={l.note ?? ""}
+                  onChange={(e) => updateLine(l.key, { note: e.target.value })}
+                  placeholder="Note, e.g. shade 5.0 / नोट"
+                />
+              )}
             </div>
           ))}
 
@@ -436,8 +567,10 @@ export function BillingCounter({ services, staff, salonType }: BillingCounterPro
               ))}
             </div>
             <Input inputMode="decimal" aria-label="Discount" className="h-11 w-24" value={discountValue} onChange={(e) => setDiscountValue(e.target.value.replace(/[^\d.]/g, ""))} placeholder="0" />
-            {totals.discount > 0 && <span className="text-sm text-muted-foreground">−{formatINR(totals.discount)}</span>}
+            {manualTotals.discount > 0 && <span className="text-sm text-muted-foreground">−{formatINR(manualTotals.discount)}</span>}
           </div>
+          {rewardAmount > 0 && <p className="text-sm text-success-600">Stamp reward: −{formatINR(rewardAmount)}</p>}
+          {walletAmount > 0 && <p className="text-sm text-success-600">From wallet: −{formatINR(walletAmount)}</p>}
         </section>
       )}
 
@@ -457,7 +590,7 @@ export function BillingCounter({ services, staff, salonType }: BillingCounterPro
               ))}
             </div>
             <Button className="h-14 w-full text-lg" onClick={submit} disabled={saving}>
-              {saving ? "Saving…" : `Save bill · ${formatINR(totals.total)}`}
+              {saving ? "Saving…" : `Save bill · ${formatINR(amountDue)}`}
             </Button>
           </div>
         </div>

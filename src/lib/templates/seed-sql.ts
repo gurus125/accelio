@@ -25,6 +25,7 @@ export function templateSeedValuesSql(): string {
         sqlString(t.category),
         sqlString(t.body),
         `array[${t.variables.map(sqlString).join(", ")}]::text[]`,
+        `${sqlString(JSON.stringify(t.buttons))}::jsonb`,
       ].join(", "),
       ")",
     ].join("")

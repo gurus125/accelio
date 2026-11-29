@@ -9,9 +9,10 @@ import type { MessageTemplateRow } from "@/types/database";
 /** Body for POST /{waba-id}/message_templates. Meta requires an example
  * value for every variable. */
 export function buildMetaTemplatePayload(
-  template: Pick<MessageTemplateRow, "name" | "meta_language_code" | "category" | "body" | "variables">
+  template: Pick<MessageTemplateRow, "name" | "meta_language_code" | "category" | "body" | "variables" | "buttons">
 ): Record<string, unknown> {
   const examples = (template.variables as TemplateVariable[]).map((v) => VARIABLE_EXAMPLES[v]);
+  const buttons = template.buttons ?? [];
   return {
     name: template.name,
     language: template.meta_language_code,
@@ -22,6 +23,9 @@ export function buildMetaTemplatePayload(
         text: template.body,
         ...(examples.length > 0 ? { example: { body_text: [examples] } } : {}),
       },
+      ...(buttons.length > 0
+        ? [{ type: "BUTTONS", buttons: buttons.map((b) => ({ type: "QUICK_REPLY", text: b.text })) }]
+        : []),
     ],
   };
 }
