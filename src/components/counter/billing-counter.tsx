@@ -14,6 +14,7 @@ import { useLocalCustomers } from "./use-local-customers";
 import { useBillQueue } from "./use-bill-queue";
 import { isNetworkFailure, offlineCard, OFFLINE_NEW_CUSTOMER_PREFIX, type QueuedNewCustomer } from "@/lib/counter/offline-queue";
 import { normalizeIndianMobile } from "@/lib/phone";
+import { FIX_REASON_TEXT, FIX_REASONS, fixMinutesLeft, type FixReason } from "@/lib/counter/fix";
 import { CloudOff, RefreshCw } from "lucide-react";
 import dynamic from "next/dynamic";
 import { parseCounterQuery } from "@/lib/counter/search";
@@ -23,6 +24,7 @@ import {
   counterExpectedToday,
   counterSearch,
   finishBill,
+  fixBill,
   createCounterCustomer,
   saveBill,
   saveCustomerNotes,
@@ -110,9 +112,9 @@ function daysAgoLabel(iso: string | null, t: (en: string) => string): string {
 /**
  * Milestone 3 — the billing counter. Built for a cheap Android phone at a
  * busy counter: one column, big tap targets, nothing that needs a scroll
- * to find for a repeat customer (target ~10 seconds), and a new customer
+ * to find for a repeat customer (target under 8 seconds), and a new customer
  * needs only a name (+ gender at parlours/unisex) on top of the number
- * already typed (target ~20 seconds).
+ * already typed (target under 15 seconds).
  */
 export function BillingCounter({ services, staff, salonType, stampSettings, sendWhatsAppBills, businessName, expected: expectedProp, practice = false, gst = null, businessId = null, upiId = null }: BillingCounterProps) {
   const t = useT();
@@ -142,6 +144,11 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
   const [error, setError] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
   const [saved, setSaved] = React.useState<{ bill: BillRow; customerName: string | null; invoice?: { id: string; number: string } | null; queued?: boolean } | null>(null);
+  // Fixing a wrong bill: the reason chips, and the last bill (to fix it from the next screen).
+  const [fixing, setFixing] = React.useState(false);
+  const [fixNotice, setFixNotice] = React.useState<string | null>(null);
+  type Snapshot = { mode: Mode; card: CounterCustomerCard | null; lines: Line[]; discountType: "amount" | "percent"; discountValue: string; paymentMode: BillPaymentMode | null; split: SplitAmounts; pendingNew: QueuedNewCustomer | null };
+  const [lastBill, setLastBill] = React.useState<{ saved: NonNullable<typeof saved>; ref: string; snapshot: Snapshot } | null>(null);
   // A customer added with no internet: created on the server when the bill is sent.
   const [pendingNew, setPendingNew] = React.useState<QueuedNewCustomer | null>(null);
   const [customerGstin, setCustomerGstin] = React.useState("");
@@ -416,6 +423,8 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
     setShowQr(false);
     setInvoicePending(false);
     setPendingNew(null);
+    setFixing(false);
+    setFixNotice(null);
     clientRefRef.current = newClientRef();
     startedAtRef.current = null;
     kindRef.current = "repeat";
@@ -547,6 +556,70 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
     setNotesDraft(null);
   };
 
+  // Remember the bill just saved, so it can be fixed from the next screen for 10 minutes.
+  React.useEffect(() => {
+    if (!saved || practice) return;
+    setLastBill({ saved, ref: clientRefRef.current, snapshot: { mode, card, lines, discountType, discountValue, paymentMode, split, pendingNew } });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saved, practice]);
+
+  const startFixFromLast = () => {
+    if (!lastBill) return;
+    const snap = lastBill.snapshot;
+    setMode(snap.mode);
+    setCard(snap.card);
+    setLines(snap.lines);
+    setDiscountType(snap.discountType);
+    setDiscountValue(snap.discountValue);
+    setPaymentMode(snap.paymentMode);
+    setSplit(snap.split);
+    setPendingNew(snap.pendingNew);
+    clientRefRef.current = lastBill.ref;
+    setSaved(lastBill.saved);
+    setFixing(true);
+  };
+
+  const doFix = async (reason: FixReason) => {
+    if (!saved) return;
+    setError(null);
+    const ref = clientRefRef.current;
+    if (saved.queued && billQueue.queue.some((q) => q.ref === ref)) {
+      billQueue.remove(ref); // never sent: just take it off the phone
+    } else {
+      setSaving(true);
+      let r: Awaited<ReturnType<typeof fixBill>>;
+      try {
+        r = await fixBill(saved.queued ? { clientRef: ref } : { billId: saved.bill.id }, FIX_REASON_TEXT[reason]);
+      } catch {
+        r = { error: "No internet. Fix the bill when the internet is back." };
+      }
+      setSaving(false);
+      if (r.error !== undefined) {
+        setError(r.error);
+        return;
+      }
+    }
+    const label = saved.queued ? "The bill" : `Bill #${saved.bill.bill_number}`;
+    setFixNotice(`${label} was cancelled. Change what was wrong and save again.`);
+    setFixing(false);
+    setSaved(null);
+    setLastBill(null);
+    setInvoicePending(false);
+    setWhatsappStatus(null);
+    setUseWallet(false);
+    setApplyReward(false);
+    clientRefRef.current = newClientRef();
+    startedAtRef.current = Date.now();
+    if (reason === "customer") {
+      setMode("search");
+      setCard(null);
+      setQuery("");
+      setPendingNew(null);
+    } else if (mode === "customer" && card && !card.customer.id.startsWith(OFFLINE_NEW_CUSTOMER_PREFIX)) {
+      void pickCustomer(card.customer.id); // fresh wallet and stamps after the fix
+    }
+  };
+
   if (saved) {
     return (
       <div className="mx-auto max-w-lg space-y-4 p-4 text-center">
@@ -620,6 +693,29 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
             </a>
           ) : null;
         })()}
+        {!practice && (saved.queued || fixMinutesLeft(saved.bill.created_at) > 0) && (
+          <div className="rounded-xl border border-border p-3">
+            {fixing ? (
+              <div className="space-y-2">
+                <p className="text-sm font-semibold">What was wrong?</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {FIX_REASONS.map((r) => (
+                    <button key={r.id} type="button" disabled={saving} onClick={() => void doFix(r.id)} className="min-h-12 rounded-xl border border-border bg-white px-2 text-sm font-medium active:bg-muted">
+                      {r.label}
+                    </button>
+                  ))}
+                </div>
+                <button type="button" className="min-h-11 text-sm text-muted-foreground underline" onClick={() => setFixing(false)}>
+                  Bill was right
+                </button>
+              </div>
+            ) : (
+              <button type="button" onClick={() => setFixing(true)} className="min-h-11 w-full text-sm font-medium text-brand-700">
+                Wrong bill? Fix it{!saved.queued ? ` (${fixMinutesLeft(saved.bill.created_at)} min)` : ""}
+              </button>
+            )}
+          </div>
+        )}
         <Button size="lg" className="h-14 w-full text-base" onClick={reset} autoFocus>
           <T>New bill</T>
         </Button>
@@ -687,6 +783,11 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
         </div>
       )}
       <InlineError message={error ? friendlyError(error, screenLanguage, localFirst) : null} />
+      {fixNotice && (
+        <p role="status" className="rounded-xl bg-brand-50 p-3 text-sm font-medium text-brand-800">
+          {fixNotice}
+        </p>
+      )}
 
       {/* 1. Who is it? */}
       {mode === "search" && (
@@ -729,6 +830,16 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
               {numericSearch ? "ABC" : "123"}
             </button>
           </label>
+          {query.trim() === "" && lastBill && !fixNotice && (lastBill.saved.queued || fixMinutesLeft(lastBill.saved.bill.created_at) > 0) && (
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-white px-3 py-2 text-sm">
+              <span className="min-w-0 truncate text-muted-foreground">
+                Last bill{lastBill.saved.queued ? "" : ` #${lastBill.saved.bill.bill_number}`} · {lastBill.saved.customerName ?? "Guest"} · {formatINR(Number(lastBill.saved.bill.amount_due ?? lastBill.saved.bill.total))}
+              </span>
+              <button type="button" onClick={startFixFromLast} className="min-h-11 shrink-0 rounded-lg px-2 font-semibold text-brand-700">
+                Fix it
+              </button>
+            </div>
+          )}
           {query.trim() === "" && expected.length > 0 && (
             <div className="space-y-2">
               <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground"><T>Expected today</T></p>

@@ -105,6 +105,7 @@ export async function getCounterCustomerCard(
       .from("bills")
       .select("id, bill_number, billed_at, total")
       .eq("customer_id", customerId)
+      .is("voided_at", null)
       .order("billed_at", { ascending: false })
       .limit(30),
     supabase.from("services").select("name, default_return_days").eq("business_id", businessId).limit(500),
@@ -189,6 +190,8 @@ export interface DayEndReport {
   guest_bills: number;
   /** 0038: bills paid part cash / part UPI / part card (each part is in its own column). */
   split_bills?: number;
+  /** 0039: bills fixed (cancelled) at the counter; not in any total. */
+  fixed_bills?: number;
   /** Milestone 4 (present once migration 0022 is applied). */
   total_collected?: number;
   wallet_used?: number;
@@ -237,6 +240,7 @@ export async function listBillsForCustomer(
     .select("*")
     .eq("business_id", businessId)
     .eq("customer_id", customerId)
+    .is("voided_at", null)
     .order("billed_at", { ascending: false })
     .limit(20);
   if (error) {

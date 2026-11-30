@@ -130,7 +130,7 @@ export async function loadIntelInputs(business: BusinessRow, options: LoadOption
     loadServiceAliases(supabase, business.id),
     loadMeasuredUplift(supabase, business, now),
     fetchAllPages<{ id: string }>((from, to) =>
-      supabase.from("bills").select("id").eq("business_id", business.id).gt("discount", 0).gte("billed_at", since).order("id").range(from, to)
+      supabase.from("bills").select("id").eq("business_id", business.id).is("voided_at", null).gt("discount", 0).gte("billed_at", since).order("id").range(from, to)
     ).catch(() => [] as { id: string }[]),
     loadRatings(supabase, business.id, timeZone, now),
     loadInactiveStaff(supabase, business.id),
@@ -557,7 +557,7 @@ export async function refreshCustomerInsight(business: BusinessRow, customerId: 
     if (billIds.length) {
       const [{ data: items }, { data: bills }] = await Promise.all([
         supabase.from("bill_items").select("bill_id, service_name, staff_name").in("bill_id", billIds.slice(0, 300)),
-        supabase.from("bills").select("id").in("id", billIds.slice(0, 300)).gt("discount", 0),
+        supabase.from("bills").select("id").in("id", billIds.slice(0, 300)).is("voided_at", null).gt("discount", 0),
       ]);
       for (const item of (items ?? []) as BillItemStaffRow[]) {
         if (item.staff_name) staffByLine.set(`${item.bill_id}|${item.service_name.trim().toLowerCase()}`, item.staff_name);

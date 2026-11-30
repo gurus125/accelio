@@ -92,8 +92,8 @@ export function billSeconds(startedAt: number | null, savedAt: number): number |
   return s >= 1 && s <= 3600 ? s : null;
 }
 
-/** Targets from the plan: repeat customer ~10 s, new ~20 s. */
-export const BILL_TARGET_SECONDS: Record<BillKind, number> = { repeat: 10, new: 20, guest: 15 };
+/** Targets (founder, 30 Nov 2026): regular customer under 8 s, new under 15 s, guest under 10 s. */
+export const BILL_TARGET_SECONDS: Record<BillKind, number> = { repeat: 8, new: 15, guest: 10 };
 
 export interface TimingSummary {
   bills: number;
@@ -114,4 +114,17 @@ export function summarizeTimings(rows: { kind: BillKind; seconds: number }[]): T
   const average = rows.reduce((a, r) => a + r.seconds, 0) / rows.length;
   const onTarget = rows.filter((r) => r.seconds <= BILL_TARGET_SECONDS[r.kind]).length / rows.length;
   return { bills: rows.length, averageSeconds: Math.round(average), byKind, onTarget };
+}
+
+/** This week (last 7 days) vs the 7 days before, for the bill-speed trend. */
+export function weeklyBillSpeed(rows: { kind: BillKind; seconds: number; created_at: string }[], now: Date = new Date()): { thisWeek: TimingSummary; lastWeek: TimingSummary; fasterBy: number | null } {
+  const day = 86_400_000;
+  const t = now.getTime();
+  const thisWeek = summarizeTimings(rows.filter((r) => t - new Date(r.created_at).getTime() < 7 * day));
+  const lastWeek = summarizeTimings(rows.filter((r) => {
+    const age = t - new Date(r.created_at).getTime();
+    return age >= 7 * day && age < 14 * day;
+  }));
+  const fasterBy = thisWeek.averageSeconds != null && lastWeek.averageSeconds != null ? lastWeek.averageSeconds - thisWeek.averageSeconds : null;
+  return { thisWeek, lastWeek, fasterBy };
 }

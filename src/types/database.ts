@@ -404,6 +404,9 @@ export interface BillRow {
   paid_cash?: number | null;
   paid_upi?: number | null;
   paid_card?: number | null;
+  /** 0039: a bill fixed at the counter (cancelled, kept for the record). */
+  voided_at?: string | null;
+  void_reason?: string | null;
 }
 
 /** Milestone 4 — `wallet_credits`. */

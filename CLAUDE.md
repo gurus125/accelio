@@ -152,7 +152,7 @@ Step 2: never stops
 - [x] Offline billing: bills saved on the phone, sent when back online, real bill time kept; app opens without internet.
 
 Step 3: easiest
-- [ ] Fix a wrong bill within 10 minutes; weekly bill-time trend; pilot observation guide.
+- [x] Fix a wrong bill within 10 minutes; weekly bill-time trend; pilot observation guide.
 
 ### Later (do not start without founder approval)
 Register photo import (AI vision), Google review requests, referrals, birthdays, packages, season campaigns, booking link, billing-software integrations.
