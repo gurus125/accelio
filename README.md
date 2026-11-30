@@ -249,6 +249,14 @@ exact text that will go out, and why.
 
 ## Speed
 
+**Trying it on your own computer?** `npm run dev` is the *development* mode: the first time you open each page it is built on the spot (5–10 seconds), and the page code isn't minified. That is normal and doesn't happen for real users. To see real speed locally, run:
+
+```bash
+npm run preview
+```
+
+It builds once (a minute or two) and then every page opens in a fraction of a second, like on Vercel. `npm run dev:turbo` is a faster development mode to try while changing code. Also point `.env.local` at a Supabase project in Mumbai: a database in another region makes every page wait, locally too.
+
 - **Server next to the database, near the users**: `vercel.json` runs the server code in Mumbai (`bom1`). Keep the Supabase project in Mumbai (`ap-south-1`) too; a database in another region adds a long round trip to every query.
 - **One login check per page**: `getAuthUser()` / `getCurrentMembership()` (`src/lib/business/queries.ts`) are cached per request, so the layout, the page and its sections share one answer.
 - **Pages load their data in parallel** (Settings, Dashboard, customer page): one wait instead of many.
