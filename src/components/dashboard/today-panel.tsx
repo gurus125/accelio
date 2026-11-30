@@ -41,7 +41,7 @@ export function TodayPanel({ data }: { data: TodayPanelData }) {
         <Tile icon={Receipt} label="Bills today" value={data.billsToday === null ? "—" : String(data.billsToday)} href="/reports/day" />
         <Tile icon={CalendarDays} label="Likely this week" value={data.likelyThisWeek === null ? "—" : String(data.likelyThisWeek)} href={data.isOwner ? "/insights" : undefined} />
         {data.isOwner ? (
-          <Tile icon={BellRing} label="₹ at risk / month" value={data.monthlyAtRisk === null ? "—" : formatINR(data.monthlyAtRisk)} href="/insights" tone="warning" />
+          <Tile icon={BellRing} label="₹ at risk / month (est.)" value={data.monthlyAtRisk === null ? "—" : formatINR(data.monthlyAtRisk)} href="/insights" tone="warning" />
         ) : (
           <Tile icon={Users} label="Customers" value={String(data.totalCustomers)} href="/customers" />
         )}

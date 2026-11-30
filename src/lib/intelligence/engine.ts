@@ -47,6 +47,12 @@ export interface IntelVisit {
   discounted?: boolean;
 }
 
+export interface CustomerOverride {
+  kind: "moved_away" | "do_not_remind" | "pause" | "comes_less_often";
+  /** For "pause": reminders start again after this day. */
+  until: DateKey | null;
+}
+
 export interface IntelCustomer {
   id: string;
   name: string;
@@ -74,6 +80,8 @@ export interface IntelContext {
   adjustRanges?: boolean;
   /** Staff the owner marked inactive (Settings -> Staff). */
   inactiveStaff?: string[];
+  /** Owner corrections (migration 0034), by customer. */
+  overrides?: Map<string, CustomerOverride>;
   /** Latest 1-5 rating reply per customer. */
   ratings?: Map<string, { rating: number; date: DateKey }>;
 }
@@ -149,6 +157,8 @@ export interface CustomerInsight {
   favouriteStaff?: string | null;
   /** First-timers only: when to nudge for the second visit. */
   secondVisit?: SecondVisitPlan | null;
+  /** The owner's correction, if any. */
+  override?: CustomerOverride | null;
   /** Local hour to send them a message from, and why. */
   sendHour?: number | null;
   sendReason?: string | null;
@@ -214,6 +224,14 @@ function scalePrior(knowledge: ServiceKnowledge | null, typical: number, source:
     return { typical, min: Math.max(1, knowledge.cycle.min * ratio), max: knowledge.cycle.max * ratio, source };
   }
   return { typical, min: Math.max(1, typical * 0.6), max: typical * 1.7, source };
+}
+
+/** "Comes less often" stretches their expected cycle by this much. */
+export const COMES_LESS_OFTEN_STRETCH = 1.5;
+
+function stretchPrior(prior: CyclePrior | null, by: number): CyclePrior | null {
+  if (!prior || by === 1) return prior;
+  return { ...prior, typical: prior.typical * by, min: prior.min * by, max: prior.max * by };
 }
 
 /** Default rhythm for a visit with no named service. */
@@ -345,11 +363,52 @@ export interface AnalyzeCustomerInput {
 
 export function analyzeCustomer(input: AnalyzeCustomerInput): CustomerInsight {
   const { insight, occasions } = analyzeCustomerWithOccasions(input);
-  return applySalonSignals(insight, occasions, input.ctx);
+  return applyOverride(applySalonSignals(insight, occasions, input.ctx), input.ctx);
+}
+
+/** Why the owner's correction blocks reminders right now, or null. */
+export function overrideBlock(override: CustomerOverride | null | undefined, today: DateKey): string | null {
+  if (!override) return null;
+  if (override.kind === "moved_away") return "You marked them as moved away";
+  if (override.kind === "do_not_remind") return "You asked not to remind them";
+  if (override.kind === "pause" && (!override.until || override.until >= today)) return override.until ? `Reminders paused until ${override.until}` : "Reminders paused";
+  return null;
+}
+
+/** Applies the owner's correction ("moved away", "don't remind", "pause") to a customer's insight. */
+export function applyOverride(insight: CustomerInsight, ctx: Pick<IntelContext, "now" | "timeZone" | "overrides">): CustomerInsight {
+  const override = ctx.overrides?.get(insight.customer.id) ?? null;
+  if (!override) return insight;
+  const today = businessDateKey(ctx.now, ctx.timeZone);
+  const out: CustomerInsight = { ...insight, override };
+  if (override.kind === "moved_away" && insight.occasions > 0) {
+    Object.assign(out, {
+      status: "lost",
+      stillWithUs: 0,
+      returnThisWeek: 0,
+      expectedYearValue: 0,
+      monthlyAtRisk: 0,
+      nextVisit: null,
+      segment: "lost",
+      warnings: [],
+      reasons: [...insight.reasons, "You marked them as moved away"],
+    });
+  }
+  if (override.kind === "comes_less_often") out.reasons = [...insight.reasons, "You said they come less often, so Accelio expects longer gaps"];
+  const block = overrideBlock(override, today);
+  if (block) {
+    out.blockedReason = block;
+    out.reminderGain = 0;
+    out.canRemindNow = false;
+    if (override.kind === "moved_away") out.reminderPotential = 0;
+  }
+  return out;
 }
 
 /** The rhythm analysis plus the visit days it was built from (for the salon-wide signals pass). */
 export function analyzeCustomerWithOccasions({ customer, visits, ctx, learned }: AnalyzeCustomerInput): { insight: CustomerInsight; occasions: Occasion[] } {
+  // Owner said "comes less often than you think": stretch what's normal for them.
+  const stretch = ctx.overrides?.get(customer.id)?.kind === "comes_less_often" ? COMES_LESS_OFTEN_STRETCH : 1;
   const today = businessDateKey(ctx.now, ctx.timeZone);
   const originalByKey = new Map<string, string>();
   const keyFor = (v: IntelVisit) => {
@@ -400,7 +459,7 @@ export function analyzeCustomerWithOccasions({ customer, visits, ctx, learned }:
     const lastDate = dates[dates.length - 1];
     const daysSince = Math.max(0, daysBetweenDateKeys(lastDate, today));
     const original = originalByKey.get(key) ?? null;
-    const prior = priorFor(key, learned.get(key), ownerDaysFor(key, original, ctx.ownerReturnDays ?? {}));
+    const prior = stretchPrior(priorFor(key, learned.get(key), ownerDaysFor(key, original, ctx.ownerReturnDays ?? {})), stretch);
     const cycle = prior ? estimateCycle(gapsBetween(dates), prior) : null;
     const amounts = visits
       .filter((v, i) => visitKeys[i] === key && v.amount && v.amount > 0)
@@ -431,7 +490,7 @@ export function analyzeCustomerWithOccasions({ customer, visits, ctx, learned }:
   const overallPrior: CyclePrior = anchorCycle
     ? { typical: anchorCycle.days, min: Math.max(1, anchorCycle.low * 0.8), max: anchorCycle.high * 1.3, source: anchorCycle.source === "salon" ? "salon" : anchorCycle.source === "owner" ? "owner" : "standard" }
     : GENERAL_PRIOR;
-  const cycle = estimateCycle(gapsBetween(dates), overallPrior);
+  const cycle = estimateCycle(gapsBetween(dates), stretchPrior(overallPrior, stretch) as CyclePrior);
   // A customer is still yours if ANY of their rhythms says so: someone who
   // trims their beard every 12 days but is only just due a haircut hasn't left.
   let alive = stillWithUs(daysSince, cycle, occasions.length);
@@ -633,7 +692,7 @@ export function refreshOutreach(insight: CustomerInsight, customer: IntelCustome
   const today = businessDateKey(ctx.now, ctx.timeZone);
   const nudging = insight.secondVisit && insight.status !== "lost" && inSecondVisitWindow(insight.secondVisit, today);
   const timingStatus = nudging ? "due" : (insight.focus?.status ?? insight.status ?? "early");
-  const blockedReason = outreachBlock(customer, timingStatus, ctx);
+  const blockedReason = overrideBlock(insight.override, today) ?? outreachBlock(customer, timingStatus, ctx);
   const gain = insight.reminderPotential ?? 0;
   return {
     ...insight,

@@ -16,15 +16,15 @@ const BADGE: Record<ReturnStatus, "muted" | "default" | "warning" | "danger" | "
 };
 
 /** Accelio Intelligence on the customer page: their rhythm in plain words. */
-export function CustomerRhythmCard({ summary }: { summary: RhythmSummary }) {
-  if (!summary.every) return null;
+export function CustomerRhythmCard({ summary, footer }: { summary: RhythmSummary; footer?: React.ReactNode }) {
+  if (!summary.every) return footer ? <Card className="p-5">{footer}</Card> : null;
   return (
     <Card className="p-5">
       <div className="flex flex-wrap items-center gap-2">
         <Sparkles className="h-4 w-4 text-amber-600" />
         <h3 className="text-sm font-semibold"><T>Accelio insight</T></h3>
         {summary.status && <Badge variant={BADGE[summary.status]}>{summary.statusLabel}</Badge>}
-        {summary.confidence === "low" && <span className="text-xs text-muted-foreground">(early estimate: few visits so far)</span>}
+        {summary.trust && <Badge variant={summary.trust.level === "high" ? "success" : "muted"}>{summary.trust.label}</Badge>}
       </div>
       <p className="mt-3 text-base font-medium">
         {summary.every}
@@ -78,6 +78,18 @@ export function CustomerRhythmCard({ summary }: { summary: RhythmSummary }) {
           ))}
         </ul>
       )}
+      {summary.why.length > 0 && (
+        <details className="mt-3 text-sm">
+          <summary className="cursor-pointer font-medium text-brand-700">Why does Accelio think this?</summary>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-muted-foreground">
+            {summary.why.map((w) => (
+              <li key={w}>{w}</li>
+            ))}
+          </ul>
+          {summary.trust && <p className="mt-2 text-xs text-muted-foreground">{summary.trust.explain}</p>}
+        </details>
+      )}
+      {footer}
     </Card>
   );
 }

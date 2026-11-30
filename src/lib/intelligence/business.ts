@@ -8,6 +8,7 @@ import { getServiceKnowledge } from "./knowledge";
 import {
   WEEKDAY_NAMES,
   analyzeCustomerWithOccasions,
+  applyOverride,
   applySalonSignals,
   groupOccasions,
   labelForKey,
@@ -23,6 +24,7 @@ import {
 import { effectiveUplift, median, type ReturnStatus } from "./models";
 import { computeSalonSignals, staffLoyalty, type SalonSignals, type StaffLoyalty } from "./signals";
 import type { StoredLearning } from "./learning";
+import { dailySeries, serviceTrends, visitsPerStaffDay, type DailyPoint, type ServiceTrend, type ServiceLine } from "./owner";
 
 export interface StaffInsight {
   staff: string;
@@ -37,9 +39,12 @@ export interface StaffInsight {
   /** returned / eligible, when eligible >= MIN_STAFF_ELIGIBLE. */
   retention: number | null;
   regulars: number;
+  /** Share of their visits (90 days) with 2+ services, once they have 20+ visits. */
+  addOnRate: number | null;
 }
 
 export const MIN_STAFF_ELIGIBLE = 5;
+export const MIN_STAFF_VISITS_FOR_ADDON = 20;
 
 export interface WeekdayProfile {
   weekday: number;
@@ -100,6 +105,12 @@ export interface BusinessInsight {
   staffLoyalty: StaffLoyalty[];
   /** What Accelio learned from past sends (filled by the loader). */
   learning?: StoredLearning | null;
+  /** Last 120 complete days: sales, visits, new customers. */
+  daily: DailyPoint[];
+  /** Per service: growing/fading, brings people back, price changes. */
+  serviceTrends: ServiceTrend[];
+  /** Visits one staff member handles on a normal day. */
+  perStaff: number | null;
 }
 
 /* ---------------------------------------------------------------------- */
@@ -155,7 +166,7 @@ export function analyzeBusiness({ customers, visits, ctx, remindLimit = 20 }: An
       ctx.inactiveStaff ?? []
     );
   const salonCtx: IntelContext = { ...ctx, salon };
-  const insights = first.map((f) => applySalonSignals(f.insight, f.occasions, salonCtx));
+  const insights = first.map((f) => applyOverride(applySalonSignals(f.insight, f.occasions, salonCtx), salonCtx));
 
   return {
     ...summarizeCustomers(insights, remindLimit),
@@ -169,6 +180,7 @@ export function analyzeBusiness({ customers, visits, ctx, remindLimit = 20 }: An
     upliftUsed: effectiveUplift(ctx.measuredUplift),
     upliftMeasured: ctx.measuredUplift != null && Number.isFinite(ctx.measuredUplift),
     salon,
+    ...ownerSeries(visits, occasionsByCustomer, customerById, ctx, today),
     staffLoyalty: staffLoyalty(
       insights.map((i) => ({
         id: i.customer.id,
@@ -180,6 +192,42 @@ export function analyzeBusiness({ customers, visits, ctx, remindLimit = 20 }: An
       })),
       salon
     ),
+  };
+}
+
+/** Daily series, service trends and staff capacity for the owner screens. */
+function ownerSeries(
+  visits: IntelVisit[],
+  occasionsByCustomer: Map<string, Occasion[]>,
+  customerById: Map<string, IntelCustomer>,
+  ctx: IntelContext,
+  today: DateKey
+): Pick<BusinessInsight, "daily" | "serviceTrends" | "perStaff"> {
+  const lines: ServiceLine[] = [];
+  const staffDays = new Map<DateKey, { staff: Set<string>; visits: number }>();
+  const seen = new Set<string>();
+  for (const v of visits) {
+    const date = businessDateKey(new Date(v.at), ctx.timeZone);
+    const customer = customerById.get(v.customerId);
+    const key = serviceKeyFor(v.service, { gender: customer?.gender, salonType: ctx.salonType });
+    lines.push({ key, label: labelForKey(key, v.service), customerId: v.customerId, date, amount: v.amount });
+    const day = staffDays.get(date) ?? { staff: new Set<string>(), visits: 0 };
+    if (v.staff) day.staff.add(v.staff);
+    const visitKey = `${v.customerId}|${date}`;
+    if (!seen.has(visitKey)) {
+      seen.add(visitKey);
+      day.visits++;
+    }
+    staffDays.set(date, day);
+  }
+  const firstVisitKeys = new Map<string, { date: DateKey; keys: string[]; returned: boolean }>();
+  for (const [id, occs] of occasionsByCustomer) {
+    if (occs.length) firstVisitKeys.set(id, { date: occs[0].date, keys: occs[0].services, returned: occs.length > 1 });
+  }
+  return {
+    daily: dailySeries(occasionsByCustomer, today, 120),
+    serviceTrends: serviceTrends(lines, firstVisitKeys, today),
+    perStaff: visitsPerStaffDay(staffDays),
   };
 }
 
@@ -231,19 +279,20 @@ export function staffInsights(visits: IntelVisit[], insights: CustomerInsight[],
   }
   for (const list of datesByCustomer.values()) list.sort();
 
-  interface Acc { sales: number; visitDays: Set<string>; served: Map<string, DateKey[]> }
+  interface Acc { sales: number; visitDays: Set<string>; served: Map<string, DateKey[]>; linesPerVisit: Map<string, number> }
   const acc = new Map<string, Acc>();
   for (const v of visits) {
     if (!v.staff) continue;
     const d = businessDateKey(new Date(v.at), ctx.timeZone);
     let a = acc.get(v.staff);
     if (!a) {
-      a = { sales: 0, visitDays: new Set(), served: new Map() };
+      a = { sales: 0, visitDays: new Set(), served: new Map(), linesPerVisit: new Map() };
       acc.set(v.staff, a);
     }
     if (d >= since90) {
       a.sales += v.amount && v.amount > 0 ? v.amount : 0;
       a.visitDays.add(`${v.customerId}|${d}`);
+      a.linesPerVisit.set(`${v.customerId}|${d}`, (a.linesPerVisit.get(`${v.customerId}|${d}`) ?? 0) + 1);
     }
     const days = a.served.get(v.customerId) ?? [];
     if (!days.includes(d)) days.push(d);
@@ -280,6 +329,7 @@ export function staffInsights(visits: IntelVisit[], insights: CustomerInsight[],
       returned,
       retention: eligible >= MIN_STAFF_ELIGIBLE ? returned / eligible : null,
       regulars,
+      addOnRate: visits90 >= MIN_STAFF_VISITS_FOR_ADDON ? Array.from(a.linesPerVisit.values()).filter((n) => n >= 2).length / visits90 : null,
     });
   }
   return result.sort((x, y) => y.sales90 - x.sales90);

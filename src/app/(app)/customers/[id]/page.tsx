@@ -13,7 +13,8 @@ import { getOpportunityForCustomer } from "@/lib/opportunity-engine";
 import { formatDaysAgo, formatINR, formatPhone } from "@/lib/utils";
 import type { CommunicationStatus } from "@/types";
 import { isSupabaseConfigured } from "@/lib/config";
-import { getBusinessForCurrentUser } from "@/lib/business/queries";
+import { getBusinessForCurrentUser, getCurrentRole } from "@/lib/business/queries";
+import { CustomerOverrideButtons } from "@/components/insights/customer-override-buttons";
 import { getCustomer, listEventsForCustomer } from "@/lib/customers/queries";
 import { computeCustomerStats, formatLastVisit } from "@/lib/customers/mappers";
 import { EditCustomerButton } from "@/components/customers/customer-form";
@@ -201,7 +202,12 @@ export default async function CustomerProfilePage({ params }: { params: { id: st
           )}
         </Card>
 
-        {rhythm && <CustomerRhythmCard summary={rhythm} />}
+        {rhythm && (
+          <CustomerRhythmCard
+            summary={rhythm}
+            footer={(await getCurrentRole()) === "owner" ? <CustomerOverrideButtons customerId={customer.id} current={customerInsight?.override ?? null} /> : null}
+          />
+        )}
 
         {bills.length > 0 && (
           <Card className="p-5">

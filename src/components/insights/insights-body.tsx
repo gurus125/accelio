@@ -41,8 +41,8 @@ export function InsightsBody({ insight }: { insight: BusinessInsight }) {
     <>
       {/* Summary */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat icon={BellRing} label="Remind today" value={String(insight.remindToday.length)} sub={insight.expectedGainToday > 0 ? `≈ ${formatINR(insight.expectedGainToday)} extra` : "nobody due"} />
-        <Stat icon={IndianRupee} label="₹ at risk / month" value={formatINR(insight.monthlyAtRisk)} sub="overdue + slipping" tone="warning" />
+        <Stat icon={BellRing} label="Remind today" value={String(insight.remindToday.length)} sub={insight.expectedGainToday > 0 ? `≈ ${formatINR(insight.expectedGainToday)} extra (estimated)` : "nobody due"} />
+        <Stat icon={IndianRupee} label="₹ at risk / month" value={formatINR(insight.monthlyAtRisk)} sub="estimated · overdue + slipping" tone="warning" />
         <Stat icon={HeartHandshake} label="Regulars still with you" value={pct(insight.retentionScore)} sub="customers with 2+ visits" />
         <Stat icon={CalendarDays} label="Likely this week" value={String(dueThisWeek)} sub="customers expected in" />
       </div>
@@ -152,46 +152,6 @@ export function InsightsBody({ insight }: { insight: BusinessInsight }) {
                         <span className="text-xs text-muted-foreground">learning ({l.customersMeasured}/5 customers)</span>
                       )}
                     </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Staff */}
-      {insight.staff.length > 0 && (
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base">
-              <T>Staff</T>
-            </CardTitle>
-            <p className="text-sm text-muted-foreground">
-              &quot;Came back&quot; = customers who returned within their normal time after this person served them.
-            </p>
-          </CardHeader>
-          <CardContent className="overflow-x-auto">
-            <table className="w-full min-w-[460px] text-sm">
-              <thead>
-                <tr className="text-left text-xs text-muted-foreground">
-                  <th className="py-2 font-medium">Name</th>
-                  <th className="py-2 font-medium">Sales (90 days)</th>
-                  <th className="py-2 font-medium">Avg bill</th>
-                  <th className="py-2 font-medium">Came back</th>
-                  <th className="py-2 font-medium">Regulars</th>
-                </tr>
-              </thead>
-              <tbody>
-                {insight.staff.map((s) => (
-                  <tr key={s.staff} className="border-t border-border">
-                    <td className="py-2.5 font-medium">{s.staff}</td>
-                    <td className="py-2.5 tabular-nums">{formatINR(s.sales90)}</td>
-                    <td className="py-2.5 tabular-nums">{s.averageTicket ? formatINR(s.averageTicket) : "—"}</td>
-                    <td className="py-2.5">
-                      {s.retention === null ? <span className="text-xs text-muted-foreground">needs more visits</span> : <span className="font-semibold">{pct(s.retention)}</span>}
-                    </td>
-                    <td className="py-2.5 tabular-nums">{s.regulars}</td>
                   </tr>
                 ))}
               </tbody>

@@ -11,6 +11,10 @@ import { createClient } from "@/lib/supabase/server";
 import { EngineHealthCard } from "@/components/insights/engine-health-card";
 import { SignalsCards } from "@/components/insights/signals-cards";
 import { LearningCard } from "@/components/insights/learning-card";
+import { ForecastCard, HealthCard, ServiceInsightsCard, StaffScorecard, UnusualAlertsCard } from "@/components/insights/owner-cards";
+import { AskBox } from "@/components/insights/ask-box";
+import { forecast, serviceChangeLines, weeklyHealth, type UnusualAlert } from "@/lib/intelligence/owner";
+import { loadUnusualAlerts } from "@/lib/intelligence/owner-queries";
 import { monthEndOf, planAllowance, type AllowancePlan } from "@/lib/intelligence/learning";
 import { getRemainingWhatsAppMessageQuota } from "@/lib/billing/limits";
 import type { InsightSnapshotRow } from "@/lib/intelligence/cache";
@@ -40,8 +44,10 @@ export default async function InsightsPage() {
   let snapshot: InsightSnapshotRow | null = null;
   let history: InsightSnapshotRow[] = [];
   let allowance: AllowancePlan | null = null;
+  let alerts: UnusualAlert[] = [];
   try {
     insight = await getBusinessInsight(membership.business);
+    alerts = await loadUnusualAlerts(membership.business).catch(() => []);
     const remaining = await getRemainingWhatsAppMessageQuota(membership.business.id).catch(() => null);
     if (remaining != null && Number.isFinite(remaining)) {
       const todayKey = businessDateKey(new Date(), getBusinessTimeZone(membership.business));
@@ -77,7 +83,20 @@ export default async function InsightsPage() {
           <EmptyState />
         ) : (
           <>
+            <UnusualAlertsCard alerts={alerts} />
+            <HealthCard
+              health={weeklyHealth({
+                daily: insight.daily,
+                retentionScore: insight.retentionScore,
+                monthlyAtRisk: insight.monthlyAtRisk,
+                serviceChanges: serviceChangeLines(insight.serviceTrends),
+              })}
+            />
+            <AskBox />
+            <ForecastCard forecast={forecast({ customers: insight.customers, daily: insight.daily, today, perStaff: insight.perStaff })} />
             <InsightsBody insight={insight} />
+            <StaffScorecard staff={insight.staff} />
+            <ServiceInsightsCard trends={insight.serviceTrends} />
             <SignalsCards insight={insight} timeZone={getBusinessTimeZone(membership.business)} />
             <LearningCard learning={insight.learning} allowance={allowance} />
             <EngineHealthCard snapshot={snapshot} history={history} />

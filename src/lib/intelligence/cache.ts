@@ -38,7 +38,7 @@ export type StoredDetail = Omit<CustomerInsight, "customer">;
 /** The business-level parts of an insight that don't come from per-customer rows. */
 export type StoredSummary = Pick<
   BusinessInsight,
-  "learnedCycles" | "staff" | "weekdays" | "slowDays" | "pulse" | "pairs" | "upliftUsed" | "upliftMeasured" | "salon" | "staffLoyalty" | "learning"
+  "learnedCycles" | "staff" | "weekdays" | "slowDays" | "pulse" | "pairs" | "upliftUsed" | "upliftMeasured" | "salon" | "staffLoyalty" | "learning" | "daily" | "serviceTrends" | "perStaff"
 >;
 
 export interface InsightSnapshotRow {
@@ -167,6 +167,9 @@ export function toSnapshotRow(
       salon: insight.salon,
       staffLoyalty: insight.staffLoyalty,
       learning: insight.learning ?? null,
+      daily: insight.daily,
+      serviceTrends: insight.serviceTrends,
+      perStaff: insight.perStaff,
     },
     backtest: extras.backtest ?? null,
     computed_at: computedAt,
@@ -180,5 +183,8 @@ export function rebuildBusinessInsight(customers: CustomerInsight[], summary: St
     ...summary,
     salon: summary.salon ?? EMPTY_SALON_SIGNALS,
     staffLoyalty: summary.staffLoyalty ?? [],
+    daily: summary.daily ?? [],
+    serviceTrends: summary.serviceTrends ?? [],
+    perStaff: summary.perStaff ?? null,
   };
 }
