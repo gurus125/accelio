@@ -22,7 +22,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { fetchAllPages } from "@/lib/supabase/paginate";
 import { getOutreachContextForBusiness } from "@/lib/recommendations/utils";
 import { canMessageCustomer } from "@/lib/consent";
-import { addDaysToDateKey, businessDateKey, getBusinessTimeZone, zonedTimeToUtc } from "@/lib/dates";
+import { addDaysToDateKey, businessDateKey, getBusinessTimeZone, getZonedParts, zonedTimeToUtc } from "@/lib/dates";
 import { REACTIVATION_ATTRIBUTION_DAYS } from "@/lib/analytics/reactivation";
 import { getActiveWhatsAppConnection, markMessageFailed, markMessageSent, reserveWhatsAppMessage } from "@/lib/whatsapp/queries";
 import { isWhatsAppEnvConfigured } from "@/lib/whatsapp/config";
@@ -118,6 +118,26 @@ async function sendToOwner(
   });
   if (!plan.ok) return { ok: false, error: plan.error };
   return dispatchWhatsAppMessage({ phoneNumberId: connection.phone_number_id, to, plan });
+}
+
+/**
+ * Free text to the owner (free-month updates), between 9am and 9pm their
+ * time. Free text only reaches them inside their 24-hour WhatsApp window
+ * (they usually tap the morning digest); the app shows the same results.
+ */
+export async function sendOwnerFreeText(business: BusinessRow, text: string, supabase: SupabaseClient, now: Date = new Date()): Promise<boolean | null> {
+  const hour = getZonedParts(now, getBusinessTimeZone(business)).hour;
+  if (hour < 9 || hour >= 21) return null;
+  if (!isWhatsAppEnvConfigured) return false;
+  const to = business.phone ? normalizePhoneForWhatsApp(business.phone) : null;
+  const connection = await getActiveWhatsAppConnection(business.id, supabase);
+  if (!to || !connection) return false;
+  try {
+    await sendWhatsAppText(connection.phone_number_id, { to, body: text });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function recordNotification(

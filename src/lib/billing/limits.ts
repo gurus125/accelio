@@ -34,6 +34,12 @@ import {
   resolvePeriodStart,
 } from "./usage";
 import type { BillingSnapshot } from "./types";
+import { createClient } from "@/lib/supabase/server";
+import { outreachRemaining } from "./free-month";
+
+/** Messages that are reminders or offers (marketing), as opposed to bills and owner messages. */
+const OUTREACH_FILTER =
+  "template_name.ilike.%return_reminder%,template_name.ilike.%offer%,opportunity_type.in.(due_to_return,service_reminder,inactive,high_value_inactive,follow_up,campaign)";
 
 export { recordAiGeneration, reserveAiGeneration, releaseAiGeneration };
 
@@ -168,6 +174,20 @@ export async function assertCanSendWhatsAppMessage(
  * scheduler tracking its own running count across many candidates in one
  * tick) that wants to send as many as it safely can and stop cleanly,
  * rather than all-or-nothing. */
+/** Reminders and offers sent since a time (the free month counts these, not bills). */
+export async function countOutreachSince(businessId: string, since: string, supabase?: SupabaseClient): Promise<number> {
+  const client = supabase ?? createClient();
+  const { count, error } = await client
+    .from("messages")
+    .select("id", { count: "exact", head: true })
+    .eq("business_id", businessId)
+    .in("status", ["sending", "sent"])
+    .gte("created_at", since)
+    .or(OUTREACH_FILTER);
+  if (error) throw new Error(error.message);
+  return count ?? 0;
+}
+
 export async function getRemainingWhatsAppMessageQuota(businessId: string, supabase?: SupabaseClient): Promise<number> {
   const snapshot = await getBillingSnapshotForBusiness(businessId, supabase);
   if (!snapshot || !snapshot.isInGoodStanding) return 0;
@@ -176,7 +196,14 @@ export async function getRemainingWhatsAppMessageQuota(businessId: string, supab
     countWhatsAppMessagesSince(businessId, periodStart, supabase),
     sumTopUpMessagesSince(businessId, periodStart, supabase),
   ]);
-  return Math.max(0, snapshot.plan.limits.maxWhatsappMessagesPerMonth + topUps - used);
+  const total = Math.max(0, snapshot.plan.limits.maxWhatsappMessagesPerMonth + topUps - used);
+  // Free month: reminders and offers have their own cap (bills don't use this check).
+  if (snapshot.effectiveStatus === "trial") {
+    const since = snapshot.subscription.trial_started_at ?? snapshot.subscription.trial_used_at ?? snapshot.subscription.created_at;
+    const outreach = await countOutreachSince(businessId, since, supabase).catch(() => 0);
+    return Math.min(total, outreachRemaining(outreach));
+  }
+  return total;
 }
 
 /**

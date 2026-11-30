@@ -58,6 +58,10 @@ export default function PricingPage() {
             Accelio&apos;s Free plan is free forever, no card required. Upgrade to Starter or Growth any time you need more
             room to grow.
           </p>
+          <p className="max-w-lg rounded-xl border border-success-500/40 bg-success-50 px-4 py-3 text-base font-medium text-success-600">
+            🎁 Try reminders free for one month (everything in Growth). The 30 days start only when your first reminder goes
+            out. No card, no UPI.
+          </p>
         </div>
       </section>
 
