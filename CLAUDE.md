@@ -154,5 +154,9 @@ Step 2: never stops
 Step 3: easiest
 - [x] Fix a wrong bill within 10 minutes; weekly bill-time trend; pilot observation guide.
 
+### App navigation and website (founder, 30 Nov 2026)
+- [x] App: side menu and page title stay on screen while scrolling; back arrow on detail pages and phone pages outside the bottom tabs; phone "More" as a sheet above the bottom bar.
+- [x] Website: clearer story (facts strip, Bill / Remind / See the money, tabbed feature tour with example screens, register vs Accelio), better hero poster, "Start free" on the phone header and a sticky bar, sections never left blank.
+
 ### Later (do not start without founder approval)
 Register photo import (AI vision), Google review requests, referrals, birthdays, packages, season campaigns, booking link, billing-software integrations.
