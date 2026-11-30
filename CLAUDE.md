@@ -117,14 +117,14 @@ Engine: learning
 - [x] Message allowance optimiser.
 
 Owner intelligence and trust
-- [ ] Weekly health score and "what changed".
-- [ ] 7/30-day forecast.
-- [ ] Fair staff scorecard.
-- [ ] Service insights.
-- [ ] Unusual-day alerts (owner only).
-- [ ] "Why" and confidence on every number.
-- [ ] Owner corrections ("moved away", "don't remind").
-- [ ] Owner question box (rule-based, no AI chatbot).
+- [x] Weekly health score and "what changed".
+- [x] 7/30-day forecast.
+- [x] Fair staff scorecard.
+- [x] Service insights.
+- [x] Unusual-day alerts (owner only).
+- [x] "Why" and confidence on every number.
+- [x] Owner corrections ("moved away", "don't remind").
+- [x] Owner question box (rule-based, no AI chatbot).
 
 App experience
 - [ ] "₹ you're losing" calculator (no file), example salon story, WhatsApp share card, upload check kept, real number on dashboard.
