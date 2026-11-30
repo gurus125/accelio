@@ -282,9 +282,13 @@ export interface SaveBillInput {
   applyStampReward?: boolean;
   /** GST: a business customer's GSTIN, for a B2B tax invoice. */
   customerGstin?: string | null;
+  /** 0042: packages sold on this bill (package ids; the bill has a line for each). */
+  packageSales?: string[];
+  /** 0042: package sessions used on this bill (the service lines are at ₹0). */
+  packageUses?: { customerPackageId: string; serviceName: string; quantity: number }[];
 }
 
-export async function saveBill(input: SaveBillInput): Promise<Result<{ bill: BillRow; invoice: { id: string; number: string } | null }>> {
+export async function saveBill(input: SaveBillInput): Promise<Result<{ bill: BillRow; invoice: { id: string; number: string } | null; packageWarning?: string }>> {
   let business;
   try {
     business = (await requireStaffOrOwner()).business;
@@ -329,6 +333,27 @@ export async function saveBill(input: SaveBillInput): Promise<Result<{ bill: Bil
   }
 
   const supabase = createClient();
+  const packageSales = (input.packageSales ?? []).filter((id) => UUID.test(id)).slice(0, 5);
+  const packageUses = (input.packageUses ?? [])
+    .filter((u) => u && UUID.test(u.customerPackageId) && typeof u.serviceName === "string")
+    .map((u) => ({ customer_package_id: u.customerPackageId, service_name: u.serviceName.trim(), quantity: Math.max(1, Math.min(10, Math.floor(u.quantity || 1))) }))
+    .slice(0, 20);
+  if ((packageSales.length || packageUses.length) && !input.customerId) return { error: "Packages need a customer on the bill." };
+  // Check sessions before saving, so a bill never saves with a package use that can't happen.
+  if (packageUses.length) {
+    const { data: held } = await supabase
+      .from("customer_package_items")
+      .select("customer_package_id, service_name, remaining")
+      .in("customer_package_id", Array.from(new Set(packageUses.map((u) => u.customer_package_id))));
+    for (const u of packageUses) {
+      const item = ((held ?? []) as { customer_package_id: string; service_name: string; remaining: number }[]).find(
+        (h) => h.customer_package_id === u.customer_package_id && h.service_name.toLowerCase() === u.service_name.toLowerCase()
+      );
+      const wanted = packageUses.filter((x) => x.customer_package_id === u.customer_package_id && x.service_name.toLowerCase() === u.service_name.toLowerCase()).reduce((a, x) => a + x.quantity, 0);
+      if (!item || item.remaining < wanted) return { error: `Not enough ${u.service_name} sessions left in the package.` };
+    }
+  }
+
   const { data, error } = await supabase.rpc("create_bill", {
     p_business_id: business.id,
     p_customer_id: input.customerId,
@@ -353,11 +378,24 @@ export async function saveBill(input: SaveBillInput): Promise<Result<{ bill: Bil
     ].find((m) => error.message.includes(m));
     return { error: known ?? "Couldn't save the bill. Please try again." };
   }
+  // Packages sold and sessions used (safe to repeat for the same bill, e.g. an offline retry).
+  let packageWarning: string | undefined;
+  if (packageSales.length || packageUses.length) {
+    const { error: pkgError } = await supabase.rpc("apply_bill_packages", {
+      p_bill_id: (data as BillRow).id,
+      p_sell: packageSales,
+      p_use: packageUses,
+    });
+    if (pkgError) {
+      console.error("[counter] apply_bill_packages failed.", pkgError.message);
+      packageWarning = "The bill is saved, but the package wasn't updated. Fix the bill and try again.";
+    }
+  }
   // Nothing else here: the counter shows "Saved" now and calls finishBill()
   // for the slower follow-ups. (No revalidatePath either: in a server action
   // it makes the reply wait while the whole page is rebuilt; every page that
   // shows bills is dynamic and reads fresh data when opened.)
-  return { bill: data as BillRow, invoice: null };
+  return { bill: data as BillRow, invoice: null, packageWarning };
 }
 
 /**

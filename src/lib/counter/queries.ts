@@ -15,6 +15,8 @@ import { DEFAULT_BUSINESS_TIMEZONE } from "@/lib/dates";
 import { normalizeServiceName } from "@/lib/intelligence/knowledge";
 import { buildCounterRhythm, type CounterRhythm } from "@/lib/intelligence/counter";
 import { loadLearnedCycles } from "@/lib/intelligence/cycle-store";
+import { listHeldPackages } from "@/lib/packages/queries";
+import type { HeldPackage } from "@/lib/packages/packages";
 
 export async function listServices(businessId: string, supabase: SupabaseClient = createClient(), includeInactive = false): Promise<ServiceRow[]> {
   let query = supabase.from("services").select("*").eq("business_id", businessId);
@@ -71,6 +73,8 @@ export interface CounterCustomerCard extends CustomerCardSummary {
   history: CardHistoryBill[];
   /** Accelio Intelligence: this customer's rhythm per service (for counter suggestions). */
   rhythm: CounterRhythm | null;
+  /** 0042: packages they can still use, with sessions left. */
+  packages?: HeldPackage[];
 }
 
 export interface CounterCardContext {
@@ -126,12 +130,10 @@ export async function getCounterCustomerCard(
     items = ((itemRows ?? []) as typeof items).map((i) => ({ ...i, unit_price: Number(i.unit_price) }));
   }
 
-  const { data: credits } = await supabase
-    .from("wallet_credits")
-    .select("remaining, expires_at")
-    .eq("customer_id", customerId)
-    .gt("remaining", 0)
-    .limit(200);
+  const [{ data: credits }, packages] = await Promise.all([
+    supabase.from("wallet_credits").select("remaining, expires_at").eq("customer_id", customerId).gt("remaining", 0).limit(200),
+    listHeldPackages(supabase, businessId, customerId),
+  ]);
   const now = new Date();
   const liveCredits = (credits ?? []) as WalletCredit[];
 
@@ -175,6 +177,7 @@ export async function getCounterCustomerCard(
     walletNextExpiry: nextWalletExpiry(liveCredits, now),
     stampCount: Number(row.stamp_count ?? 0),
     history,
+    packages,
   };
 }
 

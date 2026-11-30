@@ -7,6 +7,8 @@ import { listServices, listStaff } from "@/lib/counter/queries";
 import { buttonVariants } from "@/components/ui/button";
 import { getBillingSnapshotForBusiness } from "@/lib/billing/subscription";
 import { gstMode, gstSetupProblem, planAllowsGst } from "@/lib/gst/queries";
+import { listPackages } from "@/lib/packages/queries";
+import { packageContents } from "@/lib/packages/packages";
 
 export const dynamic = "force-dynamic";
 
@@ -37,10 +39,11 @@ export default async function CounterPage({ searchParams }: { searchParams: { pr
     );
   }
 
-  const [services, staff, snapshot] = await Promise.all([
+  const [services, staff, snapshot, packages] = await Promise.all([
     listServices(business.id),
     listStaff(business.id),
     getBillingSnapshotForBusiness(business.id).catch(() => null),
+    listPackages(business.id),
   ]);
   const gstReady = !gstSetupProblem(business) && planAllowsGst(snapshot);
   // "Expected today" (Accelio Intelligence) loads on the phone after the
@@ -96,6 +99,7 @@ export default async function CounterPage({ searchParams }: { searchParams: { pr
         sendWhatsAppBills={business.send_whatsapp_bills !== false}
         businessId={business.id}
         upiId={business.upi_id ?? null}
+        packages={packages.map((p) => ({ id: p.id, name: p.name, price: Number(p.price), contents: packageContents(p.items) }))}
       />
     </>
   );

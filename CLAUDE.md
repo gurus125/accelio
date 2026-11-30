@@ -165,7 +165,7 @@ Step 3: easiest
 - [x] Website: "Get a free demo" (WhatsApp), pages for men's salons / unisex salons / beauty parlours, real-stories slot (shows nothing until a real story is added).
 - [x] Feedback after each visit + Google review request for happy customers; owner alerted on low ratings.
 - [x] QR join at the counter + marketing mode for salons that keep their own billing software (repeat upload, quick visit, stale-data guard).
-- [ ] Packages / prepaid membership (sell, use a session at the counter, balance on the customer card, expiry reminder).
+- [x] Packages / prepaid membership (sell, use a session at the counter, balance on the customer card, expiry reminder).
 
 ### Later (do not start without founder approval)
 Register photo import (AI vision), referrals, birthdays, season campaigns, booking link, direct billing-software integrations.

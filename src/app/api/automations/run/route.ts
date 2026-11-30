@@ -8,6 +8,7 @@ import { runOwnerNotifications, sendOwnerFreeText } from "@/lib/owner/notificati
 import { runFreeMonthJobs } from "@/lib/billing/free-month-server";
 import { runNightlyInsights } from "@/lib/intelligence/nightly";
 import { runFeedbackRequests } from "@/lib/feedback/jobs";
+import { runPackageJobs } from "@/lib/packages/jobs";
 
 /** Phase 19 hardening — a plain `!==` string comparison on a secret token
  * leaks timing information proportional to how many leading characters
@@ -80,7 +81,12 @@ export async function POST(request: Request) {
       console.error("[automations/run] Feedback requests failed.", err instanceof Error ? err.message : err);
       return null;
     });
+    const packages = await runPackageJobs(supabase).catch((err) => {
+      console.error("[automations/run] Package jobs failed.", err instanceof Error ? err.message : err);
+      return null;
+    });
     const summary = {
+      packages,
       feedback,
       freeMonth,
       walletReminders,
