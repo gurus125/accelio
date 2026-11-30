@@ -187,6 +187,8 @@ export interface DayEndReport {
   new_customers: number;
   returning_customers: number;
   guest_bills: number;
+  /** 0038: bills paid part cash / part UPI / part card (each part is in its own column). */
+  split_bills?: number;
   /** Milestone 4 (present once migration 0022 is applied). */
   total_collected?: number;
   wallet_used?: number;

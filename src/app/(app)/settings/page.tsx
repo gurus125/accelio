@@ -1,7 +1,7 @@
 import { DemoSalonCard } from "@/components/settings/demo-salon-card";
 import { ScreenLanguageCard } from "@/components/settings/screen-language-card";
 import { isScreenLanguage } from "@/lib/i18n/ui-labels";
-import { FileText, Gift, Landmark, Scissors, Store, MessageCircle, Database, Bell, CreditCard, Server, UserCircle, Wrench, Globe, Zap, CalendarClock } from "lucide-react";
+import { FileText, Gift, Landmark, QrCode, Scissors, Store, MessageCircle, Database, Bell, CreditCard, Server, UserCircle, Wrench, Globe, Zap, CalendarClock } from "lucide-react";
 import { headers } from "next/headers";
 import { TopBar } from "@/components/layout/topbar";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -20,6 +20,7 @@ import { listMessageTemplates } from "@/lib/templates/queries";
 import { listServices, listStaff } from "@/lib/counter/queries";
 import { ServicesCard } from "@/components/settings/services-card";
 import { GstCard } from "@/components/settings/gst-card";
+import { UpiCard } from "@/components/settings/upi-card";
 import { getBillingSnapshotForBusiness } from "@/lib/billing/subscription";
 import { planAllowsGst } from "@/lib/gst/queries";
 import { defaultSac } from "@/lib/gst/tax";
@@ -224,6 +225,23 @@ export default async function SettingsPage() {
             </CardHeader>
             <CardContent>
               <ServicesCard salonType={business.salon_type ?? null} services={services} />
+            </CardContent>
+          </Card>
+        )}
+
+        {isSupabaseConfigured && business && (
+          <Card id="upi">
+            <CardHeader className="flex-row items-center gap-3 space-y-0">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-success-50 text-success-600">
+                <QrCode className="h-4 w-4" />
+              </div>
+              <div>
+                <CardTitle>UPI QR at the counter</CardTitle>
+                <CardDescription>The customer scans; the bill amount is already filled in. No typing, no wrong amounts.</CardDescription>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <UpiCard initial={business.upi_id ?? null} />
             </CardContent>
           </Card>
         )}

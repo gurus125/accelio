@@ -5,10 +5,8 @@ import { isSupabaseConfigured } from "@/lib/config";
 import { getBusinessForCurrentUser } from "@/lib/business/queries";
 import { listServices, listStaff } from "@/lib/counter/queries";
 import { buttonVariants } from "@/components/ui/button";
-import { getBusinessInsight } from "@/lib/intelligence/queries";
 import { getBillingSnapshotForBusiness } from "@/lib/billing/subscription";
 import { gstMode, gstSetupProblem, planAllowsGst } from "@/lib/gst/queries";
-import { expectedToday, type ExpectedCustomer } from "@/lib/intelligence/expected";
 
 export const dynamic = "force-dynamic";
 
@@ -45,13 +43,8 @@ export default async function CounterPage({ searchParams }: { searchParams: { pr
     getBillingSnapshotForBusiness(business.id).catch(() => null),
   ]);
   const gstReady = !gstSetupProblem(business) && planAllowsGst(snapshot);
-  // Accelio Intelligence: regulars likely to walk in today (tap instead of typing).
-  let expected: ExpectedCustomer[] = [];
-  try {
-    expected = expectedToday((await getBusinessInsight(business)).customers);
-  } catch {
-    expected = []; // never block the counter
-  }
+  // "Expected today" (Accelio Intelligence) loads on the phone after the
+  // counter is showing, so opening the counter never waits for it.
 
   return (
     <>
@@ -79,7 +72,8 @@ export default async function CounterPage({ searchParams }: { searchParams: { pr
           rewardValue: Number(business.stamp_reward_value ?? 0),
         }}
         sendWhatsAppBills={business.send_whatsapp_bills !== false}
-        expected={expected}
+        businessId={business.id}
+        upiId={business.upi_id ?? null}
       />
     </>
   );
