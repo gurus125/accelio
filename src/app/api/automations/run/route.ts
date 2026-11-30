@@ -4,7 +4,8 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { runSchedulerTick } from "@/lib/automations/scheduler";
 import { runWalletExpiryReminders } from "@/lib/counter/wallet-reminders";
-import { runOwnerNotifications } from "@/lib/owner/notifications";
+import { runOwnerNotifications, sendOwnerFreeText } from "@/lib/owner/notifications";
+import { runFreeMonthJobs } from "@/lib/billing/free-month-server";
 import { runNightlyInsights } from "@/lib/intelligence/nightly";
 
 /** Phase 19 hardening — a plain `!==` string comparison on a secret token
@@ -69,7 +70,13 @@ export async function POST(request: Request) {
       console.error("[automations/run] Nightly insights failed.", err instanceof Error ? err.message : err);
       return null;
     });
+    // Free month: day-7/14/21/25 owner updates; unpaid free months back to Free.
+    const freeMonth = await runFreeMonthJobs(supabase, (business, text) => sendOwnerFreeText(business, text, supabase)).catch((err) => {
+      console.error("[automations/run] Free month jobs failed.", err instanceof Error ? err.message : err);
+      return null;
+    });
     const summary = {
+      freeMonth,
       walletReminders,
       owner,
       insights,

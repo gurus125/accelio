@@ -253,6 +253,8 @@ export interface SubscriptionRow {
   status: SubscriptionStatus;
   trial_started_at: string | null;
   trial_ends_at: string | null;
+  /** Migration 0036: when the free month was armed (once per business). */
+  trial_used_at?: string | null;
   current_period_start: string | null;
   current_period_end: string | null;
   cancel_at_period_end: boolean;

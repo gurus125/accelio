@@ -30,6 +30,8 @@ import { loadUnusualAlerts } from "@/lib/intelligence/owner-queries";
 import { UnusualAlertsCard } from "@/components/insights/owner-cards";
 import { RealLosingCard } from "@/components/proof/real-losing-card";
 import { GettingStartedCard } from "@/components/help/getting-started-card";
+import { FreeMonthCard } from "@/components/billing/free-month-card";
+import { loadFreeMonthView } from "@/lib/billing/free-month-server";
 import { FirstTour } from "@/components/help/first-tour";
 import { InstallApp } from "@/components/help/install-app";
 import { gettingStartedSteps } from "@/lib/help/getting-started";
@@ -101,6 +103,7 @@ export default async function DashboardPage() {
   const role = await getCurrentRole();
   let todaysDigest: TodaysDigest | null = null;
   const alerts = role === "owner" ? await loadUnusualAlerts(business).catch(() => []) : [];
+  const freeMonth = role === "owner" ? await loadFreeMonthView(business, createClient()).catch(() => null) : null;
   const setupSteps = role === "owner" ? gettingStartedSteps(await loadSetupState(business).catch(() => ({ salonTypeSet: true, services: 1, staff: 1, bills: 1, whatsappConnected: true, remindersSent: 1 }))) : [];
   if (role === "owner") {
     const { data: digestRow } = await createClient()
@@ -139,6 +142,18 @@ export default async function DashboardPage() {
       <div className="flex-1 space-y-8 p-4 sm:p-8">
         {role === "owner" && <FirstTour />}
         <InstallApp />
+        {freeMonth && (
+          <FreeMonthCard
+            {...freeMonth}
+            actions={
+              freeMonth.phase === "active" || freeMonth.endedOnFree ? (
+                <Link href="/billing" className="inline-flex min-h-12 items-center justify-center rounded-xl bg-brand-600 px-5 font-semibold text-white">
+                  Keep reminders on
+                </Link>
+              ) : null
+            }
+          />
+        )}
         {setupSteps.length > 0 && <GettingStartedCard steps={setupSteps} />}
         <UnusualAlertsCard alerts={alerts} />
         {role === "owner" && insight && <RealLosingCard data={realNumber(insight.daily ?? [], insight.customers)} />}

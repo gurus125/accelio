@@ -22,9 +22,12 @@ import { UsageBar } from "@/components/billing/usage-bar";
 import { PlanCheckoutButton } from "@/components/billing/plan-checkout-button";
 import { CancelSubscriptionButton } from "@/components/billing/cancel-subscription-button";
 import type { SubscriptionStatus } from "@/types/database";
+import { createClient } from "@/lib/supabase/server";
+import { FreeMonthCard } from "@/components/billing/free-month-card";
+import { loadFreeMonthView } from "@/lib/billing/free-month-server";
 
 const STATUS_LABEL: Record<SubscriptionStatus, string> = {
-  trial: "Free trial",
+  trial: "Free month",
   active: "Active",
   past_due: "Payment issue",
   cancelled: "Cancelled",
@@ -117,7 +120,9 @@ export default async function BillingPage() {
     sumTopUpMessagesSince(membership.business.id, periodStart),
   ]);
 
-  const otherPlans = PLAN_ORDER.filter((id) => id !== snapshot.plan.id).map((id) => PLANS[id]);
+  const freeMonth = await loadFreeMonthView(membership.business, createClient()).catch(() => null);
+  const inFreeMonth = snapshot.effectiveStatus === "trial";
+  const otherPlans = PLAN_ORDER.filter((id) => (inFreeMonth ? id === "free" : id !== snapshot.plan.id)).map((id) => PLANS[id]);
   const isPaid = Boolean(snapshot.subscription.provider_subscription_id);
   const canManage = snapshot.effectiveStatus !== "cancelled" && snapshot.effectiveStatus !== "expired";
 
@@ -125,6 +130,19 @@ export default async function BillingPage() {
     <>
       <TopBar title="Billing" subtitle={`${snapshot.plan.name} plan · ${STATUS_LABEL[snapshot.effectiveStatus]}`} />
       <div className="mx-auto w-full max-w-2xl flex-1 space-y-6 p-4 sm:p-8">
+        {freeMonth && (
+          <FreeMonthCard
+            {...freeMonth}
+            actions={
+              freeMonth.phase === "active" || freeMonth.phase === "ready" || freeMonth.endedOnFree ? (
+                <div className="space-y-2">
+                  <PlanCheckoutButton planId="starter" planName={PLANS.starter.name} label={`Keep it: ${PLANS.starter.name} — ${formatPlanPrice(PLANS.starter)}/month`} />
+                  <PlanCheckoutButton planId="growth" planName={PLANS.growth.name} variant="secondary" label={`${PLANS.growth.name} — ${formatPlanPrice(PLANS.growth)}/month`} />
+                </div>
+              ) : null
+            }
+          />
+        )}
         {snapshot.effectiveStatus === "past_due" && (
           <Card className="border-warning-200 bg-warning-50/50 p-4">
             <p className="text-sm font-medium text-warning-700">There&apos;s a problem with your last payment.</p>
@@ -153,7 +171,7 @@ export default async function BillingPage() {
                 <CardDescription>
                   {formatPlanPrice(snapshot.plan)} / month
                   {snapshot.effectiveStatus === "trial" && snapshot.trialDaysRemaining !== null
-                    ? ` · ${snapshot.trialDaysRemaining} day${snapshot.trialDaysRemaining === 1 ? "" : "s"} left in trial`
+                    ? ` · ${snapshot.trialDaysRemaining} day${snapshot.trialDaysRemaining === 1 ? "" : "s"} left in your free month`
                     : ""}
                   {snapshot.subscription.cancel_at_period_end && snapshot.subscription.current_period_end
                     ? ` · Ends ${new Date(snapshot.subscription.current_period_end).toLocaleDateString()}`

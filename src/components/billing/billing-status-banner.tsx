@@ -22,8 +22,8 @@ export async function BillingStatusBanner({ businessId, isOwner }: { businessId:
   if (snapshot.effectiveStatus === "trial" && snapshot.trialDaysRemaining !== null && snapshot.trialDaysRemaining <= TRIAL_WARNING_THRESHOLD_DAYS) {
     message =
       snapshot.trialDaysRemaining === 0
-        ? "Your free trial ends today."
-        : `Your free trial ends in ${snapshot.trialDaysRemaining} day${snapshot.trialDaysRemaining === 1 ? "" : "s"}.`;
+        ? "Your free month ends today. Keep reminders on in Billing."
+        : `Your free month ends in ${snapshot.trialDaysRemaining} day${snapshot.trialDaysRemaining === 1 ? "" : "s"}.`;
   } else if (snapshot.effectiveStatus === "past_due") {
     message = "There's a problem with your last payment.";
   } else if (snapshot.effectiveStatus === "cancelled" || snapshot.effectiveStatus === "expired") {

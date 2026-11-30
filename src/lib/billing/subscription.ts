@@ -13,6 +13,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { SubscriptionRow, SubscriptionStatus } from "@/types/database";
 import { DEFAULT_PLAN_ID, getPlan, type PlanId } from "./plans";
 import type { BillingSnapshot } from "./types";
+import { FREE_MONTH_TOTAL_CAP, freeMonthDaysLeft, freeMonthPhase } from "./free-month";
 import { requireBusinessForCurrentUser } from "@/lib/business/queries";
 
 /**
@@ -84,6 +85,24 @@ export function computeEffectiveStatus(subscription: SubscriptionRow, now: Date 
 }
 
 function toSnapshot(subscription: SubscriptionRow, now: Date): BillingSnapshot {
+  // The free month: Growth with its own message cap while it runs, and
+  // straight back to Free (not "expired") the moment it's over unpaid, so
+  // billing and customers keep working with no gap.
+  if (subscription.status === "trial") {
+    const phase = freeMonthPhase(subscription, now);
+    if (phase === "used") {
+      return { subscription, plan: getPlan("free"), effectiveStatus: "active", trialDaysRemaining: null, isInGoodStanding: true };
+    }
+    const growth = getPlan("growth");
+    return {
+      subscription,
+      plan: { ...growth, limits: { ...growth.limits, maxWhatsappMessagesPerMonth: FREE_MONTH_TOTAL_CAP } },
+      effectiveStatus: "trial",
+      // While waiting for the first reminder there's no countdown yet.
+      trialDaysRemaining: phase === "active" ? freeMonthDaysLeft(subscription, now) : null,
+      isInGoodStanding: true,
+    };
+  }
   const effectiveStatus = computeEffectiveStatus(subscription, now);
   const trialDaysRemaining =
     effectiveStatus === "trial" && subscription.trial_ends_at

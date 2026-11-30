@@ -237,6 +237,16 @@ exact text that will go out, and why.
 - **Printable counter card**: `/help/counter-card`, an A4 sheet "Bill in 10 seconds" in 3 pictures with English/Hindi/Bengali labels and a QR code to the videos.
 - **Photos**: `docs/photo-shot-list.md` has the shot list and a permission note in 3 languages. `npm run optimize:photos` turns photos in `public/marketing/photos` into light `.webp` files (1200 px, ~100 KB); the site shows a soft placeholder while they load.
 
+## Free month of reminders
+
+- **Start it**: owners tap "Start my free month" (dashboard or Billing). The subscription becomes Growth in status "trial" (migration `0036`, `src/lib/billing/free-month.ts`). No card or UPI.
+- **The 30 days start with the first reminder**, not at signup (WhatsApp setup can take days). If no reminder goes out within 21 days, it ends unused. Until then the card lists what to do first: add regulars with last-visit dates, connect WhatsApp, send the first reminders.
+- **Caps**: 300 reminders/offers and 900 WhatsApp messages in all (bills included), so a free month costs us under about ₹500.
+- **One free month per business and per WhatsApp number** (`free_month_claims`): a number that already had one with another salon goes straight to Free.
+- **Owner updates** on days 7, 14 and 21 ("this week 6 customers came back after reminders: Riya, Ankit, Puja… ₹2,100 (estimated)") and day 25 ("In 25 days Accelio brought back 18 customers, about ₹6,300. Keep it for ₹699 a month: <link>") in the owner's message language, sent by the scheduler between 9am and 9pm (`free_month_updates` records them). They're free text, so they reach the owner inside the 24-hour WhatsApp window; the same results always show on the dashboard and Billing. Set `NEXT_PUBLIC_APP_URL` for the link (Vercel falls back to the production domain).
+- **Keep it**: Billing shows the results with "Keep it: Starter" and Growth buttons (normal Razorpay checkout).
+- **When it ends unpaid**: the salon is on Free automatically (the billing snapshot treats an ended free month as Free at once; the scheduler also writes it). Billing and every customer stay; reminders stop; nothing is deleted.
+
 ## Easy to use for staff who read little English
 
 - **Their language first** (Settings → Screen language, migration `0035`): with Hindi or Bengali chosen, the owner can show it big with small English underneath ("নতুন বিল" / New bill). English-first stays the default.
@@ -275,6 +285,8 @@ The public homepage (`src/app/page.tsx`, sections in `src/components/marketing/h
 - **Customer export**: Customers → "Export CSV" (owners) downloads the salon's customer list.
 
 ## Environment variables
+
+`NEXT_PUBLIC_APP_URL` (optional): your public address (e.g. `https://accelio.in`) for links inside WhatsApp messages.
 
 `NEXT_PUBLIC_SUPPORT_WHATSAPP` (optional): your support WhatsApp number for the "Stuck? WhatsApp us" button (or set `SITE.whatsapp` in `src/lib/site-config.ts`).
 

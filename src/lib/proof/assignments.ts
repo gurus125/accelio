@@ -9,6 +9,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { chunk } from "@/lib/supabase/paginate";
 import { assignReminderGroup, clampHoldoutPercent, dueEpisodeKey, type ReminderGroup } from "./holdout";
 import type { BusinessRow } from "@/types/database";
+import { maybeStartFreeMonthClock } from "@/lib/billing/free-month-server";
 
 export interface DueEpisode {
   customerId: string;
@@ -92,6 +93,8 @@ export async function markReminderSent(businessId: string, customerId: string, a
     .is("messaged_at", null)
     .lte("assigned_at", at.toISOString());
   if (error) console.error("[proof] Couldn't record reminder on assignment.", error.message);
+  // The first reminder starts the salon's free month (if it's armed and waiting).
+  await maybeStartFreeMonthClock(businessId, at);
 }
 
 /** True when the customer is held back for their current due episode. */

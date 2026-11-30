@@ -267,7 +267,8 @@ export async function changePlan(planId: string): Promise<ChangePlanResult> {
   // still be sitting on that same `plan_id` in the row — clicking it
   // again there is a reactivation, not a no-op, and falls through to a
   // fresh checkout below rather than being rejected.
-  if (snapshot.subscription.plan_id === planId && (planId === "free" || snapshot.isInGoodStanding)) {
+  // During the free month the row already says Growth: choosing Growth (or Starter) is a real checkout, not a no-op.
+  if (snapshot.subscription.plan_id === planId && snapshot.effectiveStatus !== "trial" && (planId === "free" || snapshot.isInGoodStanding)) {
     return { error: "You're already on this plan." };
   }
 
