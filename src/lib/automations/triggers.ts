@@ -10,10 +10,9 @@
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { calculateOpportunities, groupEventsByCustomer } from "@/lib/opportunities/calculate";
-import { listServiceBaselines } from "@/lib/opportunities/baselines";
+import { opportunitiesFromInsights } from "@/lib/opportunities/calculate";
+import { analyzeBusiness } from "@/lib/intelligence/business";
 import type { OpportunityType } from "@/lib/opportunities/types";
-import { listCustomers, listEventsForBusiness } from "@/lib/customers/queries";
 import { listLeadsForBusiness } from "@/lib/leads/queries";
 import { findDueRecurringSchedules, periodKeyForRecurringSchedule } from "@/lib/recurring-schedules/queries";
 import type { BusinessRow, CustomerRow } from "@/types/database";
@@ -21,7 +20,7 @@ import type { CustomerConsentFields } from "@/lib/consent";
 import { DEFAULT_BUSINESS_TIMEZONE, getBusinessTimeZone } from "@/lib/dates";
 import { assignDueGroups } from "@/lib/proof/assignments";
 import { getOutreachContextForBusiness } from "@/lib/recommendations/utils";
-import { loadBusinessInsight } from "@/lib/intelligence/queries";
+import { loadBusinessInsight, loadIntelInputs } from "@/lib/intelligence/queries";
 import { pickReminders } from "@/lib/intelligence/reminders";
 import type { AutomationCandidate, AutomationType } from "./types";
 
@@ -85,14 +84,10 @@ export async function findOpportunityBasedCandidates(
     return findIntelligentReminderCandidates(opportunityType, business, supabase, now);
   }
 
-  const [customers, events, serviceBaselines] = await Promise.all([
-    listCustomers(business.id, supabase),
-    listEventsForBusiness(business.id, supabase),
-    listServiceBaselines(business.id, supabase),
-  ]);
-  const eventsByCustomer = groupEventsByCustomer(events);
-  const opportunities = calculateOpportunities(customers, eventsByCustomer, business, serviceBaselines, now);
-  const customerById = new Map(customers.map((c) => [c.id, c]));
+  const inputs = await loadIntelInputs(business, { supabase, now });
+  const analysed = analyzeBusiness({ customers: inputs.customers, visits: inputs.visits, ctx: inputs.ctx });
+  const opportunities = opportunitiesFromInsights(analysed.customers);
+  const customerById = new Map(inputs.customerRows.map((c) => [c.id, c]));
 
   // Only follow-up remains here: due reminders go through Accelio
   // Intelligence above (with the hold-back group).

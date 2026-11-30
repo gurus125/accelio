@@ -283,7 +283,10 @@ assertTrue(
     visitEvent("cust-b", daysAgo(40)), // 40 days since last visit
   ];
   const opportunity = calculateOpportunityForCustomer(customer, events, GENERIC_BUSINESS, NO_BASELINES, NOW);
-  assertEqual(opportunity, null, "14. Customer B - 45-day pattern, 40 days since -> not due yet, no opportunity");
+  assertTrue(
+    opportunity === null || (opportunity.type !== "inactive" && opportunity.type !== "high_value_inactive"),
+    "14. Customer B - 45-day pattern, 40 days since -> not treated as lapsed"
+  );
 }
 
 // ---------------------------------------------------------------------
@@ -409,170 +412,91 @@ function inboundEntry(timestamp: Date): TimelineEntry {
 
 
 // ---------------------------------------------------------------------
-// 18-27: the tiered-intelligence opportunity engine overhaul — the 3-visit
-// gate is gone, replaced by a business/service baseline hierarchy that
-// only ever fills in for missing/weak personal history, never overriding
-// a strong one. Mirrors the acceptance tests from the spec this overhaul
-// implements.
+// 18-25: opportunities now come from Accelio Intelligence (one engine).
+// These check the translation into the opportunity shape the screens use.
 // ---------------------------------------------------------------------
 
-// 18. Brand-new customer, first-ever visit, business-defined baseline
-// configured -> a legitimate opportunity fires from visit #1, using the
-// baseline (source: business_baseline). This is the core "useful from the
-// first visit" acceptance test.
+// 18. First-ever visit + the owner's own return days -> a reminder from visit #1.
 {
   const customer = makeCustomer({ id: "cust-rahul-1" });
   const events = [visitEvent("cust-rahul-1", daysAgo(35), 500, "Haircut")];
-  const opportunity = calculateOpportunityForCustomer(
-    customer,
-    events,
-    GENERIC_BUSINESS,
-    [makeBaseline("Haircut", 30)],
-    NOW
-  );
-  assertTrue(opportunity !== null, "18a. First-ever visit + configured baseline -> an opportunity fires");
+  const opportunity = calculateOpportunityForCustomer(customer, events, GENERIC_BUSINESS, [makeBaseline("Haircut", 30)], NOW);
+  assertTrue(opportunity !== null, "18a. First visit + owner's return days -> an opportunity fires");
   if (opportunity) {
-    assertEqual(opportunity.source, "business_baseline", "18b. Source is business_baseline, not a personal pattern");
-    assertEqual(opportunity.type, "service_reminder", "18c. 35 days since (baseline 30, overdue at 37.5) -> approaching, not yet overdue");
+    assertEqual(opportunity.source, "business_baseline", "18b. Source is the salon's/owner's number, not a personal pattern");
+    assertEqual(opportunity.type, "service_reminder", "18c. Names a service reminder");
     assertEqual(opportunity.service, "Haircut", "18d. Opportunity names the specific service");
   }
 }
 
-// 19. Brand-new customer, first visit, NO configured baseline and no
-// recognizable built-in default (unrecognized service, excluded business
-// type) -> Accelio must NOT manufacture an opportunity.
+// 19. The owner's number moves the answer: same history, 30 vs 90 return days.
 {
-  const customer = makeCustomer({ id: "cust-boutique-1" });
-  const events = [visitEvent("cust-boutique-1", daysAgo(60), 500, "Bespoke Tailoring Consultation")];
-  const opportunity = calculateOpportunityForCustomer(
-    customer,
-    events,
-    makeBusiness({ business_type: "Boutique" }),
-    NO_BASELINES,
-    NOW
-  );
-  assertEqual(opportunity, null, "19. No baseline, no personal pattern, retail-excluded business type -> no opportunity");
+  const customer = makeCustomer({ id: "cust-owner-days" });
+  const events = [visitEvent("cust-owner-days", daysAgo(40), 500, "Facial")];
+  const short = calculateOpportunityForCustomer(customer, events, GENERIC_BUSINESS, [makeBaseline("Facial", 30)], NOW);
+  const long = calculateOpportunityForCustomer(customer, events, GENERIC_BUSINESS, [makeBaseline("Facial", 90)], NOW);
+  assertTrue(short !== null, "19a. 40 days since with a 30-day setting -> due");
+  assertEqual(long, null, "19b. 40 days since with a 90-day setting -> not due yet");
 }
 
-// 20. Weak personal history (exactly 2 visits -> one real observed gap),
-// NO baseline configured -> the single observed gap is used directly.
+// 20. Two visits -> their one gap is blended with what's normal.
 {
-  const customer = makeCustomer({ id: "cust-weak-nobaseline" });
+  const customer = makeCustomer({ id: "cust-weak" });
   const events = [
-    visitEvent("cust-weak-nobaseline", daysAgo(84), 500, "Consulting Session"),
-    visitEvent("cust-weak-nobaseline", daysAgo(44), 500, "Consulting Session"), // 40-day gap, 44 days since
+    visitEvent("cust-weak", daysAgo(84), 500, "Haircut"),
+    visitEvent("cust-weak", daysAgo(44), 500, "Haircut"),
   ];
   const opportunity = calculateOpportunityForCustomer(customer, events, GENERIC_BUSINESS, NO_BASELINES, NOW);
-  assertTrue(opportunity !== null, "20a. Weak personal history with no baseline still produces a real signal");
-  if (opportunity) {
-    assertEqual(opportunity.source, "personal_pattern", "20b. No baseline to lean on -> uses the observed gap directly");
-    assertEqual(opportunity.type, "service_reminder", "20c. 44 days since a 40-day observed gap -> approaching");
-  }
+  assertTrue(opportunity !== null, "20a. 44 days since a ~40-day haircut rhythm -> due");
+  if (opportunity) assertEqual(opportunity.source, "personal_with_baseline_support", "20b. One gap of their own, supported by the standard cycle");
 }
 
-// 21. Weak personal history (2 visits, a THIN and very different gap) with
-// a baseline configured -> the baseline remains the operative number, per
-// "never mathematically blend" — this is the strongest possible check that
-// the code isn't averaging (30+50)/2.
+// 21. Many visits -> their own rhythm wins over a very different owner setting.
 {
-  const customer = makeCustomer({ id: "cust-weak-withbaseline" });
-  const events = [
-    visitEvent("cust-weak-withbaseline", daysAgo(82), 500, "Haircut"),
-    visitEvent("cust-weak-withbaseline", daysAgo(32), 500, "Haircut"), // 50-day gap, 32 days since
-  ];
-  const opportunity = calculateOpportunityForCustomer(
-    customer,
-    events,
-    GENERIC_BUSINESS,
-    [makeBaseline("Haircut", 30)],
-    NOW
-  );
-  // If the code wrongly used the weak personal gap (50) instead of the
-  // baseline (30), 32 days since wouldn't even clear the "approaching"
-  // threshold (32 < 50) and this would incorrectly be null.
-  assertTrue(opportunity !== null, "21a. Baseline (30d), not the thin personal gap (50d), is used -> 32 days since clears it");
-  if (opportunity) {
-    assertEqual(opportunity.source, "personal_with_baseline_support", "21b. Source reflects thin personal history supported by a baseline");
-  }
+  const customer = makeCustomer({ id: "cust-strong" });
+  const events = [0, 1, 2, 3, 4, 5].map((i) => visitEvent("cust-strong", daysAgo(20 + i * 44), 500, "Haircut"));
+  const opportunity = calculateOpportunityForCustomer(customer, events, GENERIC_BUSINESS, [makeBaseline("Haircut", 15)], NOW);
+  assertEqual(opportunity, null, "21. 20 days into their own 44-day rhythm -> not due, despite a 15-day owner setting");
 }
 
-// 22. Strong personal history (3+ visits) overrides a very different
-// baseline entirely -> "a customer's own pattern eventually overrides a
-// generic baseline."
-{
-  const customer = makeCustomer({ id: "cust-strong-overrides" });
-  const events = [
-    visitEvent("cust-strong-overrides", daysAgo(50 + 44 + 44), 500, "Haircut"),
-    visitEvent("cust-strong-overrides", daysAgo(50 + 44), 500, "Haircut"),
-    visitEvent("cust-strong-overrides", daysAgo(50), 500, "Haircut"), // ~44-day personal average, 50 days since
-  ];
-  const opportunity = calculateOpportunityForCustomer(
-    customer,
-    events,
-    GENERIC_BUSINESS,
-    [makeBaseline("Haircut", 30)], // very different from the ~44-day personal pattern
-    NOW
-  );
-  assertTrue(opportunity !== null, "22a. Strong personal pattern produces an opportunity");
-  if (opportunity) {
-    assertEqual(opportunity.source, "personal_pattern", "22b. Strong personal history is used, not the baseline");
-    // If the 30-day baseline had wrongly been used instead of the ~44-day
-    // personal average, 50 days since would already be overdue (30*1.25 =
-    // 37.5), not merely approaching (44*1.25 = 55).
-    assertEqual(opportunity.type, "service_reminder", "22c. Judged against the customer's OWN ~44-day pattern, not the 30-day baseline");
-  }
-}
-
-// 23. Different services for the same customer are tracked independently
-// -- an overdue haircut pattern must not be diluted or overridden by an
-// unrelated, recent facial visit.
+// 22. Different services are tracked separately: an overdue haircut isn't hidden by a recent facial.
 {
   const customer = makeCustomer({ id: "cust-multiservice" });
   const events = [
     visitEvent("cust-multiservice", daysAgo(40 + 30 + 30), 500, "Haircut"),
     visitEvent("cust-multiservice", daysAgo(40 + 30), 500, "Haircut"),
-    visitEvent("cust-multiservice", daysAgo(40), 500, "Haircut"), // ~30-day pattern, 40 days since -> overdue
-    visitEvent("cust-multiservice", daysAgo(10), 800, "Facial"), // one recent, unrelated facial visit
+    visitEvent("cust-multiservice", daysAgo(40), 500, "Haircut"),
+    visitEvent("cust-multiservice", daysAgo(10), 800, "Facial"),
   ];
   const opportunity = calculateOpportunityForCustomer(customer, events, GENERIC_BUSINESS, NO_BASELINES, NOW);
-  assertTrue(opportunity !== null, "23a. The overdue haircut pattern still produces an opportunity");
+  assertTrue(opportunity !== null, "22a. The overdue haircut still produces an opportunity");
   if (opportunity) {
-    assertEqual(opportunity.service, "Haircut", "23b. Surfaces the haircut opportunity, not the unrelated recent facial");
-    assertEqual(opportunity.type, "due_to_return", "23c. Correctly overdue by the haircut-only pattern");
-    assertEqual(opportunity.visitCount, 3, "23d. visitCount reflects the haircut bucket only (3), not all 4 events");
-    assertEqual(opportunity.daysSinceLastVisit, 40, "23e. daysSinceLastVisit is the haircut bucket's own value, not the facial's");
+    assertEqual(opportunity.service, "Haircut", "22b. Surfaces the haircut, not the recent facial");
+    assertEqual(opportunity.type, "service_reminder", "22c. A service reminder for the haircut");
+    assertEqual(opportunity.visitCount, 4, "22d. visitCount counts visits (days), all services");
   }
 }
 
-// 24. A business-type generic default applies even for untagged/no-service
-// visits, when the business type matches a recognized category.
+// 23. A big spender who has gone quiet is flagged as such.
 {
-  const customer = makeCustomer({ id: "cust-garage" });
-  const events = [visitEvent("cust-garage", daysAgo(95), 1200, null)];
-  const opportunity = calculateOpportunityForCustomer(
-    customer,
-    events,
-    makeBusiness({ business_type: "Garage - Car Repair" }),
-    NO_BASELINES,
-    NOW
-  );
-  assertTrue(opportunity !== null, "24a. Untagged visit at a recognized business type still gets a baseline");
-  if (opportunity) {
-    assertEqual(opportunity.source, "business_baseline", "24b. Source is the business-type generic default");
-    assertEqual(opportunity.service, null, "24c. General/untagged bucket has no service name");
-  }
-}
-
-// 25. A built-in service-specific default applies independent of business
-// type (even when business_type is null/unset).
-{
-  const customer = makeCustomer({ id: "cust-facial-default" });
-  const events = [visitEvent("cust-facial-default", daysAgo(50), 900, "Facial")];
+  const customer = makeCustomer({ id: "cust-big" });
+  const events = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => visitEvent("cust-big", daysAgo(200 + i * 25), 1500, "Hair colour"));
   const opportunity = calculateOpportunityForCustomer(customer, events, GENERIC_BUSINESS, NO_BASELINES, NOW);
-  assertTrue(opportunity !== null, "25a. Built-in facial default (45d) applies even with no business type set");
-  if (opportunity) {
-    assertEqual(opportunity.source, "business_baseline", "25b. First visit -> baseline-sourced");
-  }
+  assertEqual(opportunity?.type, "high_value_inactive", "23. ₹12,000 regular, gone 200 days -> big spender gone quiet");
+}
+
+// 24. A first-timer a week later gets a gentle follow-up.
+{
+  const customer = makeCustomer({ id: "cust-first" });
+  const events = [visitEvent("cust-first", daysAgo(7), 600, "Hair spa")];
+  const opportunity = calculateOpportunityForCustomer(customer, events, GENERIC_BUSINESS, NO_BASELINES, NOW);
+  assertEqual(opportunity?.type, "follow_up", "24. First visit 7 days ago -> follow-up");
+}
+
+// 25. No visits -> nothing.
+{
+  const customer = makeCustomer({ id: "cust-none" });
+  assertEqual(calculateOpportunityForCustomer(customer, [], GENERIC_BUSINESS, NO_BASELINES, NOW), null, "25. No visits -> no opportunity");
 }
 
 // 26-27. Recurring schedule anniversary math (calendar-anchored triggers,

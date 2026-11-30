@@ -9,7 +9,8 @@
     "lint": "next lint",
     "test": "node scripts/run-tests.js",
     "record:marketing": "node scripts/record-marketing-media.mjs",
-    "bench:intelligence": "tsc -p tsconfig.tests.json && TEST_BUILD_DIR=.test-build node -r ./.test-alias-register.js .test-build/scripts/bench-intelligence.js"
+    "bench:intelligence": "tsc -p tsconfig.tests.json && TEST_BUILD_DIR=.test-build node -r ./.test-alias-register.js .test-build/scripts/bench-intelligence.js",
+    "backtest": "tsc -p tsconfig.tests.json && TEST_BUILD_DIR=.test-build node -r ./.test-alias-register.js .test-build/scripts/bench-backtest.js"
   },
   "dependencies": {
     "@sentry/nextjs": "8.55.0",

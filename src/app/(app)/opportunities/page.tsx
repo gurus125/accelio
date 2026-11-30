@@ -5,10 +5,8 @@ import { OpportunitiesContent } from "@/components/opportunities/opportunities-c
 import { RealOpportunitiesContent } from "@/components/opportunities/real-opportunities-content";
 import { isSupabaseConfigured } from "@/lib/config";
 import { getBusinessForCurrentUser } from "@/lib/business/queries";
-import { listCustomers, listEventsForBusiness } from "@/lib/customers/queries";
-import { calculateOpportunities, groupEventsByCustomer } from "@/lib/opportunities/calculate";
-import { listServiceBaselines } from "@/lib/opportunities/baselines";
-import { computeVisitPattern } from "@/lib/opportunities/stats";
+import { opportunitiesFromInsights } from "@/lib/opportunities/calculate";
+import { getBusinessInsight } from "@/lib/intelligence/queries";
 
 export default async function OpportunitiesPage() {
   if (!isSupabaseConfigured) {
@@ -40,16 +38,9 @@ export default async function OpportunitiesPage() {
     );
   }
 
-  const [customers, events, serviceBaselines] = await Promise.all([
-    listCustomers(business.id),
-    listEventsForBusiness(business.id),
-    listServiceBaselines(business.id),
-  ]);
-  const eventsByCustomerId = groupEventsByCustomer(events);
-  const opportunities = calculateOpportunities(customers, eventsByCustomerId, business, serviceBaselines);
-  const hasEvaluableCustomers = customers.some(
-    (c) => computeVisitPattern(c.id, eventsByCustomerId.get(c.id) ?? []).visitCount > 0
-  );
+  const insight = await getBusinessInsight(business);
+  const opportunities = opportunitiesFromInsights(insight.customers);
+  const hasEvaluableCustomers = insight.customers.some((c) => c.occasions > 0);
 
   return (
     <>

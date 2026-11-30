@@ -1,9 +1,9 @@
 /**
  * Phase 12 — Daily Smart Recommendations. This module deliberately does
- * NOT compute who/why: `calculateOpportunities` (Phase 6) is the sole
- * source of truth for that, called here exactly as `/opportunities` and
- * the dashboard already call it — no second intelligence system, no AI
- * involved in deciding WHO to contact.
+ * NOT compute who/why: Accelio Intelligence (`src/lib/intelligence`) is
+ * the sole source of truth for that, read here exactly as `/opportunities`
+ * and the dashboard read it — no second engine, no AI involved in
+ * deciding WHO to contact.
  *
  * What this module adds on top of Phase 6:
  *  1. Excludes opportunities that shouldn't be re-surfaced today
@@ -13,15 +13,14 @@
  *  3. Caps the result to `MAX_DAILY_RECOMMENDATIONS` so the owner isn't
  *     overwhelmed, while reporting how many were eligible in total.
  *
- * Performance: exactly the same queries `/opportunities` already runs
- * (`listCustomers` + `listEventsForBusiness`, both a single query each),
- * plus the two batched queries in `utils.ts` — never one query per
- * customer.
+ * Performance: reuses the stored insight (or the one the caller already
+ * loaded), plus the two batched queries in `utils.ts` — never one query
+ * per customer.
  */
 
-import { listCustomers, listEventsForBusiness } from "@/lib/customers/queries";
-import { calculateOpportunities, groupEventsByCustomer } from "@/lib/opportunities/calculate";
-import { listServiceBaselines } from "@/lib/opportunities/baselines";
+import { opportunitiesFromInsights } from "@/lib/opportunities/calculate";
+import { getBusinessInsight } from "@/lib/intelligence/queries";
+import type { BusinessInsight } from "@/lib/intelligence/business";
 import { getRecommendedAction } from "@/lib/opportunities/recommended-action";
 import { normalizePhoneForWhatsApp, formatNormalizedPhoneForDisplay } from "@/lib/whatsapp/phone";
 import { getWhatsAppConnection } from "@/lib/whatsapp/queries";
@@ -40,23 +39,20 @@ const EMPTY_CONTEXT: OutreachContext = { lastQualifyingMessageAt: null, hasUnans
 
 export async function getDailyRecommendations(
   business: BusinessRow,
+  insight?: BusinessInsight,
   now: Date = new Date()
 ): Promise<DailyRecommendationsResult> {
   const businessId = business.id;
-  const [customers, events, outreachByCustomer, connection, serviceBaselines] = await Promise.all([
-    listCustomers(businessId),
-    listEventsForBusiness(businessId),
+  const [loaded, outreachByCustomer, connection] = await Promise.all([
+    insight ? Promise.resolve(insight) : getBusinessInsight(business, { now }),
     getOutreachContextForBusiness(businessId),
     getWhatsAppConnection(businessId),
-    listServiceBaselines(businessId),
   ]);
 
   const whatsappConnected = Boolean(isWhatsAppEnvConfigured && connection?.connection_status === "connected");
 
-  const eventsByCustomerId = groupEventsByCustomer(events);
-  // The exact same call `/opportunities` and the dashboard already make —
-  // the opportunity engine is untouched and unduplicated.
-  const opportunities: Opportunity[] = calculateOpportunities(customers, eventsByCustomerId, business, serviceBaselines, now);
+  // The same answers `/opportunities` and the dashboard show.
+  const opportunities: Opportunity[] = opportunitiesFromInsights(loaded.customers);
 
   // Milestone 6 — due customers in the hold-back group are never suggested
   // for a reminder (they're the baseline that proves reminders work).

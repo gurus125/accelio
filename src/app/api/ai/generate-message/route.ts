@@ -5,9 +5,8 @@ import { getBusinessForCurrentUser } from "@/lib/business/queries";
 import { getCustomer, listEventsForCustomer } from "@/lib/customers/queries";
 import { getLead } from "@/lib/leads/queries";
 import { describeLeadSource } from "@/lib/leads/labels";
-import { calculateOpportunityForCustomer } from "@/lib/opportunities/calculate";
-import { listServiceBaselines } from "@/lib/opportunities/baselines";
-import { computeVisitPattern } from "@/lib/opportunities/stats";
+import { opportunityFromInsight } from "@/lib/opportunities/calculate";
+import { refreshCustomerInsight } from "@/lib/intelligence/queries";
 import { getRecommendedAction } from "@/lib/opportunities/recommended-action";
 import { generateMessage, generateLeadMessage } from "@/lib/ai/generate-message";
 import { assertCanGenerateAiMessage, getAiGenerationReservationContext, reserveAiGeneration, releaseAiGeneration } from "@/lib/billing/limits";
@@ -165,16 +164,15 @@ export async function POST(request: Request) {
     }
 
     const events = await listEventsForCustomer(customer.id);
-    const serviceBaselines = await listServiceBaselines(business.id);
-    const opportunity = calculateOpportunityForCustomer(customer, events, business, serviceBaselines);
-    if (!opportunity) {
+    const insight = await refreshCustomerInsight(business, customer.id);
+    const opportunity = insight ? opportunityFromInsight(insight) : null;
+    if (!insight || !opportunity) {
       return NextResponse.json(
         { ok: false, error: "There's no current opportunity for this customer." },
         { status: 400 }
       );
     }
 
-    const pattern = computeVisitPattern(customer.id, events);
 
     // Milestone 2 — discreet mode: the AI never sees the service names
     // (they're redacted from the engine's explanation) and is told not to
@@ -191,10 +189,10 @@ export async function POST(request: Request) {
       },
       customer: {
         firstName: customer.name.split(" ")[0] || customer.name,
-        visitCount: pattern.visitCount,
-        daysSinceLastVisit: pattern.daysSinceLastVisit,
-        averageReturnDays: pattern.hasReliableReturnPattern ? pattern.averageReturnDays : null,
-        totalSpent: pattern.totalSpent,
+        visitCount: insight.occasions,
+        daysSinceLastVisit: insight.daysSince,
+        averageReturnDays: insight.occasions >= 3 && insight.cycle ? insight.cycle.days : null,
+        totalSpent: insight.totalSpent,
       },
       opportunity: {
         type: opportunity.type,

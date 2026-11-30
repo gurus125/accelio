@@ -12,9 +12,7 @@ import { getBusinessForCurrentUser, getCurrentRole } from "@/lib/business/querie
 import { createClient } from "@/lib/supabase/server";
 import { OwnerDigestCard, type TodaysDigest } from "@/components/owner/owner-digest-card";
 import type { OwnerNotificationRow } from "@/types/database";
-import { listCustomers, listEventsForBusiness } from "@/lib/customers/queries";
-import { calculateOpportunities, groupEventsByCustomer } from "@/lib/opportunities/calculate";
-import { listServiceBaselines } from "@/lib/opportunities/baselines";
+import { opportunityFromInsight } from "@/lib/opportunities/calculate";
 import { getDailyRecommendations } from "@/lib/recommendations/dailyRecommendations";
 import { TodaysRecommendations } from "@/components/recommendations/todays-recommendations";
 import { listLeadsForBusiness } from "@/lib/leads/queries";
@@ -26,7 +24,7 @@ import { getAutomationDashboardSummary } from "@/lib/automations/queries";
 import { addDaysToDateKey, businessDateKey, getBusinessTimeZone, zonedTimeToUtc } from "@/lib/dates";
 import { TodayPanel } from "@/components/dashboard/today-panel";
 import { getDayEndReport } from "@/lib/counter/queries";
-import { loadBusinessInsight } from "@/lib/intelligence/queries";
+import { getBusinessInsight } from "@/lib/intelligence/queries";
 import { expectedToday } from "@/lib/intelligence/expected";
 
 export default async function DashboardPage() {
@@ -58,32 +56,24 @@ export default async function DashboardPage() {
 
   const timeZone = getBusinessTimeZone(business);
   const todayKey = businessDateKey(new Date(), timeZone);
-  const [customers, events, dailyRecommendations, leads, automationsSummary, serviceBaselines, todayReport, insight] = await Promise.all([
-    listCustomers(business.id),
-    listEventsForBusiness(business.id),
-    getDailyRecommendations(business),
+  const insight = await getBusinessInsight(business).catch(() => null);
+  const [dailyRecommendations, leads, automationsSummary, todayReport] = await Promise.all([
+    getDailyRecommendations(business, insight ?? undefined),
     listLeadsForBusiness(business.id),
     getAutomationDashboardSummary(business.id, undefined, undefined, timeZone),
-    listServiceBaselines(business.id),
     getDayEndReport(
       business.id,
       zonedTimeToUtc(todayKey, "00:00", timeZone).toISOString(),
       zonedTimeToUtc(addDaysToDateKey(todayKey, 1), "00:00", timeZone).toISOString()
     ),
-    loadBusinessInsight(business).catch(() => null),
   ]);
   const leadFollowUps = buildLeadFollowUps(leads).slice(0, MAX_LEAD_FOLLOWUPS_SHOWN);
-  const eventsByCustomerId = groupEventsByCustomer(events);
-  const opportunities = calculateOpportunities(customers, eventsByCustomerId, business, serviceBaselines);
-
-  // Milestone 1 — statuses come from the engine, never the old dropdown.
-  const opportunityByCustomer = new Map(opportunities.map((o) => [o.customerId, o]));
-  const statusOf = (customerId: string) =>
-    deriveCustomerStatus(
-      opportunityByCustomer.get(customerId),
-      (eventsByCustomerId.get(customerId) ?? []).filter((e) => e.event_type === "visit").length
-    );
-  const statusCounts = countCustomersByStatus(customers.map((c) => statusOf(c.id)));
+  // Statuses come from Accelio Intelligence, the one engine.
+  const customerInsights = insight?.customers ?? [];
+  const statusById = new Map(customerInsights.map((i) => [i.customer.id, deriveCustomerStatus(opportunityFromInsight(i), i.occasions)]));
+  const statusOf = (customerId: string) => statusById.get(customerId) ?? "new";
+  const customers = customerInsights.map((i) => i.customer);
+  const statusCounts = countCustomersByStatus(customerInsights.map((i) => statusOf(i.customer.id)));
   const counts = {
     total: customers.length,
     active: statusCounts.active,

@@ -133,26 +133,9 @@ export function analyzeBusiness({ customers, visits, ctx, remindLimit = 20 }: An
   const insights = customers.map((customer) =>
     analyzeCustomer({ customer, visits: byCustomer.get(customer.id) ?? [], ctx, learned })
   );
-  const withVisits = insights.filter((i) => i.occasions > 0);
-
-  const statusCounts = emptyStatusCounts();
-  for (const i of withVisits) if (i.status) statusCounts[i.status]++;
-
-  const remindToday = withVisits
-    .filter((i) => i.canRemindNow)
-    .sort((a, b) => b.reminderGain - a.reminderGain)
-    .slice(0, remindLimit);
-
-  const repeat = withVisits.filter((i) => i.occasions >= 2);
-  const retentionScore = repeat.length ? repeat.reduce((a, i) => a + i.stillWithUs, 0) / repeat.length : null;
 
   return {
-    customers: insights,
-    remindToday,
-    statusCounts,
-    monthlyAtRisk: withVisits.reduce((a, i) => a + i.monthlyAtRisk, 0),
-    expectedGainToday: remindToday.reduce((a, i) => a + i.reminderGain, 0),
-    retentionScore,
+    ...summarizeCustomers(insights, remindLimit),
     learnedCycles: Array.from(learned.values())
       .filter((l) => l.customersMeasured > 0)
       .sort((a, b) => b.customersMeasured - a.customersMeasured),
@@ -162,6 +145,32 @@ export function analyzeBusiness({ customers, visits, ctx, remindLimit = 20 }: An
     pairs: servicePairs(occasionsByCustomer),
     upliftUsed: effectiveUplift(ctx.measuredUplift),
     upliftMeasured: ctx.measuredUplift != null && Number.isFinite(ctx.measuredUplift),
+  };
+}
+
+/** The parts of a BusinessInsight that come straight from the per-customer answers. */
+export type CustomerSummary = Pick<
+  BusinessInsight,
+  "customers" | "remindToday" | "statusCounts" | "monthlyAtRisk" | "expectedGainToday" | "retentionScore"
+>;
+
+/** Totals and today's reminder list from per-customer insights (also used on cached insights). */
+export function summarizeCustomers(insights: CustomerInsight[], remindLimit = 20): CustomerSummary {
+  const withVisits = insights.filter((i) => i.occasions > 0);
+  const statusCounts = emptyStatusCounts();
+  for (const i of withVisits) if (i.status) statusCounts[i.status]++;
+  const remindToday = withVisits
+    .filter((i) => i.canRemindNow)
+    .sort((a, b) => b.reminderGain - a.reminderGain)
+    .slice(0, remindLimit);
+  const repeat = withVisits.filter((i) => i.occasions >= 2);
+  return {
+    customers: insights,
+    remindToday,
+    statusCounts,
+    monthlyAtRisk: withVisits.reduce((a, i) => a + i.monthlyAtRisk, 0),
+    expectedGainToday: remindToday.reduce((a, i) => a + i.reminderGain, 0),
+    retentionScore: repeat.length ? repeat.reduce((a, i) => a + i.stillWithUs, 0) / repeat.length : null,
   };
 }
 

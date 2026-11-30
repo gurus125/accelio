@@ -99,6 +99,15 @@ export const UI_TRANSLATIONS: Record<string, Pair> = {
   "1. Which day is slow?": { hi: "कौन सा दिन खाली है?", bn: "কোন দিনটা ফাঁকা?" },
   "2. What's the offer?": { hi: "ऑफ़र क्या है?", bn: "অফারটা কী?" },
 
+  // Data check and accuracy
+  "Data check": { hi: "डेटा जाँच", bn: "ডেটা যাচাই" },
+  "How accurate is Accelio?": { hi: "Accelio कितना सही है?", bn: "Accelio কতটা ঠিক?" },
+  "One date on many customers": { hi: "बहुत ग्राहकों पर एक ही तारीख", bn: "অনেক গ্রাহকের একই তারিখ" },
+  "Same service, different names": { hi: "एक सर्विस, अलग नाम", bn: "একই সার্ভিস, আলাদা নাম" },
+  "Unknown service names": { hi: "अनजान सर्विस नाम", bn: "অজানা সার্ভিসের নাম" },
+  "Possible double entries": { hi: "शायद दो बार लिखा", bn: "সম্ভবত দুবার লেখা" },
+  "Your name fixes": { hi: "आपके नाम सुधार", bn: "আপনার নাম সংশোধন" },
+
   // Settings
   "Screen language": { hi: "स्क्रीन की भाषा", bn: "স্ক্রিনের ভাষা" },
   "Message language": { hi: "मैसेज की भाषा", bn: "মেসেজের ভাষা" },

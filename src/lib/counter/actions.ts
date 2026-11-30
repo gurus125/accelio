@@ -17,6 +17,10 @@ import { sendWhatsAppBill, type WhatsAppBillResult } from "./whatsapp-bill";
 import { isSalonType, PRESET_SERVICES, requiresGender, type SalonType } from "./presets";
 import { getCounterCustomerCard, searchCustomersForCounter, type CounterCustomerCard, type CounterSearchResult } from "./queries";
 import type { BillRow, BusinessRow } from "@/types/database";
+import { refreshCustomerInsight } from "@/lib/intelligence/queries";
+
+/** Longest a bill save waits for the customer's prediction to refresh. */
+const INSIGHT_REFRESH_BUDGET_MS = 1500;
 
 function stampSettings(business: BusinessRow): StampSettings {
   return {
@@ -319,6 +323,15 @@ export async function saveBill(input: SaveBillInput): Promise<Result<{ bill: Bil
     console.error("[counter] create_bill failed.", error.message);
     const known = ["Not enough wallet balance.", "This customer has not earned the stamp reward yet."].find((m) => error.message.includes(m));
     return { error: known ?? "Couldn't save the bill. Please try again." };
+  }
+
+  // Keep this customer's stored prediction current (capped so a slow
+  // database never holds up the counter; the nightly run catches up).
+  if (input.customerId) {
+    await Promise.race([
+      refreshCustomerInsight(business, input.customerId, supabase),
+      new Promise((resolve) => setTimeout(resolve, INSIGHT_REFRESH_BUDGET_MS)),
+    ]);
   }
 
   revalidatePath("/counter");

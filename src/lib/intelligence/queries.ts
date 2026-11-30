@@ -7,10 +7,23 @@ import { addDaysToDateKey, businessDateKey, getBusinessTimeZone, zonedTimeToUtc 
 import { estimateMoneyBack, type MoneyBackCounts } from "@/lib/proof/money-back";
 import { REACTIVATION_ATTRIBUTION_DAYS } from "@/lib/analytics/reactivation";
 import type { BusinessRow } from "@/types/database";
+import { chunk } from "@/lib/supabase/paginate";
+import type { CustomerRow } from "@/types/database";
 import { normalizeServiceName } from "./knowledge";
 import { analyzeBusiness, type BusinessInsight } from "./business";
-import type { IntelContext, IntelCustomer, IntelVisit } from "./engine";
-import { saveLearnedCycles } from "./cycle-store";
+import { analyzeCustomer, type CustomerInsight, type IntelContext, type IntelCustomer, type IntelVisit } from "./engine";
+import { loadLearnedCycles, saveLearnedCycles } from "./cycle-store";
+import { applyServiceAliases, checkDataQuality } from "./data-quality";
+import { runBacktest, type BacktestReport } from "./backtest";
+import {
+  emptyInsight,
+  fromInsightRow,
+  rebuildBusinessInsight,
+  toInsightRow,
+  toSnapshotRow,
+  type CustomerInsightRow,
+  type InsightSnapshotRow,
+} from "./cache";
 
 interface VisitEventRow {
   customer_id: string;
@@ -34,23 +47,26 @@ interface SentMessageRow {
 /** How far back visits are read. Two years is plenty for every cycle we model. */
 const HISTORY_DAYS = 730;
 
+export interface IntelInputs {
+  customers: IntelCustomer[];
+  customerRows: CustomerRow[];
+  visits: IntelVisit[];
+  ctx: IntelContext;
+}
+
+interface LoadOptions {
+  now?: Date;
+  supabase?: SupabaseClient;
+  /** Override "last messaged" per customer (e.g. business-wide outreach context). */
+  lastMessagedAt?: Map<string, string | null>;
+}
+
 /**
  * Loads everything Accelio Intelligence needs for one business (paged past
- * Supabase's 1,000-row cap) and runs the analysis. RLS scopes every query
- * to the signed-in member's business.
+ * Supabase's 1,000-row cap). RLS scopes every query to the signed-in
+ * member's business; the scheduler passes the service-role client.
  */
-export async function loadBusinessInsight(
-  business: BusinessRow,
-  options: {
-    now?: Date;
-    remindLimit?: number;
-    supabase?: SupabaseClient;
-    /** Store the salon's learned cycles for the counter (default true). */
-    saveCycles?: boolean;
-    /** Override "last messaged" per customer (e.g. business-wide outreach context). */
-    lastMessagedAt?: Map<string, string | null>;
-  } = {}
-): Promise<BusinessInsight> {
+export async function loadIntelInputs(business: BusinessRow, options: LoadOptions = {}): Promise<IntelInputs> {
   const supabase = options.supabase ?? createClient();
   const now = options.now ?? new Date();
   const timeZone = getBusinessTimeZone(business);
@@ -76,7 +92,7 @@ export async function loadBusinessInsight(
       .order("id")
       .range(from, to);
 
-  const [customerRows, events, items, messages, services, measuredUplift] = await Promise.all([
+  const [customerRows, events, items, messages, ownerReturnDays, aliases, measuredUplift] = await Promise.all([
     listCustomers(business.id, supabase),
     // Rows added between the count and the read are picked up next time.
     visitCount != null ? fetchAllPagesParallel<VisitEventRow>(visitPage, visitCount) : fetchAllPages<VisitEventRow>(visitPage),
@@ -101,7 +117,8 @@ export async function loadBusinessInsight(
         .order("id")
         .range(from, to)
     ),
-    supabase.from("services").select("name, default_return_days").eq("business_id", business.id).limit(500),
+    loadOwnerReturnDays(supabase, business.id),
+    loadServiceAliases(supabase, business.id),
     loadMeasuredUplift(supabase, business, now),
   ]);
 
@@ -116,28 +133,21 @@ export async function loadBusinessInsight(
     if (!prev || m.sent_at > prev) lastMessaged.set(m.customer_id, m.sent_at);
   }
 
-  const ownerReturnDays: Record<string, number> = {};
-  for (const s of (services.data ?? []) as { name: string; default_return_days: number | null }[]) {
-    if (s.default_return_days && s.default_return_days > 0) ownerReturnDays[normalizeServiceName(s.name)] = s.default_return_days;
-  }
+  const customers: IntelCustomer[] = customerRows.map((c) =>
+    toIntelCustomer(c, options.lastMessagedAt?.has(c.id) ? (options.lastMessagedAt.get(c.id) ?? null) : (lastMessaged.get(c.id) ?? null))
+  );
 
-  const customers: IntelCustomer[] = customerRows.map((c) => ({
-    id: c.id,
-    name: c.name,
-    phone: c.phone,
-    gender: c.gender ?? null,
-    canMessage: canMessageCustomer(c),
-    lastMessagedAt: options.lastMessagedAt?.has(c.id) ? (options.lastMessagedAt.get(c.id) ?? null) : (lastMessaged.get(c.id) ?? null),
-  }));
-
-  const visits: IntelVisit[] = events.map((e) => ({
-    customerId: e.customer_id,
-    at: e.occurred_at,
-    service: e.service,
-    amount: e.amount === null ? null : Number(e.amount),
-    billId: e.bill_id,
-    staff: e.bill_id && e.service ? (staffByLine.get(`${e.bill_id}|${e.service.trim().toLowerCase()}`) ?? null) : null,
-  }));
+  const visits: IntelVisit[] = applyServiceAliases(
+    events.map((e) => ({
+      customerId: e.customer_id,
+      at: e.occurred_at,
+      service: e.service,
+      amount: e.amount === null ? null : Number(e.amount),
+      billId: e.bill_id,
+      staff: e.bill_id && e.service ? (staffByLine.get(`${e.bill_id}|${e.service.trim().toLowerCase()}`) ?? null) : null,
+    })),
+    aliases
+  );
 
   const ctx: IntelContext = {
     now,
@@ -146,9 +156,268 @@ export async function loadBusinessInsight(
     measuredUplift,
     ownerReturnDays,
   };
+  return { customers, customerRows, visits, ctx };
+}
+
+export function toIntelCustomer(c: CustomerRow, lastMessagedAt: string | null): IntelCustomer {
+  return {
+    id: c.id,
+    name: c.name,
+    phone: c.phone,
+    gender: c.gender ?? null,
+    canMessage: canMessageCustomer(c),
+    lastMessagedAt,
+  };
+}
+
+/**
+ * Runs the full analysis now (no cache). Use for sends (reminders, digest),
+ * where "last messaged" must be exact; screens use getBusinessInsight.
+ */
+export async function loadBusinessInsight(
+  business: BusinessRow,
+  options: LoadOptions & {
+    remindLimit?: number;
+    /** Store the salon's learned cycles for the counter (default true). */
+    saveCycles?: boolean;
+  } = {}
+): Promise<BusinessInsight> {
+  const supabase = options.supabase ?? createClient();
+  const { customers, visits, ctx } = await loadIntelInputs(business, { ...options, supabase });
   const insight = analyzeBusiness({ customers, visits, ctx, remindLimit: options.remindLimit ?? 20 });
   if (options.saveCycles !== false) await saveLearnedCycles(supabase, business.id, insight.learnedCycles);
   return insight;
+}
+
+/** Owner-set return days by normalized service name: the price list first, then the older per-service settings. */
+async function loadOwnerReturnDays(supabase: SupabaseClient, businessId: string): Promise<Record<string, number>> {
+  const [services, baselines] = await Promise.all([
+    supabase.from("services").select("name, default_return_days").eq("business_id", businessId).limit(500),
+    supabase.from("service_baselines").select("service, expected_return_days").eq("business_id", businessId).limit(500),
+  ]);
+  const days: Record<string, number> = {};
+  for (const b of (baselines.data ?? []) as { service: string; expected_return_days: number | null }[]) {
+    if (b.expected_return_days && b.expected_return_days > 0) days[normalizeServiceName(b.service)] = b.expected_return_days;
+  }
+  for (const s of (services.data ?? []) as { name: string; default_return_days: number | null }[]) {
+    if (s.default_return_days && s.default_return_days > 0) days[normalizeServiceName(s.name)] = s.default_return_days;
+  }
+  return days;
+}
+
+/** The owner's "this name means that service" choices (migration 0032), normalized alias -> service name. */
+export async function loadServiceAliases(supabase: SupabaseClient, businessId: string): Promise<Record<string, string>> {
+  const { data, error } = await supabase.from("service_aliases").select("alias, service_name").eq("business_id", businessId).limit(1000);
+  const map: Record<string, string> = {};
+  if (error || !data) return map;
+  for (const r of data as { alias: string; service_name: string }[]) map[normalizeServiceName(r.alias)] = r.service_name;
+  return map;
+}
+
+/* ------------------------------ The cache ------------------------------ */
+
+const UPSERT_CHUNK = 500;
+
+/**
+ * Full analysis, then stores every customer's answer and today's snapshot
+ * (migration 0032). Best effort on the writes: if the tables aren't there
+ * yet, the fresh insight is still returned.
+ */
+export async function refreshInsightCache(
+  business: BusinessRow,
+  options: { supabase?: SupabaseClient; now?: Date; remindLimit?: number; withBacktest?: boolean } = {}
+): Promise<BusinessInsight> {
+  const supabase = options.supabase ?? createClient();
+  const now = options.now ?? new Date();
+  const inputs = await loadIntelInputs(business, { supabase, now });
+  const insight = analyzeBusiness({ customers: inputs.customers, visits: inputs.visits, ctx: inputs.ctx, remindLimit: options.remindLimit ?? 20 });
+  const quality = checkDataQuality({ visits: inputs.visits, timeZone: inputs.ctx.timeZone });
+  const backtest = options.withBacktest ? runBacktest({ customers: inputs.customers, visits: inputs.visits, ctx: inputs.ctx }) : null;
+
+  const computedAt = now.toISOString();
+  const rows = insight.customers
+    .filter((c) => c.occasions > 0)
+    .map((c) => toInsightRow(business.id, c, computedAt, quality.customerFlags.get(c.customer.id) ?? []));
+  try {
+    for (const part of chunk(rows, UPSERT_CHUNK)) {
+      const { error } = await supabase.from("customer_insights").upsert(part, { onConflict: "business_id,customer_id" });
+      if (error) throw new Error(error.message);
+    }
+    // Rows for customers whose visits are gone (e.g. bills deleted).
+    await supabase.from("customer_insights").delete().eq("business_id", business.id).lt("computed_at", computedAt);
+    const day = businessDateKey(now, inputs.ctx.timeZone);
+    let keepBacktest: BacktestReport | null = backtest;
+    if (!keepBacktest) {
+      const { data } = await supabase.from("insight_snapshots").select("backtest").eq("business_id", business.id).eq("day", day).maybeSingle();
+      keepBacktest = ((data as { backtest: BacktestReport | null } | null)?.backtest ?? null) as BacktestReport | null;
+    }
+    const snapshot = toSnapshotRow(business.id, day, insight, computedAt, { dataQualityScore: quality.score, backtest: keepBacktest });
+    const { error } = await supabase.from("insight_snapshots").upsert(snapshot, { onConflict: "business_id,day" });
+    if (error) throw new Error(error.message);
+  } catch (err) {
+    console.warn("[intelligence] Couldn't store insights:", err instanceof Error ? err.message : err);
+  }
+  await saveLearnedCycles(supabase, business.id, insight.learnedCycles);
+  return insight;
+}
+
+/** Today's stored snapshot (null if none yet or not migrated). */
+export async function loadTodaySnapshot(supabase: SupabaseClient, business: BusinessRow, now: Date = new Date()): Promise<InsightSnapshotRow | null> {
+  const day = businessDateKey(now, getBusinessTimeZone(business));
+  const { data, error } = await supabase.from("insight_snapshots").select("*").eq("business_id", business.id).eq("day", day).maybeSingle();
+  if (error || !data) return null;
+  return data as InsightSnapshotRow;
+}
+
+/** Recent snapshots, newest first (for "last week vs this week"). */
+export async function loadRecentSnapshots(supabase: SupabaseClient, businessId: string, days = 35): Promise<InsightSnapshotRow[]> {
+  const { data, error } = await supabase
+    .from("insight_snapshots")
+    .select("business_id, day, status_counts, customers_with_visits, monthly_at_risk, retention_score, data_quality_score, computed_at")
+    .eq("business_id", businessId)
+    .order("day", { ascending: false })
+    .limit(days);
+  if (error || !data) return [];
+  return data as InsightSnapshotRow[];
+}
+
+/**
+ * The business insight for screens: today's stored answers when there are
+ * some (fast: no bill history is read), otherwise a full run that also
+ * fills the cache. Consent and "messaged recently" are re-checked live.
+ */
+export async function getBusinessInsight(
+  business: BusinessRow,
+  options: { supabase?: SupabaseClient; now?: Date; remindLimit?: number } = {}
+): Promise<BusinessInsight> {
+  const supabase = options.supabase ?? createClient();
+  const now = options.now ?? new Date();
+  const remindLimit = options.remindLimit ?? 20;
+  const snapshot = await loadTodaySnapshot(supabase, business, now);
+  if (!snapshot || !snapshot.summary || !("pulse" in snapshot.summary)) {
+    return refreshInsightCache(business, { supabase, now, remindLimit });
+  }
+
+  const timeZone = getBusinessTimeZone(business);
+  const cooldownSince = zonedTimeToUtc(addDaysToDateKey(businessDateKey(now, timeZone), -8), "00:00", timeZone).toISOString();
+  const [customerRows, rows, messages] = await Promise.all([
+    listCustomers(business.id, supabase),
+    loadInsightRows(supabase, business.id),
+    fetchAllPages<SentMessageRow>((from, to) =>
+      supabase
+        .from("messages")
+        .select("customer_id, sent_at")
+        .eq("business_id", business.id)
+        .not("customer_id", "is", null)
+        .not("sent_at", "is", null)
+        .gte("sent_at", cooldownSince)
+        .order("id")
+        .range(from, to)
+    ),
+  ]);
+  const lastMessaged = new Map<string, string>();
+  for (const m of messages) {
+    const prev = lastMessaged.get(m.customer_id);
+    if (!prev || m.sent_at > prev) lastMessaged.set(m.customer_id, m.sent_at);
+  }
+  const rowByCustomer = new Map(rows.map((r) => [r.customer_id, r]));
+  const ctx = { now, timeZone };
+  const customers = customerRows.map((c) => {
+    const intel = toIntelCustomer(c, lastMessaged.get(c.id) ?? null);
+    const row = rowByCustomer.get(c.id);
+    return row ? fromInsightRow(row, intel, ctx) : emptyInsight(intel);
+  });
+  return rebuildBusinessInsight(customers, snapshot.summary, remindLimit);
+}
+
+async function loadInsightRows(supabase: SupabaseClient, businessId: string): Promise<Pick<CustomerInsightRow, "customer_id" | "detail" | "data_flags" | "confidence">[]> {
+  const page = (from: number, to: number) =>
+    supabase
+      .from("customer_insights")
+      .select("customer_id, detail, data_flags, confidence")
+      .eq("business_id", businessId)
+      .order("customer_id")
+      .range(from, to);
+  const { count } = await supabase.from("customer_insights").select("customer_id", { count: "exact", head: true }).eq("business_id", businessId);
+  return count != null ? fetchAllPagesParallel(page, count) : fetchAllPages(page);
+}
+
+/**
+ * Re-analyses one customer (after a bill) and stores the answer, using the
+ * salon's saved learned cycles so it matches the nightly run.
+ */
+export async function refreshCustomerInsight(business: BusinessRow, customerId: string, supabase: SupabaseClient = createClient(), now: Date = new Date()): Promise<CustomerInsight | null> {
+  try {
+    const timeZone = getBusinessTimeZone(business);
+    const since = zonedTimeToUtc(addDaysToDateKey(businessDateKey(now, timeZone), -HISTORY_DAYS), "00:00", timeZone).toISOString();
+    const [{ data: customer }, { data: events }, learned, ownerReturnDays, aliases, { data: lastMsg }] = await Promise.all([
+      supabase.from("customers").select("*").eq("business_id", business.id).eq("id", customerId).maybeSingle(),
+      supabase
+        .from("customer_events")
+        .select("customer_id, occurred_at, service, amount, bill_id")
+        .eq("business_id", business.id)
+        .eq("customer_id", customerId)
+        .eq("event_type", "visit")
+        .gte("occurred_at", since)
+        .order("occurred_at")
+        .limit(1000),
+      loadLearnedCycles(supabase, business.id),
+      loadOwnerReturnDays(supabase, business.id),
+      loadServiceAliases(supabase, business.id),
+      supabase
+        .from("messages")
+        .select("sent_at")
+        .eq("business_id", business.id)
+        .eq("customer_id", customerId)
+        .not("sent_at", "is", null)
+        .order("sent_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    ]);
+    if (!customer) return null;
+    const rows = (events ?? []) as VisitEventRow[];
+    const billIds = Array.from(new Set(rows.map((r) => r.bill_id).filter((b): b is string => Boolean(b))));
+    const staffByLine = new Map<string, string>();
+    if (billIds.length) {
+      const { data: items } = await supabase.from("bill_items").select("bill_id, service_name, staff_name").in("bill_id", billIds.slice(0, 300));
+      for (const item of (items ?? []) as BillItemStaffRow[]) {
+        if (item.staff_name) staffByLine.set(`${item.bill_id}|${item.service_name.trim().toLowerCase()}`, item.staff_name);
+      }
+    }
+    const visits = applyServiceAliases(
+      rows.map((e) => ({
+        customerId,
+        at: e.occurred_at,
+        service: e.service,
+        amount: e.amount === null ? null : Number(e.amount),
+        billId: e.bill_id,
+        staff: e.bill_id && e.service ? (staffByLine.get(`${e.bill_id}|${e.service.trim().toLowerCase()}`) ?? null) : null,
+      })),
+      aliases
+    );
+    const insight = analyzeCustomer({
+      customer: toIntelCustomer(customer as CustomerRow, (lastMsg as { sent_at: string } | null)?.sent_at ?? null),
+      visits,
+      ctx: { now, timeZone, salonType: business.salon_type ?? null, ownerReturnDays },
+      learned,
+    });
+    const flags = checkDataQuality({ visits, timeZone }).customerFlags.get(customerId) ?? [];
+    if (insight.occasions > 0) {
+      await supabase.from("customer_insights").upsert(toInsightRow(business.id, insight, now.toISOString(), flags), { onConflict: "business_id,customer_id" });
+    } else {
+      await supabase.from("customer_insights").delete().eq("business_id", business.id).eq("customer_id", customerId);
+    }
+    return insight;
+  } catch (err) {
+    console.warn("[intelligence] Couldn't refresh customer insight:", err instanceof Error ? err.message : err);
+    return null;
+  }
+}
+
+/** Forces the next screen to re-run the full analysis (after an import or bulk change). */
+export async function invalidateInsightCache(businessId: string, supabase: SupabaseClient = createClient()): Promise<void> {
+  const { error } = await supabase.from("insight_snapshots").update({ summary: {} }).eq("business_id", businessId);
+  if (error) console.warn("[intelligence] Couldn't reset stored insights:", error.message);
 }
 
 /**

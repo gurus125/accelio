@@ -93,5 +93,45 @@ GST tax invoices, inventory, payroll, appointment calendar, multi-branch, custom
 - [x] Money-back report: return rate messaged vs held back, customers returned, ₹ recovered (labelled "estimated").
 - [x] Free "₹ you're losing" check from an imported customer list.
 
+### Founder list (29 Nov 2026): intelligence and app experience
+
+Approved by the founder ("build all 46"). One PR per group, in order.
+
+Engine: trust
+- [x] One engine: Opportunities, customer list, dashboard, recommendations and automations read Accelio Intelligence; old rule engine removed.
+- [x] Accuracy test (backtest) nightly + `npm run backtest`; shown on Insights.
+- [x] Calculate once, read fast: `customer_insights` + `insight_snapshots`, refreshed per bill and nightly; week-over-week trend.
+- [x] Data check: double entries, one-date imports, name variants, unknown services; owner fixes stored as `service_aliases`; thin data marked.
+
+Engine: predictions
+- [ ] Next-visit date range adjusted for season, salary week and usual weekday.
+- [ ] Early warning signs (longer gaps, smaller bills, low rating, favourite staff gone).
+- [ ] Customer groups in salon words.
+- [ ] New customer → second visit nudge timing.
+- [ ] Staff loyalty risk.
+
+Engine: learning
+- [ ] Learn what works (message type, language, weekday, time, discount) and best send time.
+- [ ] Results per group (uplift by segment); skip people who'd come anyway.
+- [ ] Smart offers (smallest discount that works).
+- [ ] Message allowance optimiser.
+
+Owner intelligence and trust
+- [ ] Weekly health score and "what changed".
+- [ ] 7/30-day forecast.
+- [ ] Fair staff scorecard.
+- [ ] Service insights.
+- [ ] Unusual-day alerts (owner only).
+- [ ] "Why" and confidence on every number.
+- [ ] Owner corrections ("moved away", "don't remind").
+- [ ] Owner question box (rule-based, no AI chatbot).
+
+App experience
+- [ ] "₹ you're losing" calculator (no file), example salon story, WhatsApp share card, upload check kept, real number on dashboard.
+- [ ] Photo shot list + permission note, auto app screenshots, light images.
+- [ ] How-it-works film, how-to video library with en/hi/bn captions, "Watch how" buttons, self re-recording, data-light playback.
+- [ ] Getting-started checklist, practice bill, first-login tour, "WhatsApp us", /help, printable counter card.
+- [ ] Cheap-Android audit and fixes, add to home screen, one-hand use, page size budget and loading placeholders.
+
 ### Later (do not start without founder approval)
 Register photo import (AI vision), Google review requests, referrals, birthdays, packages, season campaigns, booking link, billing-software integrations.
