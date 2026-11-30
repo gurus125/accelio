@@ -13,6 +13,14 @@ const FOOTER_COLUMNS = [
     ],
   },
   {
+    heading: "For your shop",
+    links: [
+      { href: "/for/mens-salon", label: "Men's salons" },
+      { href: "/for/unisex-salon", label: "Unisex salons" },
+      { href: "/for/beauty-parlour", label: "Beauty parlours" },
+    ],
+  },
+  {
     heading: "Company",
     links: [
       { href: "/about", label: "About" },
@@ -32,7 +40,7 @@ export function SiteFooter() {
   return (
     <footer className="py-12">
       <div className="container">
-        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-5">
           <div>
             <div className="flex items-center gap-2">
               <div className="flex h-7 w-7 items-center justify-center rounded-md bg-brand-500 text-white">

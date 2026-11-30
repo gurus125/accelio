@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 const NAV_LINKS = [
   { href: "/#how-it-works", label: "How it works" },
   { href: "/#features", label: "Features" },
-  { href: "/#film", label: "Watch 35 s" },
+  { href: "/#for-your-shop", label: "For your salon" },
   { href: "/#pricing", label: "Pricing" },
   { href: "/check", label: "Free ₹ check" },
   { href: "/help", label: "Help" },

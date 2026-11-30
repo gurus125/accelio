@@ -11,6 +11,7 @@ import { FaqSection, FinalCta, PricingSection, ProofSection } from "@/components
 import { CompareSection, FactsBand, PillarsSection } from "@/components/marketing/home/overview-sections";
 import { FeatureTabs } from "@/components/marketing/home/feature-tabs";
 import { StickyCta } from "@/components/marketing/sticky-cta";
+import { StoriesSection } from "@/components/marketing/home/stories-section";
 
 const TITLE = "Accelio: free billing counter for salons and parlours that brings customers back";
 const DESCRIPTION =
@@ -52,6 +53,7 @@ export default function LandingPage() {
         {/* 4. Your number, the proof, the price */}
         <LosingSection />
         <Reveal><ProofSection /></Reveal>
+        <StoriesSection />
         <Reveal><PricingSection /></Reveal>
         <FaqSection />
         <Reveal><FinalCta /></Reveal>

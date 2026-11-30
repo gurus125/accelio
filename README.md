@@ -247,6 +247,12 @@ exact text that will go out, and why.
 - **Keep it**: Billing shows the results with "Keep it: Starter" and Growth buttons (normal Razorpay checkout).
 - **When it ends unpaid**: the salon is on Free automatically (the billing snapshot treats an ended free month as Free at once; the scheduler also writes it). Billing and every customer stay; reminders stop; nothing is deleted.
 
+## Website: demo, salon pages, stories
+
+- **"Get a free demo"** buttons (hero, final banner, salon pages) open WhatsApp with a message ready, using `SITE.whatsapp` in `src/lib/site-config.ts` (or `NEXT_PUBLIC_SUPPORT_WHATSAPP`); without a number they go to /contact.
+- **Salon-type pages**: `/for/mens-salon`, `/for/unisex-salon`, `/for/beauty-parlour` (content in `src/lib/marketing/segments.ts`; return days come from the counter's presets). Linked from the homepage cards, the menu and the footer.
+- **Real stories**: add them to `src/lib/marketing/stories.ts` (with the owner's permission and their money-back numbers, labelled estimated). The homepage section stays hidden while the list is empty. Never invent one.
+
 ## Speed
 
 **Trying it on your own computer?** `npm run dev` is the *development* mode: the first time you open each page it is built on the spot (5–10 seconds), and the page code isn't minified. That is normal and doesn't happen for real users. To see real speed locally, run:
