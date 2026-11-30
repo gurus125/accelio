@@ -58,6 +58,10 @@ export interface BusinessRow {
   is_demo?: boolean | null;
   /** Screen language (migration 0031): English only, or English + Hindi / Bengali. */
   screen_language?: "en" | "hi" | "bn" | null;
+  /** Migration 0035: Hindi/Bengali big, small English under it. */
+  screen_language_first?: boolean | null;
+  /** Migration 0035: staff see only Bill, Customers, Day report, Help. */
+  staff_simple_menu?: boolean | null;
   created_at: string;
   updated_at: string;
 }

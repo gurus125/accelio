@@ -1,10 +1,12 @@
 import Link from "next/link";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Timer } from "lucide-react";
 import { TopBar } from "@/components/layout/topbar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { isSupabaseConfigured } from "@/lib/config";
 import { getBusinessForCurrentUser } from "@/lib/business/queries";
 import { getDayEndReport } from "@/lib/counter/queries";
+import { createClient } from "@/lib/supabase/server";
+import { summarizeTimings, type BillKind } from "@/lib/counter/easy";
 import { addDaysToDateKey, businessDateKey, getBusinessTimeZone, zonedTimeToUtc } from "@/lib/dates";
 import { PAYMENT_MODE_LABELS, PAYMENT_MODES } from "@/lib/counter/bill";
 import { formatINR } from "@/lib/utils";
@@ -41,7 +43,18 @@ export default async function DayReportPage({ searchParams }: { searchParams: { 
   const day = isDateKey(searchParams.date) && searchParams.date <= today ? searchParams.date : today;
   const from = zonedTimeToUtc(day, "00:00", timeZone).toISOString();
   const to = zonedTimeToUtc(addDaysToDateKey(day, 1), "00:00", timeZone).toISOString();
-  const report = await getDayEndReport(business.id, from, to);
+  const [report, timingRows] = await Promise.all([
+    getDayEndReport(business.id, from, to),
+    createClient()
+      .from("counter_timings")
+      .select("kind, seconds")
+      .eq("business_id", business.id)
+      .gte("created_at", from)
+      .lt("created_at", to)
+      .limit(1000)
+      .then((r) => (r.error ? [] : ((r.data ?? []) as { kind: BillKind; seconds: number }[]))),
+  ]);
+  const timing = summarizeTimings(timingRows);
   const label = new Date(`${day}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 
   return (
@@ -61,6 +74,22 @@ export default async function DayReportPage({ searchParams }: { searchParams: { 
             <span className="h-11 w-11" />
           )}
         </div>
+
+        {timing.averageSeconds != null && (
+          <Card className="flex items-center gap-3 p-4">
+            <Timer className="h-6 w-6 shrink-0 text-brand-600" />
+            <div className="text-sm">
+              <p className="font-semibold">
+                <T>Average bill time</T>: {timing.averageSeconds} s
+              </p>
+              <p className="text-muted-foreground">
+                {timing.byKind.repeat ? `Regulars ${timing.byKind.repeat.median} s (goal 10 s)` : ""}
+                {timing.byKind.new ? `${timing.byKind.repeat ? " · " : ""}New customers ${timing.byKind.new.median} s (goal 20 s)` : ""}
+                {timing.onTarget != null ? ` · ${Math.round(timing.onTarget * 100)}% on time` : ""}
+              </p>
+            </div>
+          </Card>
+        )}
 
         {!report ? (
           <p className="text-sm text-muted-foreground">The report isn&apos;t available yet — apply database migration 0021 (see the README).</p>

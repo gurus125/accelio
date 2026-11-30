@@ -34,3 +34,10 @@ export const TEAM_ITEM = { href: "/team", label: "Team", icon: UserCog } as cons
  * `SETTINGS_ITEM` in the sidebar instead, matching how rarely-touched,
  * owner-only administrative pages are already grouped there. */
 export const BILLING_ITEM = { href: "/billing", label: "Billing", icon: CreditCard, ownerOnly: true } as const;
+
+/** Simple staff menu (Settings -> Screen language): just what the counter needs. */
+export const SIMPLE_STAFF_HREFS = ["/counter", "/customers", "/reports/day", "/help"] as const;
+
+export function simpleStaffItems() {
+  return SIMPLE_STAFF_HREFS.map((href) => NAV_ITEMS.find((i) => i.href === href)).filter((i): i is (typeof NAV_ITEMS)[number] => Boolean(i));
+}

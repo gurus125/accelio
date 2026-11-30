@@ -237,6 +237,19 @@ exact text that will go out, and why.
 - **Printable counter card**: `/help/counter-card`, an A4 sheet "Bill in 10 seconds" in 3 pictures with English/Hindi/Bengali labels and a QR code to the videos.
 - **Photos**: `docs/photo-shot-list.md` has the shot list and a permission note in 3 languages. `npm run optimize:photos` turns photos in `public/marketing/photos` into light `.webp` files (1200 px, ~100 KB); the site shows a soft placeholder while they load.
 
+## Easy to use for staff who read little English
+
+- **Their language first** (Settings → Screen language, migration `0035`): with Hindi or Bengali chosen, the owner can show it big with small English underneath ("নতুন বিল" / New bill). English-first stays the default.
+- **Simple staff menu** (on by default): staff see only Bill, Customers, Day report and Help, as four big tabs, and open straight on the counter. Owners always see everything.
+- **Pictures on every service button** (scissors, beard, colour, spa, facial, threading, nails, bridal), from what Accelio knows about ~100 salon services.
+- **Colours mean one thing**: green = Save/done; the save button is green.
+- **Saved without reading**: a big ✓, a short chime and a buzz (sound can be turned off on the saved screen).
+- **Undo instead of "Are you sure?"**: removing a service from the bill shows "Removed Haircut · Undo" for 10 seconds.
+- **Speak to search**: the mic next to the search box uses the phone's own voice typing (Hindi/Bengali/English on Android Chrome); spoken numbers in Bengali or Hindi digits are understood. Hidden where the browser can't do it.
+- **Number keypads** for phone, prices and discount; amounts in Indian style (₹1,25,000).
+- **Errors in plain words, in their language** ("আগে ক্যাশ, UPI বা কার্ড টিপুন"), with what to do next.
+- **Bill time** (`counter_timings`): every bill records how long it took from the first tap to Save (no customer data). The Day report shows "Average bill time: 12 s", with regulars vs new customers against the 10 s / 20 s goals.
+
 ## Cheap-Android checks
 
 - **Phone check**: `npm run audit:phone` (app running) opens every main page at 360 px with a 4× slower CPU and slow 3G and writes `docs/phone-audit.md`: sideways scrolling, tap targets under 40 px, text under 12 px, time until usable. `docs/phone-audit-before.md` is the first run, before the fixes.

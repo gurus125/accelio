@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import Link from "next/link";
 import { ArrowRight, CalendarClock, UserX, MessageSquare, Tag, Users, UserCheck, Clock } from "lucide-react";
 import { TopBar } from "@/components/layout/topbar";
@@ -42,6 +43,9 @@ export default async function DashboardPage() {
   }
 
   const business = await getBusinessForCurrentUser();
+
+  // Staff on the simple menu start at the counter.
+  if (business && business.staff_simple_menu !== false && (await getCurrentRole()) === "staff") redirect("/counter");
 
   if (!business) {
     return (

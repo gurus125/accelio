@@ -7,12 +7,14 @@ import { MoreHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Modal } from "@/components/ui/modal";
 import { T } from "@/components/i18n/screen-language";
-import { NAV_ITEMS, SETTINGS_ITEM, TEAM_ITEM, BILLING_ITEM } from "./nav-items";
+import { NAV_ITEMS, SETTINGS_ITEM, TEAM_ITEM, BILLING_ITEM, simpleStaffItems } from "./nav-items";
 import type { BusinessMemberRole } from "@/types/database";
 
 interface MobileNavProps {
   /** Phase 15 — hides owner-only items (e.g. Automations, Settings) for staff. */
   role?: BusinessMemberRole;
+  /** Staff with the simple menu on: Bill, Customers, Day report, Help as four big tabs, no "More". */
+  simpleMenu?: boolean;
 }
 
 /**
@@ -24,20 +26,18 @@ interface MobileNavProps {
  * everything else, filtered by role the same way the desktop sidebar
  * already does.
  */
-export function MobileNav({ role }: MobileNavProps) {
+export function MobileNav({ role, simpleMenu = false }: MobileNavProps) {
   const pathname = usePathname();
   const isOwner = role !== "staff";
   const [moreOpen, setMoreOpen] = React.useState(false);
 
-  const base = NAV_ITEMS.filter((item) => !("ownerOnly" in item && item.ownerOnly) || isOwner);
-  const primaryTabs = base.slice(0, 4);
-  const overflowNavItems = base.slice(4);
+  const base = simpleMenu ? simpleStaffItems() : NAV_ITEMS.filter((item) => !("ownerOnly" in item && item.ownerOnly) || isOwner);
+  const primaryTabs = simpleMenu ? base : base.slice(0, 4);
+  const overflowNavItems = simpleMenu ? [] : base.slice(4);
 
-  const overflowItems = [
-    ...overflowNavItems,
-    ...(role ? [TEAM_ITEM] : []),
-    ...(isOwner ? [BILLING_ITEM, SETTINGS_ITEM] : []),
-  ];
+  const overflowItems = simpleMenu
+    ? []
+    : [...overflowNavItems, ...(role ? [TEAM_ITEM] : []), ...(isOwner ? [BILLING_ITEM, SETTINGS_ITEM] : [])];
   const overflowHasActiveItem = overflowItems.some((item) => pathname.startsWith(item.href));
 
   return (
@@ -66,6 +66,7 @@ export function MobileNav({ role }: MobileNavProps) {
             </Link>
           );
         })}
+        {!simpleMenu && (
         <button
           type="button"
           onClick={() => setMoreOpen(true)}
@@ -81,6 +82,7 @@ export function MobileNav({ role }: MobileNavProps) {
           <MoreHorizontal className={cn("h-5 w-5 transition-transform duration-200", overflowHasActiveItem && "scale-110")} />
           More
         </button>
+        )}
       </nav>
 
       <Modal open={moreOpen} onClose={() => setMoreOpen(false)} title="More" className="max-w-sm">

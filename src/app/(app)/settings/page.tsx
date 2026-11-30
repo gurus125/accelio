@@ -165,7 +165,11 @@ export default async function SettingsPage() {
         </Card>
 
         {isSupabaseConfigured && business && (
-          <ScreenLanguageCard current={isScreenLanguage(business.screen_language) ? business.screen_language : "en"} />
+          <ScreenLanguageCard
+            current={isScreenLanguage(business.screen_language) ? business.screen_language : "en"}
+            localFirst={business.screen_language_first === true}
+            staffSimpleMenu={business.staff_simple_menu !== false}
+          />
         )}
 
         <Card>

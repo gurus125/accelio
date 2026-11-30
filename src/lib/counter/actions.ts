@@ -415,3 +415,22 @@ export async function saveRewardSettings(input: RewardSettingsInput): Promise<Re
   revalidatePath("/counter");
   return {};
 }
+
+/** How long a bill took at the counter (migration 0035). Best effort: never blocks billing. */
+export async function recordCounterTiming(billId: string | null, kind: "repeat" | "new" | "guest", seconds: number): Promise<void> {
+  try {
+    const membership = await requireStaffOrOwner();
+    if (!Number.isFinite(seconds) || seconds < 1 || seconds > 3600) return;
+    const supabase = createClient();
+    const { data: auth } = await supabase.auth.getUser();
+    await supabase.from("counter_timings").insert({
+      business_id: membership.business.id,
+      bill_id: billId,
+      kind,
+      seconds: Math.round(seconds),
+      created_by: auth.user?.id ?? null,
+    });
+  } catch {
+    /* timing is a nice-to-have */
+  }
+}

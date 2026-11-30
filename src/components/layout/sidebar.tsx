@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { T } from "@/components/i18n/screen-language";
-import { NAV_ITEMS, SETTINGS_ITEM, TEAM_ITEM, BILLING_ITEM } from "./nav-items";
+import { NAV_ITEMS, SETTINGS_ITEM, TEAM_ITEM, BILLING_ITEM, simpleStaffItems } from "./nav-items";
 import { BUSINESS } from "@/lib/mock-data";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -21,13 +21,15 @@ interface SidebarProps {
   /** Phase 15 — "owner" | "staff" | undefined (not signed in / no business
    * yet). Owner-only nav items (Automations, Settings) are hidden for staff. */
   role?: BusinessMemberRole;
+  /** Staff with the simple menu on see only Bill, Customers, Day report and Help. */
+  simpleMenu?: boolean;
 }
 
-export function Sidebar({ businessName = BUSINESS.name, email, role }: SidebarProps) {
+export function Sidebar({ businessName = BUSINESS.name, email, role, simpleMenu = false }: SidebarProps) {
   const pathname = usePathname();
   const isOwner = role !== "staff"; // default to showing everything pre-role-resolution
 
-  const items = NAV_ITEMS.filter((item) => !("ownerOnly" in item && item.ownerOnly) || isOwner);
+  const items = simpleMenu ? simpleStaffItems() : NAV_ITEMS.filter((item) => !("ownerOnly" in item && item.ownerOnly) || isOwner);
 
   return (
     <aside className="hidden w-60 shrink-0 flex-col border-r border-border bg-white md:flex">
@@ -63,7 +65,7 @@ export function Sidebar({ businessName = BUSINESS.name, email, role }: SidebarPr
             </Link>
           );
         })}
-        {role && (
+        {role && !simpleMenu && (
           <Link
             href={TEAM_ITEM.href}
             aria-current={pathname.startsWith(TEAM_ITEM.href) ? "page" : undefined}
