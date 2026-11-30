@@ -9,6 +9,20 @@
 import { businessDateKeyFast as businessDateKey, daysBetweenDateKeys, getZonedPartsFast as getZonedParts, type DateKey } from "@/lib/dates";
 import { getServiceKnowledge, matchService, normalizeServiceName, type ServiceKnowledge } from "./knowledge";
 import {
+  EMPTY_SALON_SIGNALS,
+  customerSegment,
+  earlyWarnings,
+  favouriteStaffOf,
+  inSecondVisitWindow,
+  nextVisitWindow,
+  secondVisitPlan,
+  type CustomerSegment,
+  type EarlyWarning,
+  type NextVisit,
+  type SalonSignals,
+  type SecondVisitPlan,
+} from "./signals";
+import {
   REMINDER_TIMING_FACTOR,
   effectiveUplift,
   estimateCycle,
@@ -29,6 +43,8 @@ export interface IntelVisit {
   amount: number | null;
   billId: string | null;
   staff: string | null;
+  /** The bill had a discount (offer, coupon, manual). */
+  discounted?: boolean;
 }
 
 export interface IntelCustomer {
@@ -52,6 +68,14 @@ export interface IntelContext {
   ownerReturnDays?: Record<string, number>;
   /** Don't suggest reminding someone messaged within this many days. Default 7. */
   cooldownDays?: number;
+  /** Salon-wide numbers for the smarter signals (computed in analyzeBusiness, or stored). */
+  salon?: SalonSignals;
+  /** Adjust next-visit ranges for season, salary week and weekday (default true; the nightly accuracy test can turn it off). */
+  adjustRanges?: boolean;
+  /** Staff the owner marked inactive (Settings -> Staff). */
+  inactiveStaff?: string[];
+  /** Latest 1-5 rating reply per customer. */
+  ratings?: Map<string, { rating: number; date: DateKey }>;
 }
 
 /** A visit = everything a customer had on one day (or one bill). */
@@ -62,6 +86,8 @@ export interface Occasion {
   services: string[];
   amount: number;
   staff: string[];
+  /** Any line that day was on a discounted bill. */
+  discounted?: boolean;
 }
 
 export interface ServiceInsight {
@@ -113,6 +139,16 @@ export interface CustomerInsight {
   blockedReason: string | null;
   /** Plain-language reasons behind the numbers. */
   reasons: string[];
+  /** Next visit as a date range ("Likely 24–30 Nov"), or null if not expected. */
+  nextVisit?: NextVisit | null;
+  /** Signs they may be drifting away. */
+  warnings?: EarlyWarning[];
+  /** Customer group in salon words. */
+  segment?: CustomerSegment | null;
+  /** The staff member who serves them 60%+ of the time. */
+  favouriteStaff?: string | null;
+  /** First-timers only: when to nudge for the second visit. */
+  secondVisit?: SecondVisitPlan | null;
 }
 
 export const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -157,6 +193,7 @@ export function groupOccasions(visits: IntelVisit[], timeZone: string, keyFor: (
     if (!occ.services.includes(key)) occ.services.push(key);
     occ.amount += v.amount && v.amount > 0 ? v.amount : 0;
     if (v.staff && !occ.staff.includes(v.staff)) occ.staff.push(v.staff);
+    if (v.discounted) occ.discounted = true;
     if (v.at < occ.at) occ.at = v.at;
   }
   return Array.from(byGroup.values()).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
@@ -303,7 +340,13 @@ export interface AnalyzeCustomerInput {
   learned: Map<string, LearnedCycle>;
 }
 
-export function analyzeCustomer({ customer, visits, ctx, learned }: AnalyzeCustomerInput): CustomerInsight {
+export function analyzeCustomer(input: AnalyzeCustomerInput): CustomerInsight {
+  const { insight, occasions } = analyzeCustomerWithOccasions(input);
+  return applySalonSignals(insight, occasions, input.ctx);
+}
+
+/** The rhythm analysis plus the visit days it was built from (for the salon-wide signals pass). */
+export function analyzeCustomerWithOccasions({ customer, visits, ctx, learned }: AnalyzeCustomerInput): { insight: CustomerInsight; occasions: Occasion[] } {
   const today = businessDateKey(ctx.now, ctx.timeZone);
   const originalByKey = new Map<string, string>();
   const keyFor = (v: IntelVisit) => {
@@ -343,7 +386,7 @@ export function analyzeCustomer({ customer, visits, ctx, learned }: AnalyzeCusto
     blockedReason: "No visits yet",
     reasons: [],
   };
-  if (occasions.length === 0) return empty;
+  if (occasions.length === 0) return { insight: empty, occasions };
 
   // Per-service rhythm.
   const services: ServiceInsight[] = [];
@@ -433,7 +476,7 @@ export function analyzeCustomer({ customer, visits, ctx, learned }: AnalyzeCusto
   else if (occasions.length === 1) reasons.push("Came once so far");
   if (weekday != null) reasons.push(`Usually comes on ${WEEKDAY_NAMES[weekday]}s`);
 
-  return {
+  const insight: CustomerInsight = {
     customer,
     occasions: occasions.length,
     firstDate: dates[0],
@@ -459,6 +502,69 @@ export function analyzeCustomer({ customer, visits, ctx, learned }: AnalyzeCusto
     blockedReason,
     reasons,
   };
+  return { insight, occasions };
+}
+
+/**
+ * Adds the salon-aware signals (next-visit range, warnings, group, favourite
+ * staff, first-timer nudge) to a customer's insight. A first-timer inside
+ * their nudge window becomes worth reminding even though they're not "due".
+ */
+export function applySalonSignals(insight: CustomerInsight, occasions: Occasion[], ctx: IntelContext): CustomerInsight {
+  if (insight.occasions === 0) return { ...insight, nextVisit: null, warnings: [], segment: null, favouriteStaff: null, secondVisit: null };
+  const salon = ctx.salon ?? EMPTY_SALON_SIGNALS;
+  const today = businessDateKey(ctx.now, ctx.timeZone);
+  const anchor = insight.focus?.cycle ? insight.focus : null;
+  const cycle = anchor?.cycle ?? insight.cycle;
+  const lastDate = anchor?.lastDate ?? insight.lastDate;
+  const fav = favouriteStaffOf(occasions);
+  const nextVisit =
+    cycle && lastDate
+      ? nextVisitWindow({
+          lastDate,
+          cycle,
+          status: insight.status,
+          usualWeekday: insight.usualWeekday,
+          today,
+          salaryLift: salon.salaryLift,
+          salonType: ctx.salonType,
+          plain: ctx.adjustRanges === false,
+        })
+      : null;
+  const warnings = earlyWarnings({
+    occasions,
+    status: insight.status,
+    today,
+    favouriteStaff: fav?.staff ?? null,
+    latestRating: ctx.ratings?.get(insight.customer.id) ?? null,
+    salon,
+  });
+  const segment = customerSegment({
+    occasions,
+    status: insight.status,
+    daysSince: insight.daysSince,
+    stillWithUs: insight.stillWithUs,
+    expectedYearValue: insight.expectedYearValue,
+    averageTicket: insight.averageTicket,
+    visitsPerYear: insight.visitsPerYear,
+    salon,
+  });
+  const secondVisit = insight.occasions === 1 && insight.firstDate ? secondVisitPlan(insight.firstDate, cycle?.days ?? null, salon) : null;
+
+  const out: CustomerInsight = { ...insight, nextVisit, warnings, segment, favouriteStaff: fav?.staff ?? null, secondVisit };
+  const reasons = [...insight.reasons];
+  if (secondVisit && inSecondVisitWindow(secondVisit, today) && insight.status !== "lost") {
+    const nudgeGain = (insight.averageTicket ?? 0) * insight.stillWithUs * effectiveUplift(ctx.measuredUplift) * 1.2;
+    out.reminderPotential = Math.max(insight.reminderPotential, nudgeGain);
+    reasons.push(`First visit ${insight.daysSince} days ago: new customers here usually come back within ${secondVisit.typicalGap} days`);
+    const block = outreachBlock(insight.customer, "due", ctx);
+    out.blockedReason = block;
+    out.reminderGain = block ? 0 : out.reminderPotential;
+    out.canRemindNow = block === null && out.reminderPotential > 0;
+  }
+  for (const w of warnings) if (w.severity >= 2) reasons.push(w.text);
+  out.reasons = reasons;
+  return out;
 }
 
 /** Why a reminder can't go now (consent, recently messaged, not due), or null. */
@@ -485,7 +591,9 @@ export function outreachBlock(
  */
 export function refreshOutreach(insight: CustomerInsight, customer: IntelCustomer, ctx: Pick<IntelContext, "now" | "timeZone" | "cooldownDays">): CustomerInsight {
   if (insight.occasions === 0) return { ...insight, customer };
-  const timingStatus = insight.focus?.status ?? insight.status ?? "early";
+  const today = businessDateKey(ctx.now, ctx.timeZone);
+  const nudging = insight.secondVisit && insight.status !== "lost" && inSecondVisitWindow(insight.secondVisit, today);
+  const timingStatus = nudging ? "due" : (insight.focus?.status ?? insight.status ?? "early");
   const blockedReason = outreachBlock(customer, timingStatus, ctx);
   const gain = insight.reminderPotential ?? 0;
   return {

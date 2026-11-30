@@ -104,11 +104,11 @@ Engine: trust
 - [x] Data check: double entries, one-date imports, name variants, unknown services; owner fixes stored as `service_aliases`; thin data marked.
 
 Engine: predictions
-- [ ] Next-visit date range adjusted for season, salary week and usual weekday.
-- [ ] Early warning signs (longer gaps, smaller bills, low rating, favourite staff gone).
-- [ ] Customer groups in salon words.
-- [ ] New customer → second visit nudge timing.
-- [ ] Staff loyalty risk.
+- [x] Next-visit date range adjusted for season, salary week and usual weekday.
+- [x] Early warning signs (longer gaps, smaller bills, low rating, favourite staff gone).
+- [x] Customer groups in salon words.
+- [x] New customer → second visit nudge timing.
+- [x] Staff loyalty risk.
 
 Engine: learning
 - [ ] Learn what works (message type, language, weekday, time, discount) and best send time.

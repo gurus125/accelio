@@ -14,7 +14,8 @@ import { analyzeBusiness, type BusinessInsight } from "./business";
 import { analyzeCustomer, type CustomerInsight, type IntelContext, type IntelCustomer, type IntelVisit } from "./engine";
 import { loadLearnedCycles, saveLearnedCycles } from "./cycle-store";
 import { applyServiceAliases, checkDataQuality } from "./data-quality";
-import { runBacktest, type BacktestReport } from "./backtest";
+import { RATING_REPLIES, parseRating, type SalonSignals } from "./signals";
+import { runBacktest, shouldAdjustRanges, type BacktestReport } from "./backtest";
 import {
   emptyInsight,
   fromInsightRow,
@@ -92,7 +93,7 @@ export async function loadIntelInputs(business: BusinessRow, options: LoadOption
       .order("id")
       .range(from, to);
 
-  const [customerRows, events, items, messages, ownerReturnDays, aliases, measuredUplift] = await Promise.all([
+  const [customerRows, events, items, messages, ownerReturnDays, aliases, measuredUplift, discountedBills, ratingRows, inactiveStaff, lastBacktest] = await Promise.all([
     listCustomers(business.id, supabase),
     // Rows added between the count and the read are picked up next time.
     visitCount != null ? fetchAllPagesParallel<VisitEventRow>(visitPage, visitCount) : fetchAllPages<VisitEventRow>(visitPage),
@@ -120,7 +121,14 @@ export async function loadIntelInputs(business: BusinessRow, options: LoadOption
     loadOwnerReturnDays(supabase, business.id),
     loadServiceAliases(supabase, business.id),
     loadMeasuredUplift(supabase, business, now),
+    fetchAllPages<{ id: string }>((from, to) =>
+      supabase.from("bills").select("id").eq("business_id", business.id).gt("discount", 0).gte("billed_at", since).order("id").range(from, to)
+    ).catch(() => [] as { id: string }[]),
+    loadRatings(supabase, business.id, timeZone, now),
+    loadInactiveStaff(supabase, business.id),
+    loadLatestBacktest(supabase, business.id),
   ]);
+  const discounted = new Set(discountedBills.map((b) => b.id));
 
   const staffByLine = new Map<string, string>();
   for (const item of items) {
@@ -145,6 +153,7 @@ export async function loadIntelInputs(business: BusinessRow, options: LoadOption
       amount: e.amount === null ? null : Number(e.amount),
       billId: e.bill_id,
       staff: e.bill_id && e.service ? (staffByLine.get(`${e.bill_id}|${e.service.trim().toLowerCase()}`) ?? null) : null,
+      discounted: e.bill_id ? discounted.has(e.bill_id) : false,
     })),
     aliases
   );
@@ -155,6 +164,9 @@ export async function loadIntelInputs(business: BusinessRow, options: LoadOption
     salonType: business.salon_type ?? null,
     measuredUplift,
     ownerReturnDays,
+    ratings: ratingRows,
+    inactiveStaff,
+    adjustRanges: shouldAdjustRanges(lastBacktest),
   };
   return { customers, customerRows, visits, ctx };
 }
@@ -187,6 +199,52 @@ export async function loadBusinessInsight(
   const insight = analyzeBusiness({ customers, visits, ctx, remindLimit: options.remindLimit ?? 20 });
   if (options.saveCycles !== false) await saveLearnedCycles(supabase, business.id, insight.learnedCycles);
   return insight;
+}
+
+/** Latest 1-5 rating reply per customer in the last year (replies to the feedback request). */
+async function loadRatings(supabase: SupabaseClient, businessId: string, timeZone: string, now: Date): Promise<Map<string, { rating: number; date: string }>> {
+  const since = new Date(now.getTime() - 365 * 86400000).toISOString();
+  const map = new Map<string, { rating: number; date: string }>();
+  try {
+    const rows = await fetchAllPages<{ customer_id: string | null; content: string | null; received_at: string }>((from, to) =>
+      supabase
+        .from("customer_messages")
+        .select("customer_id, content, received_at")
+        .eq("business_id", businessId)
+        .not("customer_id", "is", null)
+        .in("content", RATING_REPLIES)
+        .gte("received_at", since)
+        .order("received_at")
+        .range(from, to)
+    );
+    for (const r of rows) {
+      const rating = parseRating(r.content);
+      if (rating && r.customer_id) map.set(r.customer_id, { rating, date: businessDateKey(new Date(r.received_at), timeZone) });
+    }
+  } catch {
+    /* ratings are a bonus signal */
+  }
+  return map;
+}
+
+/** The most recent nightly accuracy test, if any. */
+async function loadLatestBacktest(supabase: SupabaseClient, businessId: string): Promise<BacktestReport | null> {
+  const { data, error } = await supabase
+    .from("insight_snapshots")
+    .select("backtest")
+    .eq("business_id", businessId)
+    .not("backtest", "is", null)
+    .order("day", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error || !data) return null;
+  return ((data as { backtest: BacktestReport | null }).backtest ?? null) as BacktestReport | null;
+}
+
+async function loadInactiveStaff(supabase: SupabaseClient, businessId: string): Promise<string[]> {
+  const { data, error } = await supabase.from("staff_members").select("name").eq("business_id", businessId).eq("active", false).limit(200);
+  if (error || !data) return [];
+  return (data as { name: string }[]).map((r) => r.name);
 }
 
 /** Owner-set return days by normalized service name: the price list first, then the older per-service settings. */
@@ -350,7 +408,7 @@ export async function refreshCustomerInsight(business: BusinessRow, customerId: 
   try {
     const timeZone = getBusinessTimeZone(business);
     const since = zonedTimeToUtc(addDaysToDateKey(businessDateKey(now, timeZone), -HISTORY_DAYS), "00:00", timeZone).toISOString();
-    const [{ data: customer }, { data: events }, learned, ownerReturnDays, aliases, { data: lastMsg }] = await Promise.all([
+    const [{ data: customer }, { data: events }, learned, ownerReturnDays, aliases, { data: lastMsg }, snapshot, ratings, inactiveStaff] = await Promise.all([
       supabase.from("customers").select("*").eq("business_id", business.id).eq("id", customerId).maybeSingle(),
       supabase
         .from("customer_events")
@@ -373,16 +431,24 @@ export async function refreshCustomerInsight(business: BusinessRow, customerId: 
         .order("sent_at", { ascending: false })
         .limit(1)
         .maybeSingle(),
+      loadTodaySnapshot(supabase, business, now),
+      loadRatings(supabase, business.id, timeZone, now),
+      loadInactiveStaff(supabase, business.id),
     ]);
     if (!customer) return null;
     const rows = (events ?? []) as VisitEventRow[];
     const billIds = Array.from(new Set(rows.map((r) => r.bill_id).filter((b): b is string => Boolean(b))));
     const staffByLine = new Map<string, string>();
+    const discounted = new Set<string>();
     if (billIds.length) {
-      const { data: items } = await supabase.from("bill_items").select("bill_id, service_name, staff_name").in("bill_id", billIds.slice(0, 300));
+      const [{ data: items }, { data: bills }] = await Promise.all([
+        supabase.from("bill_items").select("bill_id, service_name, staff_name").in("bill_id", billIds.slice(0, 300)),
+        supabase.from("bills").select("id").in("id", billIds.slice(0, 300)).gt("discount", 0),
+      ]);
       for (const item of (items ?? []) as BillItemStaffRow[]) {
         if (item.staff_name) staffByLine.set(`${item.bill_id}|${item.service_name.trim().toLowerCase()}`, item.staff_name);
       }
+      for (const b of (bills ?? []) as { id: string }[]) discounted.add(b.id);
     }
     const visits = applyServiceAliases(
       rows.map((e) => ({
@@ -392,13 +458,24 @@ export async function refreshCustomerInsight(business: BusinessRow, customerId: 
         amount: e.amount === null ? null : Number(e.amount),
         billId: e.bill_id,
         staff: e.bill_id && e.service ? (staffByLine.get(`${e.bill_id}|${e.service.trim().toLowerCase()}`) ?? null) : null,
+        discounted: e.bill_id ? discounted.has(e.bill_id) : false,
       })),
       aliases
     );
+    const storedSalon = (snapshot?.summary as { salon?: SalonSignals } | undefined)?.salon;
     const insight = analyzeCustomer({
       customer: toIntelCustomer(customer as CustomerRow, (lastMsg as { sent_at: string } | null)?.sent_at ?? null),
       visits,
-      ctx: { now, timeZone, salonType: business.salon_type ?? null, ownerReturnDays },
+      ctx: {
+        now,
+        timeZone,
+        salonType: business.salon_type ?? null,
+        ownerReturnDays,
+        ratings,
+        inactiveStaff,
+        salon: storedSalon ? { ...storedSalon, inactiveStaff } : undefined,
+        adjustRanges: shouldAdjustRanges(snapshot?.backtest ?? null),
+      },
       learned,
     });
     const flags = checkDataQuality({ visits, timeZone }).customerFlags.get(customerId) ?? [];

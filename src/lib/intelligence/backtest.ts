@@ -51,6 +51,8 @@ export interface BacktestReport {
   byStatus: { status: string; customers: number; returned: number }[];
   /** Enough data to trust the numbers. */
   enoughData: boolean;
+  /** ±tolerance hit rate of the plain cycle window, before season / salary / weekday adjustments. */
+  baseHitRate?: number | null;
 }
 
 export const MIN_CUSTOMERS_FOR_BACKTEST = 30;
@@ -65,6 +67,12 @@ export interface BacktestInput {
 
 /** Predicted next date and range for a customer, from their focus service (else overall rhythm). */
 export function predictedWindow(insight: CustomerInsight): { date: DateKey; low: DateKey; high: DateKey } | null {
+  if (insight.nextVisit) return { date: insight.nextVisit.likely, low: insight.nextVisit.from, high: insight.nextVisit.to };
+  return baseWindow(insight);
+}
+
+/** The plain cycle window, before season / salary-week / weekday adjustments. */
+export function baseWindow(insight: CustomerInsight): { date: DateKey; low: DateKey; high: DateKey } | null {
   const anchor = insight.focus?.cycle ? insight.focus : null;
   const cycle = anchor?.cycle ?? insight.cycle;
   const last = anchor?.lastDate ?? insight.lastDate;
@@ -112,11 +120,14 @@ export function runBacktest({ customers, visits, ctx, horizonDays = 60, toleranc
 
   // "Now" for the model = the start of the cutoff day, so it can't see anything after.
   const cutoffNow = new Date(ctx.now.getTime() - horizonDays * 86400000);
-  const past = analyzeBusiness({ customers, visits: train, ctx: { ...ctx, now: cutoffNow, measuredUplift: ctx.measuredUplift } });
+  // Always test the adjusted ranges, so the result can switch them back on.
+  const past = analyzeBusiness({ customers, visits: train, ctx: { ...ctx, now: cutoffNow, adjustRanges: true } });
 
   const scored: { p: number; y: boolean }[] = [];
   const errors: number[] = [];
   let hits = 0;
+  let baseHits = 0;
+  let baseCount = 0;
   let inRange = 0;
   let brierSum = 0;
   const byStatus = new Map<string, { customers: number; returned: number }>();
@@ -132,6 +143,12 @@ export function runBacktest({ customers, visits, ctx, horizonDays = 60, toleranc
     if (y) s.returned++;
     byStatus.set(insight.status ?? "unknown", s);
     if (!y) continue;
+    const base = baseWindow(insight);
+    if (base) {
+      baseCount++;
+      const bp = base.date < cutoff ? cutoff : base.date;
+      if (Math.abs(daysBetweenDateKeys(bp, real as DateKey)) <= toleranceDays) baseHits++;
+    }
     const window = predictedWindow(insight);
     if (!window) continue;
     // If the predicted date had already passed at the cutoff, the best guess was "any day now".
@@ -176,7 +193,14 @@ export function runBacktest({ customers, visits, ctx, horizonDays = 60, toleranc
       .map(([status, v]) => ({ status, ...v }))
       .sort((a, b) => b.customers - a.customers),
     enoughData: scored.length >= MIN_CUSTOMERS_FOR_BACKTEST && returned >= 10,
+    baseHitRate: baseCount ? baseHits / baseCount : null,
   };
+}
+
+/** Keep season / salary-week / weekday adjustments unless the test shows the plain range does better. */
+export function shouldAdjustRanges(r: Pick<BacktestReport, "enoughData" | "dateHitRate" | "baseHitRate"> | null | undefined): boolean {
+  if (!r || !r.enoughData || r.dateHitRate == null || r.baseHitRate == null) return true;
+  return r.dateHitRate + 0.01 >= r.baseHitRate;
 }
 
 /** One plain sentence for the owner. */

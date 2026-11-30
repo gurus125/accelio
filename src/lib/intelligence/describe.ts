@@ -5,6 +5,7 @@
 
 import { WEEKDAY_NAMES, type CustomerInsight, type ServiceInsight } from "./engine";
 import { STATUS_LABELS, type Cycle, type ReturnStatus } from "./models";
+import { SEGMENT_LABELS, shortDate } from "./signals";
 
 export interface RhythmLine {
   label: string;
@@ -24,6 +25,15 @@ export interface RhythmSummary {
   usualDay: string | null;
   confidence: Cycle["confidence"] | null;
   services: RhythmLine[];
+  /** "Likely 24–30 Nov" and why it moved. */
+  nextVisit: string | null;
+  nextVisitWhy: string[];
+  /** Group in salon words, with a one-line hint. */
+  segment: { label: string; hint: string } | null;
+  warnings: { text: string; severity: 1 | 2 | 3 }[];
+  favouriteStaff: string | null;
+  /** First-timers: "Nudge on 12 Dec for a second visit". */
+  secondVisit: string | null;
 }
 
 export function dueText(daysSince: number, cycleDays: number): string {
@@ -57,7 +67,23 @@ function line(s: ServiceInsight): RhythmLine {
 
 export function describeRhythm(insight: CustomerInsight): RhythmSummary {
   if (insight.occasions === 0 || !insight.cycle || insight.daysSince === null) {
-    return { every: null, due: null, stillYoursPct: null, status: null, statusLabel: null, value: null, usualDay: null, confidence: null, services: [] };
+    return {
+      every: null,
+      due: null,
+      stillYoursPct: null,
+      status: null,
+      statusLabel: null,
+      value: null,
+      usualDay: null,
+      confidence: null,
+      services: [],
+      nextVisit: null,
+      nextVisitWhy: [],
+      segment: null,
+      warnings: [],
+      favouriteStaff: null,
+      secondVisit: null,
+    };
   }
   const anchor = insight.focus?.cycle ? { daysSince: insight.focus.daysSince, days: insight.focus.cycle.days } : { daysSince: insight.daysSince, days: insight.cycle.days };
   const ticket = insight.averageTicket;
@@ -71,5 +97,13 @@ export function describeRhythm(insight: CustomerInsight): RhythmSummary {
     usualDay: insight.usualWeekday !== null ? `Usually comes on ${WEEKDAY_NAMES[insight.usualWeekday]}s` : null,
     confidence: insight.cycle.confidence,
     services: insight.services.filter((s) => s.key !== "general").slice(0, 6).map(line),
+    nextVisit: insight.nextVisit?.label ?? null,
+    nextVisitWhy: insight.nextVisit?.adjustments ?? [],
+    segment: insight.segment ? SEGMENT_LABELS[insight.segment] : null,
+    warnings: (insight.warnings ?? []).map((w) => ({ text: w.text, severity: w.severity })),
+    favouriteStaff: insight.favouriteStaff ?? null,
+    secondVisit: insight.secondVisit
+      ? `Send a second-visit nudge on ${shortDate(insight.secondVisit.nudgeOn)} (new customers here usually return within ${insight.secondVisit.typicalGap} days)`
+      : null,
   };
 }

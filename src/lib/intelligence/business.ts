@@ -7,7 +7,8 @@ import { addDaysToDateKey, businessDateKeyFast as businessDateKey, daysBetweenDa
 import { getServiceKnowledge } from "./knowledge";
 import {
   WEEKDAY_NAMES,
-  analyzeCustomer,
+  analyzeCustomerWithOccasions,
+  applySalonSignals,
   groupOccasions,
   labelForKey,
   learnSalonCycles,
@@ -20,6 +21,7 @@ import {
   type Occasion,
 } from "./engine";
 import { effectiveUplift, median, type ReturnStatus } from "./models";
+import { computeSalonSignals, staffLoyalty, type SalonSignals, type StaffLoyalty } from "./signals";
 
 export interface StaffInsight {
   staff: string;
@@ -91,6 +93,10 @@ export interface BusinessInsight {
   pairs: ServicePair[];
   upliftUsed: number;
   upliftMeasured: boolean;
+  /** Salon-wide numbers behind the smarter signals. */
+  salon: SalonSignals;
+  /** Staff whose regulars almost always see them (at risk when they're away or gone). */
+  staffLoyalty: StaffLoyalty[];
 }
 
 /* ---------------------------------------------------------------------- */
@@ -130,9 +136,23 @@ export function analyzeBusiness({ customers, visits, ctx, remindLimit = 20 }: An
   }
   const learned = learnSalonCycles(occasionsByCustomer, ctx.ownerReturnDays ?? {}, originalNames);
 
-  const insights = customers.map((customer) =>
-    analyzeCustomer({ customer, visits: byCustomer.get(customer.id) ?? [], ctx, learned })
+  // Pass 1: each customer's rhythm. Pass 2: salon-wide signals (gold
+  // cut-off, first-return gap, salary week, staff last seen) feed back into
+  // every customer's range, warnings, group and first-timer nudge.
+  const first = customers.map((customer) =>
+    analyzeCustomerWithOccasions({ customer, visits: byCustomer.get(customer.id) ?? [], ctx: { ...ctx, salon: undefined }, learned })
   );
+  const today = businessDateKey(ctx.now, ctx.timeZone);
+  const salon =
+    ctx.salon ??
+    computeSalonSignals(
+      new Map(first.map((f) => [f.insight.customer.id, f.occasions])),
+      first.map((f) => f.insight),
+      today,
+      ctx.inactiveStaff ?? []
+    );
+  const salonCtx: IntelContext = { ...ctx, salon };
+  const insights = first.map((f) => applySalonSignals(f.insight, f.occasions, salonCtx));
 
   return {
     ...summarizeCustomers(insights, remindLimit),
@@ -145,6 +165,18 @@ export function analyzeBusiness({ customers, visits, ctx, remindLimit = 20 }: An
     pairs: servicePairs(occasionsByCustomer),
     upliftUsed: effectiveUplift(ctx.measuredUplift),
     upliftMeasured: ctx.measuredUplift != null && Number.isFinite(ctx.measuredUplift),
+    salon,
+    staffLoyalty: staffLoyalty(
+      insights.map((i) => ({
+        id: i.customer.id,
+        name: i.customer.name,
+        favouriteStaff: i.favouriteStaff ?? null,
+        stillWithUs: i.stillWithUs,
+        averageTicket: i.averageTicket,
+        visitsPerYear: i.visitsPerYear,
+      })),
+      salon
+    ),
   };
 }
 
