@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { LogOut, Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
+import { clearOfflineData } from "@/components/pwa/service-worker";
 
 interface LogoutButtonProps {
   className?: string;
@@ -26,6 +27,7 @@ export function LogoutButton({ className }: LogoutButtonProps) {
     setLoading(true);
     const supabase = createClient();
     await supabase.auth.signOut();
+    await clearOfflineData();
     router.push("/login");
     router.refresh();
   };

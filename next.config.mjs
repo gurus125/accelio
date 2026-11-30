@@ -39,8 +39,8 @@ const nextConfig = {
   //   - Referrer-Policy: avoids leaking full URLs (which can contain
   //     business/customer identifiers in the path) to third-party
   //     destinations a user might navigate to from this app.
-  //   - Permissions-Policy: this app never needs camera/microphone/
-  //     geolocation, so explicitly deny them.
+  //   - Permissions-Policy: no camera or location; the microphone only on
+  //     our own pages (the counter's "speak a name" button).
   // The lead-capture widget script is served as /accelio-widget.js. The
   // old /reelo-widget.js path keeps working for websites that already
   // embed it (the file on disk is still public/reelo-widget.js).
@@ -56,7 +56,16 @@ const nextConfig = {
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "X-Frame-Options", value: "DENY" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+          // microphone=(self): the counter's mic button (speak a name) needs it on our own pages.
+          { key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=()" },
+        ],
+      },
+      {
+        // The offline service worker: always check for a new version.
+        source: "/sw.js",
+        headers: [
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Service-Worker-Allowed", value: "/" },
         ],
       },
     ];

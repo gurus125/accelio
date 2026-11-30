@@ -149,7 +149,7 @@ Step 1: fast
 - [x] No double bills (`bills.client_ref`); speed test for search on 5,000 customers; tighter page-size limit for /counter.
 
 Step 2: never stops
-- [ ] Offline billing: bills saved on the phone, sent when back online, real bill time kept; app opens without internet.
+- [x] Offline billing: bills saved on the phone, sent when back online, real bill time kept; app opens without internet.
 
 Step 3: easiest
 - [ ] Fix a wrong bill within 10 minutes; weekly bill-time trend; pilot observation guide.

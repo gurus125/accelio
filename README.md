@@ -257,6 +257,16 @@ exact text that will go out, and why.
 - **UPI QR**: Settings → UPI QR at the counter. Pick UPI (or a split with UPI) and tap "Show UPI QR": a full-screen QR with the amount and salon name filled in (`upiPayLink` in `src/lib/counter/payment.ts`). Payment goes straight to the salon; staff still check it arrived.
 - **Speed checks**: `scripts/fast-counter-tests.ts` fails if searching 5,000 customers gets slow; `npm run budget` holds /counter to 175 KB (`BUDGET_COUNTER_KB`).
 
+## Billing without internet
+
+- **Keeps billing when the internet is down.** If the phone is offline, or the server doesn't answer within 8 seconds, the bill is kept on the phone (`accelio.billqueue.v1.<business>` in storage) and the counter shows "Saved on this phone". A banner shows "No internet" and how many bills are waiting.
+- **Sent by itself** when the internet is back: every 30 seconds while bills wait, and right away on "Send now". One at a time, oldest first; each keeps the time it was really made (`create_bill(p_billed_at)`, up to 7 days) and its phone id (`client_ref`), so a bill that reached the server on a slow connection is never saved twice.
+- **Customers offline**: an existing customer is billed with the name and number kept on the phone (wallet and stamp rewards are hidden until online). A new customer is created first when the bill is sent.
+- **If a bill is refused** (e.g. older than 7 days), it stops retrying and shows in red with the reason and a Remove button. If the login has expired, bills keep waiting and staff see "Log in again to send them".
+- **The counter opens offline**: `public/sw.js` (registered in production only) keeps the app's files and the last /counter page. On log out the stored page and the customer list are cleared; waiting bills are kept so nothing is lost.
+- Logic in `src/lib/counter/offline-queue.ts` (tested in `scripts/offline-counter-tests.ts`); phone side in `src/components/counter/use-bill-queue.ts`.
+- Also fixed: the security header blocked the microphone, so the counter's "speak a name" button couldn't work. It now allows the microphone on Accelio's own pages only.
+
 ## GST invoices (paid plans)
 
 - **Who gets it**: Starter, Growth and the free month (`planAllowsGst` in `src/lib/gst/queries.ts`). Free salons keep the simple receipt.
