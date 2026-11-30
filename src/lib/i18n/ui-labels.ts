@@ -125,6 +125,7 @@ export const UI_TRANSLATIONS: Record<string, Pair> = {
   "Ask Accelio": { hi: "Accelio से पूछें", bn: "Accelio-কে জিজ্ঞেস করুন" },
 
   Help: { hi: "मदद", bn: "সাহায্য" },
+  "Average bill time": { hi: "एक बिल में औसत समय", bn: "একটা বিলে গড় সময়" },
   "Getting started": { hi: "शुरुआत करें", bn: "শুরু করুন" },
 
   // Settings

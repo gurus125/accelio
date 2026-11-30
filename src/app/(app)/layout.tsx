@@ -24,6 +24,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   let role: BusinessMemberRole | undefined;
   let businessId: string | undefined;
   let screenLanguage: ScreenLanguage = "en";
+  let localFirst = false;
+  let staffSimpleMenu = true;
 
   if (isSupabaseConfigured) {
     const supabase = createClient();
@@ -46,20 +48,22 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       role = membership.role;
       businessId = membership.business.id;
       if (isScreenLanguage(membership.business.screen_language)) screenLanguage = membership.business.screen_language;
+      localFirst = membership.business.screen_language_first === true;
+      staffSimpleMenu = membership.business.staff_simple_menu !== false;
     } else if (typeof user.user_metadata?.business_name === "string" && user.user_metadata.business_name) {
       businessName = user.user_metadata.business_name;
     }
   }
 
   return (
-    <ScreenLanguageProvider language={screenLanguage}>
+    <ScreenLanguageProvider language={screenLanguage} localFirst={localFirst}>
     <div className="flex min-h-screen bg-muted/20">
-      <Sidebar businessName={businessName ?? BUSINESS.name} email={email} role={role} />
+      <Sidebar businessName={businessName ?? BUSINESS.name} email={email} role={role} simpleMenu={role === "staff" && staffSimpleMenu} />
       <div className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0">
         {businessId && role && <BillingStatusBanner businessId={businessId} isOwner={role === "owner"} />}
         {children}
       </div>
-      <MobileNav role={role} />
+      <MobileNav role={role} simpleMenu={role === "staff" && staffSimpleMenu} />
       <WhatsAppUs />
     </div>
     </ScreenLanguageProvider>

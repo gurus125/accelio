@@ -17,6 +17,7 @@ import {
   saveBill,
   saveCustomerNotes,
   sendBillOnWhatsApp,
+  recordCounterTiming,
   type CounterBillLine,
 } from "@/lib/counter/actions";
 import { rewardDiscountAmount, rewardLabel, stampStatus, type StampSettings } from "@/lib/counter/loyalty";
@@ -26,7 +27,11 @@ import { suggestAtCounter } from "@/lib/intelligence/counter";
 import type { ExpectedCustomer } from "@/lib/intelligence/expected";
 import { repeatLastVisitLines } from "@/lib/counter/quick";
 import { PRACTICE_CUSTOMER_ID, practiceBill, practiceCard, practiceSearchResults } from "@/lib/counter/practice";
-import { T, useT } from "@/components/i18n/screen-language";
+import { T, useLocalFirst, useScreenLanguage, useT } from "@/components/i18n/screen-language";
+import { billSeconds, friendlyError, serviceIcon, type BillKind } from "@/lib/counter/easy";
+import { ServiceIconView } from "./service-icon";
+import { MicButton } from "./mic-button";
+import { isMuted, savedFeedback, setMuted } from "./feedback";
 import type { CounterCustomerCard, CounterSearchResult } from "@/lib/counter/queries";
 import type { BillRow, ServiceRow, StaffMemberRow } from "@/types/database";
 
@@ -80,7 +85,19 @@ function daysAgoLabel(iso: string | null, t: (en: string) => string): string {
  */
 export function BillingCounter({ services, staff, salonType, stampSettings, sendWhatsAppBills, businessName, expected = [], practice = false }: BillingCounterProps) {
   const t = useT();
+  const screenLanguage = useScreenLanguage();
+  const localFirst = useLocalFirst();
   const [numericSearch, setNumericSearch] = React.useState(true);
+  // Undo instead of "Are you sure?": the last removed line can come back for 10 seconds.
+  const [removed, setRemoved] = React.useState<{ line: Line; index: number } | null>(null);
+  const [muted, setMutedState] = React.useState(false);
+  React.useEffect(() => setMutedState(isMuted()), []);
+  // How long this bill takes, from the first tap to Save.
+  const startedAtRef = React.useRef<number | null>(null);
+  const kindRef = React.useRef<BillKind>("repeat");
+  const markStarted = () => {
+    if (startedAtRef.current === null) startedAtRef.current = Date.now();
+  };
   const [mode, setMode] = React.useState<Mode>("search");
   const [query, setQuery] = React.useState("");
   const [results, setResults] = React.useState<CounterSearchResult[]>([]);
@@ -181,7 +198,26 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
     ]);
   };
   const updateLine = (key: string, patch: Partial<Line>) => setLines((prev) => prev.map((l) => (l.key === key ? { ...l, ...patch } : l)));
-  const removeLine = (key: string) => setLines((prev) => prev.filter((l) => l.key !== key));
+  const removeLine = (key: string) =>
+    setLines((prev) => {
+      const index = prev.findIndex((l) => l.key === key);
+      if (index >= 0) setRemoved({ line: prev[index], index });
+      return prev.filter((l) => l.key !== key);
+    });
+  const undoRemove = () => {
+    if (!removed) return;
+    setLines((prev) => {
+      const next = [...prev];
+      next.splice(Math.min(removed.index, next.length), 0, removed.line);
+      return next;
+    });
+    setRemoved(null);
+  };
+  React.useEffect(() => {
+    if (!removed) return;
+    const timer = window.setTimeout(() => setRemoved(null), 10_000);
+    return () => window.clearTimeout(timer);
+  }, [removed]);
 
   const discountNumber = Number(discountValue || 0);
   const billLines = lines.map((l) => ({ unitPrice: Number(l.unitPrice) || 0, quantity: l.quantity }));
@@ -194,6 +230,7 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
   const amountDue = Math.round((totals.total - walletAmount) * 100) / 100;
 
   const pickCustomer = async (customerId: string, practiceName?: string) => {
+    markStarted();
     setError(null);
     if (practice) {
       setCard(practiceCard(services, practiceName));
@@ -219,6 +256,7 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
 
   const createNew = async () => {
     setError(null);
+    kindRef.current = "new";
     if (practice) {
       await pickCustomer(PRACTICE_CUSTOMER_ID, `${newName.trim() || "New customer"} (practice)`);
       return;
@@ -247,6 +285,9 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
     setNotesDraft(null);
     setSaved(null);
     setError(null);
+    setRemoved(null);
+    startedAtRef.current = null;
+    kindRef.current = "repeat";
     setTimeout(() => searchRef.current?.focus(), 0);
   };
 
@@ -259,6 +300,7 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
     setError(null);
     if (practice) {
       setSaving(false);
+      savedFeedback();
       setSaved({
         bill: practiceBill(lines.map((l) => ({ unitPrice: Number(l.unitPrice) || 0, quantity: l.quantity })), discountNumber > 0 ? { type: discountType, value: discountNumber } : null, paymentMode, walletAmount),
         customerName: mode === "customer" ? card?.customer.name ?? null : null,
@@ -279,6 +321,9 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
       return;
     }
     savePrefs({ paymentMode });
+    savedFeedback();
+    const seconds = billSeconds(startedAtRef.current, Date.now());
+    if (seconds) void recordCounterTiming(r.bill.id, mode === "guest" ? "guest" : kindRef.current, seconds);
     setSaved({ bill: r.bill, customerName: mode === "customer" ? card?.customer.name ?? null : null });
     // Milestone 4 — WhatsApp bill right after saving (doesn't block the next bill).
     if (r.bill.customer_id && sendWhatsAppBills) {
@@ -306,7 +351,7 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
   if (saved) {
     return (
       <div className="mx-auto max-w-lg space-y-4 p-4 text-center">
-        <CheckCircle2 className="mx-auto h-14 w-14 text-success-600" />
+        <CheckCircle2 className="mx-auto h-20 w-20 text-success-600" />
         <h2 className="text-xl font-semibold">{practice ? "Practice bill done" : `Bill #${saved.bill.bill_number} saved`}</h2>
         {practice && (
           <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
@@ -356,6 +401,16 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
         <Button size="lg" className="h-14 w-full text-base" onClick={reset} autoFocus>
           <T>New bill</T>
         </Button>
+        <button
+          type="button"
+          className="min-h-10 text-sm text-muted-foreground underline"
+          onClick={() => {
+            setMuted(!muted);
+            setMutedState(!muted);
+          }}
+        >
+          {muted ? "Turn the save sound on" : "Turn the save sound off"}
+        </button>
       </div>
     );
   }
@@ -372,7 +427,7 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
           </Link>
         </p>
       )}
-      <InlineError message={error} />
+      <InlineError message={error ? friendlyError(error, screenLanguage, localFirst) : null} />
 
       {/* 1. Who is it? */}
       {mode === "search" && (
@@ -383,13 +438,26 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
               ref={searchRef}
               autoFocus
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                markStarted();
+                setQuery(e.target.value);
+              }}
               placeholder={t("Phone or name")}
               aria-label="Search customer by phone or name"
-              className="h-14 pl-10 pr-16 text-lg"
+              className="h-14 pl-10 pr-28 text-lg"
               autoComplete="off"
               inputMode={numericSearch ? "numeric" : "text"}
             />
+            <span className="absolute right-[3.75rem] top-1/2 -translate-y-1/2">
+              <MicButton
+                language={screenLanguage}
+                onText={(text) => {
+                  markStarted();
+                  setNumericSearch(/^\d+$/.test(text));
+                  setQuery(text);
+                }}
+              />
+            </span>
             <button
               type="button"
               onClick={() => {
@@ -435,13 +503,13 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
             ))}
           </ul>
           <div className="grid grid-cols-2 gap-2">
-            <Button variant="secondary" className="h-auto min-h-14 whitespace-normal py-2" onClick={() => setMode("new")}>
+            <Button variant="secondary" className="h-auto min-h-14 whitespace-normal py-2" onClick={() => (markStarted(), setMode("new"))}>
               <UserPlus className="h-5 w-5 shrink-0" />
               <span className="text-left leading-tight">
                 <T>New customer</T>
               </span>
             </Button>
-            <Button variant="ghost" className="h-auto min-h-14 whitespace-normal border border-border py-2" onClick={() => setMode("guest")}>
+            <Button variant="ghost" className="h-auto min-h-14 whitespace-normal border border-border py-2" onClick={() => (markStarted(), setMode("guest"))}>
               <UserX className="h-5 w-5 shrink-0" />
               <span className="text-left leading-tight">
                 <T>Guest bill</T>
@@ -667,10 +735,13 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
                 <button
                   key={s.id}
                   onClick={() => addLine({ id: s.id, name: s.name, price: Number(s.price) })}
-                  className="min-h-14 rounded-xl border border-border bg-white px-3 py-2 text-left text-sm active:bg-muted"
+                  className="flex min-h-16 items-center gap-2.5 rounded-xl border border-border bg-white px-3 py-2 text-left text-sm active:bg-muted"
                 >
-                  <span className="block font-medium leading-tight">{s.name}</span>
-                  <span className="text-xs text-muted-foreground">{formatINR(Number(s.price))}</span>
+                  <ServiceIconView icon={serviceIcon(s.name, salonType)} />
+                  <span className="min-w-0">
+                    <span className="block font-medium leading-tight">{s.name}</span>
+                    <span className="text-sm text-muted-foreground">{formatINR(Number(s.price))}</span>
+                  </span>
                 </button>
               ))}
             </div>
@@ -684,6 +755,7 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
           {lines.map((l) => (
             <div key={l.key} className="space-y-2 border-b border-border pb-2 last:border-0 last:pb-0">
               <div className="flex items-center gap-2">
+                <ServiceIconView icon={serviceIcon(l.name, salonType)} className="h-8 w-8" />
                 <span className="flex-1 font-medium">{l.name}</span>
                 <Input
                   aria-label={`Price for ${l.name}`}
@@ -778,7 +850,17 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
                 </button>
               ))}
             </div>
-            <Button className="h-14 w-full text-lg" onClick={submit} disabled={saving}>
+            {removed && (
+              <div className="mb-2 flex items-center justify-between gap-2 rounded-xl bg-slate-900 px-3 py-2 text-sm text-white" role="status">
+                <span>
+                  Removed {removed.line.name}
+                </span>
+                <button type="button" onClick={undoRemove} className="min-h-10 rounded-lg bg-white px-3 font-semibold text-slate-900">
+                  Undo
+                </button>
+              </div>
+            )}
+            <Button variant="success" className="h-14 w-full text-lg" onClick={submit} disabled={saving}>
               {saving ? "Saving…" : `${t("Save bill")} · ${formatINR(amountDue)}`}
             </Button>
           </div>
