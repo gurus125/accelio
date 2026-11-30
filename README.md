@@ -222,6 +222,21 @@ exact text that will go out, and why.
 - **Exact check** from an uploaded list stays on `/check` below the calculator (the file never leaves the device).
 - **Dashboard (owner)**: until 14 days of bills, a card links to the calculator; after that it shows "From your own bills: 23 regulars are overdue, about ₹9,400 a month (estimated)".
 
+## Help, how-to videos and first-time setup
+
+- **How-to videos** (`src/lib/help/guides.ts`): 10 short guides (25–35 seconds): how Accelio works (also on the homepage), first bill, services/prices/staff, import, connect WhatsApp, morning message and reminders, day report, money back, wallet and stamps, fill a slow day. One data file drives the animated video (`/studio/guide-<id>`), its captions and the written steps.
+- **One video, three languages**: captions are WebVTT tracks (`/help/captions/<id>/<en|hi|bn>`), switchable with the player's CC button; nothing is burned in, so there's no separate video per language. Voice-over is optional: `docs/voiceover-scripts.md` has every line in English, हिन्दी and বাংলা.
+- **Re-record**: `npm run record:guides` (app running; `BASE_URL`, `GUIDES=first-bill,import` optional) rebuilds every video, poster and the step screenshots (`public/marketing/screens/<en|hi|bn>/`) from the guide data, so they never go out of date after the steps change.
+- **Easy on mobile data**: nothing autoplays; only a small poster loads until someone taps play. Videos are 480 px wide, 45–160 KB each.
+- **"▶ Watch how"** next to the title on Bill, Settings, Import, Day report, Money back, Fill my slow day and Today, and on empty screens ("No customers yet" → import video).
+- **/help** (public): every video with written steps, plus questions and answers, in English, हिन्दी and বাংলা (`?lang=hi`, `?lang=bn`). Linked from the app menu, the website header and footer.
+- **Getting started** (dashboard, owner): shop type → prices → staff → first bill → connect WhatsApp → first reminders, with "3 of 6 done" and each step's video. Hides when everything is done.
+- **Practice bill**: "Try a practice bill" on the counter (`/counter?practice=1`): any number or name finds a sample customer; nothing is saved, nothing reaches reports.
+- **First-login tour**: 5 hints pointing at the real buttons (Bill, today, getting started, Insights, WhatsApp us). Skippable; shown once per phone.
+- **"Stuck? WhatsApp us"**: a floating button on every app screen. Set your number in `src/lib/site-config.ts` (`SITE.whatsapp`) or `NEXT_PUBLIC_SUPPORT_WHATSAPP`; without one it links to /help.
+- **Printable counter card**: `/help/counter-card`, an A4 sheet "Bill in 10 seconds" in 3 pictures with English/Hindi/Bengali labels and a QR code to the videos.
+- **Photos**: `docs/photo-shot-list.md` has the shot list and a permission note in 3 languages. `npm run optimize:photos` turns photos in `public/marketing/photos` into light `.webp` files (1200 px, ~100 KB); the site shows a soft placeholder while they load.
+
 ## Homepage (photos and videos)
 
 The public homepage (`src/app/page.tsx`, sections in `src/components/marketing/home`) is written for salons and parlours in Kolkata.
@@ -239,6 +254,8 @@ The public homepage (`src/app/page.tsx`, sections in `src/components/marketing/h
 - **Customer export**: Customers → "Export CSV" (owners) downloads the salon's customer list.
 
 ## Environment variables
+
+`NEXT_PUBLIC_SUPPORT_WHATSAPP` (optional): your support WhatsApp number for the "Stuck? WhatsApp us" button (or set `SITE.whatsapp` in `src/lib/site-config.ts`).
 
 `SEND_AT_BEST_TIME` (optional, `true` or empty): send each automated reminder at the customer's best time of day. Only with a scheduler that runs at least hourly through the day.
 

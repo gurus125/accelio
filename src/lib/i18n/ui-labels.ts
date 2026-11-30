@@ -124,6 +124,9 @@ export const UI_TRANSLATIONS: Record<string, Pair> = {
   "Worth a look": { hi: "ध्यान दें", bn: "খেয়াল করুন" },
   "Ask Accelio": { hi: "Accelio से पूछें", bn: "Accelio-কে জিজ্ঞেস করুন" },
 
+  Help: { hi: "मदद", bn: "সাহায্য" },
+  "Getting started": { hi: "शुरुआत करें", bn: "শুরু করুন" },
+
   // Settings
   "Screen language": { hi: "स्क्रीन की भाषा", bn: "স্ক্রিনের ভাষা" },
   "Message language": { hi: "मैसेज की भाषा", bn: "মেসেজের ভাষা" },

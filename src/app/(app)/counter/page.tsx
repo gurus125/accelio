@@ -11,11 +11,12 @@ import { expectedToday, type ExpectedCustomer } from "@/lib/intelligence/expecte
 export const dynamic = "force-dynamic";
 
 /** Milestone 3 — the billing counter. */
-export default async function CounterPage() {
+export default async function CounterPage({ searchParams }: { searchParams: { practice?: string } }) {
+  const practice = searchParams.practice === "1";
   if (!isSupabaseConfigured) {
     return (
       <>
-        <TopBar title="New bill" />
+        <TopBar guide="first-bill" title="New bill" />
         <p className="p-4 text-sm text-muted-foreground sm:p-8">The billing counter needs your Supabase project connected.</p>
       </>
     );
@@ -25,7 +26,7 @@ export default async function CounterPage() {
   if (!business) {
     return (
       <>
-        <TopBar title="New bill" />
+        <TopBar guide="first-bill" title="New bill" />
         <div className="p-4 sm:p-8">
           <p className="text-sm text-muted-foreground">Finish setting up your business first.</p>
           <Link href="/onboarding" className={buttonVariants({ size: "sm", className: "mt-3" })}>
@@ -47,8 +48,19 @@ export default async function CounterPage() {
 
   return (
     <>
-      <TopBar title="New bill" />
+      <TopBar
+        guide="first-bill"
+        title="New bill"
+        action={
+          practice ? null : (
+            <Link href="/counter?practice=1" className="inline-flex min-h-10 items-center rounded-full border border-amber-300 bg-amber-50 px-3 text-sm font-medium text-amber-800">
+              Try a practice bill
+            </Link>
+          )
+        }
+      />
       <BillingCounter
+        practice={practice}
         services={services}
         staff={staff}
         salonType={business.salon_type ?? null}

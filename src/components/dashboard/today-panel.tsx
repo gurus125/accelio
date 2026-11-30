@@ -19,7 +19,7 @@ export interface TodayPanelData {
 /** The salon dashboard's first screen: today's numbers, who's expected, what to do. */
 export function TodayPanel({ data }: { data: TodayPanelData }) {
   return (
-    <section className="space-y-4">
+    <section className="space-y-4" data-tour="today-panel">
       <Link
         href="/counter"
         className="flex min-h-16 items-center justify-between rounded-2xl bg-brand-600 px-5 text-white shadow-lg shadow-brand-500/25 active:bg-brand-700"

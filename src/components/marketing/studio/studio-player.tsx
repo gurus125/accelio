@@ -4,7 +4,8 @@ import * as React from "react";
 import { flushSync } from "react-dom";
 import { loopTime } from "@/lib/marketing/timeline";
 import { SCREEN_H, SCREEN_W } from "./primitives";
-import { SCENES, type SceneId } from "./scenes";
+import { getScene, type SceneId } from "./scenes";
+import { STEP_MS, getGuide, type HelpLanguage } from "@/lib/help/guides";
 
 declare global {
   interface Window {
@@ -17,8 +18,8 @@ declare global {
  * `?t=1234` freezes it at that moment. The recording script drives it
  * frame by frame through `window.__studio.setTime`.
  */
-export function StudioPlayer({ scene, frozenAt }: { scene: SceneId; frozenAt: number | null }) {
-  const { Component, length, posterAt } = SCENES[scene];
+export function StudioPlayer({ scene, frozenAt, captionLang = null }: { scene: SceneId; frozenAt: number | null; captionLang?: HelpLanguage | null }) {
+  const { Component, length, posterAt } = React.useMemo(() => getScene(scene), [scene]);
   const [t, setT] = React.useState(frozenAt ?? 0);
   const [driven, setDriven] = React.useState(frozenAt !== null);
 
@@ -50,9 +51,14 @@ export function StudioPlayer({ scene, frozenAt }: { scene: SceneId; frozenAt: nu
     return () => cancelAnimationFrame(frame);
   }, [driven, length]);
 
+  const guide = scene.startsWith("guide-") ? getGuide(scene.slice(6)) : null;
+  const caption = guide && captionLang ? guide.steps[Math.min(guide.steps.length - 1, Math.floor(t / STEP_MS))].caption[captionLang] : null;
   return (
-    <div id="studio-screen" className="relative overflow-hidden bg-white" style={{ width: SCREEN_W, height: SCREEN_H }}>
-      <Component t={t} />
+    <div id="studio-shot" className="bg-white" style={{ width: SCREEN_W }}>
+      <div id="studio-screen" className="relative overflow-hidden bg-white" style={{ width: SCREEN_W, height: SCREEN_H }}>
+        <Component t={t} />
+      </div>
+      {caption && <p className="min-h-[84px] bg-slate-900 px-4 py-3 text-center text-[17px] font-medium leading-snug text-white">{caption}</p>}
     </div>
   );
 }

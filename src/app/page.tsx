@@ -5,6 +5,7 @@ import { Reveal } from "@/components/marketing/reveal";
 import { ScrollProgress } from "@/components/marketing/scroll-progress";
 import { Hero } from "@/components/marketing/home/hero";
 import { LosingSection } from "@/components/marketing/home/losing-section";
+import { HowItWorksFilm } from "@/components/marketing/home/how-it-works-film";
 import { RegisterSection, ShopsSection, StepsSection, VideoTourSection } from "@/components/marketing/home/story-sections";
 import { FaqSection, FeaturesSection, FinalCta, PricingSection, ProofSection } from "@/components/marketing/home/value-sections";
 
@@ -40,6 +41,7 @@ export default function LandingPage() {
         <Reveal><ShopsSection /></Reveal>
         <Reveal><RegisterSection /></Reveal>
         <Reveal><StepsSection /></Reveal>
+        <HowItWorksFilm />
         <VideoTourSection />
         <Reveal><FeaturesSection /></Reveal>
         <Reveal><ProofSection /></Reveal>
