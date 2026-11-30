@@ -288,6 +288,8 @@ The public homepage (`src/app/page.tsx`, sections in `src/components/marketing/h
 
 ## Plans, top-ups and company pages
 
+**Billing test mode (development only).** Set `BILLING_TEST_MODE=on` to get a "Test mode: switch plan without payment" card on `/billing`: Free / Starter / Growth in one tap, no Razorpay needed (owner only; it changes only the owner's own business). It is ignored whenever a live Razorpay key (`rzp_live_…`) is set, and must be removed from the environment before launch.
+
 - **Plans** (`src/lib/billing/plans.ts`, the single source for prices and limits): **Free** = the billing counter with unlimited customers (no WhatsApp through Accelio; staff can tap "Share bill on WhatsApp" to send it from their own phone) · **Starter ₹699** = WhatsApp bills, reminders, owner digest, Money back, 1,000 messages/month · **Growth ₹1,299** = adds wallet/stamps, slow-day and festival offers, more staff, 2,000 messages/month. The homepage, the pricing page and the Terms read from it.
 - **WhatsApp top-ups** (migration `0030`, Billing page): +200 messages ₹249, +500 ₹549, for the current billing month. Paid through Razorpay one-time orders. The server checks Razorpay's signature before adding messages, and the `order.paid` webhook backs that up. **In Razorpay → Webhooks, also tick `order.paid`.** Top-up rows can't be written from the browser.
 - **Pilot salons on a paid plan for free:** set their subscription in SQL, e.g. `update subscriptions set plan_id = 'growth', status = 'active' where business_id = '…';`.
