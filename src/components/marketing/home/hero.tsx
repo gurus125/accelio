@@ -34,7 +34,7 @@ export function Hero() {
               Start billing free
               <ArrowRight className="h-4 w-4" />
             </Link>
-            <Link href="/check" className={buttonVariants({ size: "lg", variant: "secondary", className: "min-h-12" })}>
+            <Link href="#losing" className={buttonVariants({ size: "lg", variant: "secondary", className: "min-h-12" })}>
               How much am I losing?
             </Link>
           </div>

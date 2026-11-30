@@ -127,7 +127,7 @@ Owner intelligence and trust
 - [x] Owner question box (rule-based, no AI chatbot).
 
 App experience
-- [ ] "₹ you're losing" calculator (no file), example salon story, WhatsApp share card, upload check kept, real number on dashboard.
+- [x] "₹ you're losing" calculator (no file), example salon story, WhatsApp share card, upload check kept, real number on dashboard.
 - [ ] Photo shot list + permission note, auto app screenshots, light images.
 - [ ] How-it-works film, how-to video library with en/hi/bn captions, "Watch how" buttons, self re-recording, data-light playback.
 - [ ] Getting-started checklist, practice bill, first-login tour, "WhatsApp us", /help, printable counter card.
