@@ -53,6 +53,7 @@ export function MobileNav({ role }: MobileNavProps) {
             <Link
               key={item.href}
               href={item.href}
+              data-tour={`nav-${item.href.slice(1)}`}
               aria-current={active ? "page" : undefined}
               className={cn(
                 "flex flex-1 flex-col items-center gap-0.5 py-2.5 text-[11px] font-medium transition-colors duration-150",
@@ -68,6 +69,7 @@ export function MobileNav({ role }: MobileNavProps) {
         <button
           type="button"
           onClick={() => setMoreOpen(true)}
+          data-tour="nav-more"
           aria-haspopup="dialog"
           aria-expanded={moreOpen}
           className={cn(

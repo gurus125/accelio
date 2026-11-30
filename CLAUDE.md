@@ -128,9 +128,9 @@ Owner intelligence and trust
 
 App experience
 - [x] "₹ you're losing" calculator (no file), example salon story, WhatsApp share card, upload check kept, real number on dashboard.
-- [ ] Photo shot list + permission note, auto app screenshots, light images.
-- [ ] How-it-works film, how-to video library with en/hi/bn captions, "Watch how" buttons, self re-recording, data-light playback.
-- [ ] Getting-started checklist, practice bill, first-login tour, "WhatsApp us", /help, printable counter card.
+- [x] Photo shot list + permission note, auto app screenshots, light images.
+- [x] How-it-works film, how-to video library with en/hi/bn captions, "Watch how" buttons, self re-recording, data-light playback.
+- [x] Getting-started checklist, practice bill, first-login tour, "WhatsApp us", /help, printable counter card.
 - [ ] Cheap-Android audit and fixes, add to home screen, one-hand use, page size budget and loading placeholders.
 
 ### Later (do not start without founder approval)

@@ -16,7 +16,7 @@ export default async function CustomersImportPage() {
   if (!isSupabaseConfigured) {
     return (
       <>
-        <TopBar title="Import customers" subtitle={backLink} />
+        <TopBar guide="import" title="Import customers" subtitle={backLink} />
         <div className="flex-1 p-4 sm:p-8">
           <p className="text-sm text-muted-foreground">
             Connect Supabase (see Settings) before importing real customer data.
@@ -30,7 +30,7 @@ export default async function CustomersImportPage() {
   if (!business) {
     return (
       <>
-        <TopBar title="Import customers" subtitle={backLink} />
+        <TopBar guide="import" title="Import customers" subtitle={backLink} />
         <div className="flex-1 p-4 sm:p-8">
           <p className="text-sm text-muted-foreground">Finish setting up your business in Settings first.</p>
         </div>
@@ -40,7 +40,7 @@ export default async function CustomersImportPage() {
 
   return (
     <>
-      <TopBar title="Import customers" subtitle={backLink} />
+      <TopBar guide="import" title="Import customers" subtitle={backLink} />
       <div className="mx-auto w-full max-w-3xl flex-1 p-4 sm:p-8">
         <CustomerImportWizard />
       </div>

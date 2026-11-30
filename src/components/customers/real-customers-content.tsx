@@ -44,6 +44,7 @@ export function RealCustomersContent({ customers }: { customers: RealCustomer[] 
       <div className="flex-1 space-y-6 p-4 sm:p-8">
         <EmptyState
           icon={Users}
+          guide="import"
           title="Your customer list is empty."
           description="Import your existing customers to start finding opportunities."
           action={

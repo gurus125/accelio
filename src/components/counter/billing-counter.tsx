@@ -25,6 +25,7 @@ import { billShareText, whatsappShareLink } from "@/lib/counter/share";
 import { suggestAtCounter } from "@/lib/intelligence/counter";
 import type { ExpectedCustomer } from "@/lib/intelligence/expected";
 import { repeatLastVisitLines } from "@/lib/counter/quick";
+import { PRACTICE_CUSTOMER_ID, practiceBill, practiceCard, practiceSearchResults } from "@/lib/counter/practice";
 import { T, useT } from "@/components/i18n/screen-language";
 import type { CounterCustomerCard, CounterSearchResult } from "@/lib/counter/queries";
 import type { BillRow, ServiceRow, StaffMemberRow } from "@/types/database";
@@ -40,6 +41,8 @@ interface BillingCounterProps {
   sendWhatsAppBills: boolean;
   /** Regulars likely to come in today (Accelio Intelligence). */
   expected?: ExpectedCustomer[];
+  /** Practice bill: a sample customer, nothing is saved. */
+  practice?: boolean;
 }
 
 type Line = CounterBillLine & { key: string };
@@ -75,7 +78,7 @@ function daysAgoLabel(iso: string | null, t: (en: string) => string): string {
  * needs only a name (+ gender at parlours/unisex) on top of the number
  * already typed (target ~20 seconds).
  */
-export function BillingCounter({ services, staff, salonType, stampSettings, sendWhatsAppBills, businessName, expected = [] }: BillingCounterProps) {
+export function BillingCounter({ services, staff, salonType, stampSettings, sendWhatsAppBills, businessName, expected = [], practice = false }: BillingCounterProps) {
   const t = useT();
   const [numericSearch, setNumericSearch] = React.useState(true);
   const [mode, setMode] = React.useState<Mode>("search");
@@ -118,6 +121,11 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
     const seq = ++searchSeq.current;
     setSearching(true);
     const t = setTimeout(async () => {
+      if (practice) {
+        setSearching(false);
+        setResults(practiceSearchResults(query));
+        return;
+      }
       const r = await counterSearch(query);
       if (seq !== searchSeq.current) return;
       setSearching(false);
@@ -125,7 +133,7 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
       else setResults(r.results);
     }, 200);
     return () => clearTimeout(t);
-  }, [query, mode]);
+  }, [query, mode, practice]);
 
   const parsedQuery = parseCounterQuery(query);
   const typedPhone = parsedQuery?.kind === "phone" && parsedQuery.digits.length === 10 ? parsedQuery.digits : null;
@@ -185,8 +193,17 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
   const walletAmount = useWallet ? Math.min(walletAvailable, totals.total) : 0;
   const amountDue = Math.round((totals.total - walletAmount) * 100) / 100;
 
-  const pickCustomer = async (customerId: string) => {
+  const pickCustomer = async (customerId: string, practiceName?: string) => {
     setError(null);
+    if (practice) {
+      setCard(practiceCard(services, practiceName));
+      setUseWallet(false);
+      setApplyReward(false);
+      setNotesDraft(null);
+      setMode("customer");
+      setResults([]);
+      return;
+    }
     const r = await counterCustomerCard(customerId);
     if (r.error !== undefined) {
       setError(r.error);
@@ -202,6 +219,10 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
 
   const createNew = async () => {
     setError(null);
+    if (practice) {
+      await pickCustomer(PRACTICE_CUSTOMER_ID, `${newName.trim() || "New customer"} (practice)`);
+      return;
+    }
     const r = await createCounterCustomer({ name: newName, phone: typedPhone ?? query, gender: newGender, whatsappConsent: newConsent });
     if (r.error !== undefined) {
       setError(r.error);
@@ -236,6 +257,14 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
     }
     setSaving(true);
     setError(null);
+    if (practice) {
+      setSaving(false);
+      setSaved({
+        bill: practiceBill(lines.map((l) => ({ unitPrice: Number(l.unitPrice) || 0, quantity: l.quantity })), discountNumber > 0 ? { type: discountType, value: discountNumber } : null, paymentMode, walletAmount),
+        customerName: mode === "customer" ? card?.customer.name ?? null : null,
+      });
+      return;
+    }
     const r = await saveBill({
       customerId: mode === "customer" ? card?.customer.id ?? null : null,
       lines: lines.map((l) => ({ serviceId: l.serviceId, name: l.name, unitPrice: Number(l.unitPrice) || 0, quantity: l.quantity, staffId: l.staffId, note: l.note })),
@@ -260,6 +289,11 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
 
   const saveNotes = async () => {
     if (!card || notesDraft === null) return;
+    if (practice) {
+      setCard({ ...card, customer: { ...card.customer, notes: notesDraft.trim() || null } });
+      setNotesDraft(null);
+      return;
+    }
     const r = await saveCustomerNotes(card.customer.id, notesDraft);
     if (r.error !== undefined) {
       setError(r.error);
@@ -273,7 +307,15 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
     return (
       <div className="mx-auto max-w-lg space-y-4 p-4 text-center">
         <CheckCircle2 className="mx-auto h-14 w-14 text-success-600" />
-        <h2 className="text-xl font-semibold">Bill #{saved.bill.bill_number} saved</h2>
+        <h2 className="text-xl font-semibold">{practice ? "Practice bill done" : `Bill #${saved.bill.bill_number} saved`}</h2>
+        {practice && (
+          <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
+            Well done! That&apos;s all a real bill takes. Nothing was saved: no customer, no bill, nothing in reports.{" "}
+            <Link href="/counter" className="font-semibold underline">
+              Make a real bill
+            </Link>
+          </p>
+        )}
         <p className="text-muted-foreground">
           {saved.customerName ?? "Guest"} · {formatINR(Number(saved.bill.amount_due ?? saved.bill.total))} · {PAYMENT_MODE_LABELS[saved.bill.payment_mode]}
         </p>
@@ -322,6 +364,14 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
 
   return (
     <div className="mx-auto max-w-lg space-y-4 p-4 pb-56 md:pb-40">
+      {practice && (
+        <p className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800">
+          <strong>Practice mode:</strong> type any number or name. Nothing is saved.{" "}
+          <Link href="/counter" className="font-semibold underline">
+            Exit practice
+          </Link>
+        </p>
+      )}
       <InlineError message={error} />
 
       {/* 1. Who is it? */}

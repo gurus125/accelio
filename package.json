@@ -10,7 +10,9 @@
     "test": "node scripts/run-tests.js",
     "record:marketing": "node scripts/record-marketing-media.mjs",
     "bench:intelligence": "tsc -p tsconfig.tests.json && TEST_BUILD_DIR=.test-build node -r ./.test-alias-register.js .test-build/scripts/bench-intelligence.js",
-    "backtest": "tsc -p tsconfig.tests.json && TEST_BUILD_DIR=.test-build node -r ./.test-alias-register.js .test-build/scripts/bench-backtest.js"
+    "backtest": "tsc -p tsconfig.tests.json && TEST_BUILD_DIR=.test-build node -r ./.test-alias-register.js .test-build/scripts/bench-backtest.js",
+    "record:guides": "node scripts/record-guides.mjs",
+    "optimize:photos": "node scripts/optimize-photos.mjs"
   },
   "dependencies": {
     "@sentry/nextjs": "8.55.0",
@@ -20,6 +22,7 @@
     "clsx": "^2.1.1",
     "lucide-react": "^0.446.0",
     "next": "14.2.35",
+    "qrcode-generator": "1.4.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "tailwind-merge": "^2.5.2",

@@ -8,6 +8,7 @@ import { getCurrentMembership } from "@/lib/business/queries";
 import { BillingStatusBanner } from "@/components/billing/billing-status-banner";
 import type { BusinessMemberRole } from "@/types/database";
 import { ScreenLanguageProvider } from "@/components/i18n/screen-language";
+import { WhatsAppUs } from "@/components/help/whatsapp-us";
 import { isScreenLanguage, type ScreenLanguage } from "@/lib/i18n/ui-labels";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -59,6 +60,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         {children}
       </div>
       <MobileNav role={role} />
+      <WhatsAppUs />
     </div>
     </ScreenLanguageProvider>
   );

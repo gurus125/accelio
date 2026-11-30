@@ -92,6 +92,7 @@ export function RealOpportunitiesContent({ opportunities, hasEvaluableCustomers 
 
       {sorted.length === 0 ? (
         <EmptyState
+          guide={!hasEvaluableCustomers ? "first-bill" : undefined}
           icon={Target}
           title={
             !hasEvaluableCustomers

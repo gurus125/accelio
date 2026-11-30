@@ -27,7 +27,7 @@ export default async function MoneyBackPage({ searchParams }: { searchParams: { 
   if (!isSupabaseConfigured) {
     return (
       <>
-        <TopBar title="Money back" />
+        <TopBar guide="money-back" title="Money back" />
         <p className="p-4 text-sm text-muted-foreground sm:p-8">This report needs your Supabase project connected.</p>
       </>
     );
@@ -54,7 +54,7 @@ export default async function MoneyBackPage({ searchParams }: { searchParams: { 
 
   return (
     <>
-      <TopBar title="Money back" />
+      <TopBar guide="money-back" title="Money back" />
       <div className="mx-auto w-full max-w-2xl flex-1 space-y-4 p-4 sm:p-8">
         <div className="flex gap-2 overflow-x-auto" role="tablist">
           {RANGES.map((r) => (

@@ -28,6 +28,10 @@ import { getBusinessInsight } from "@/lib/intelligence/queries";
 import { loadUnusualAlerts } from "@/lib/intelligence/owner-queries";
 import { UnusualAlertsCard } from "@/components/insights/owner-cards";
 import { RealLosingCard } from "@/components/proof/real-losing-card";
+import { GettingStartedCard } from "@/components/help/getting-started-card";
+import { FirstTour } from "@/components/help/first-tour";
+import { gettingStartedSteps } from "@/lib/help/getting-started";
+import { loadSetupState } from "@/lib/help/setup-queries";
 import { realNumber } from "@/lib/proof/real-number";
 import { expectedToday } from "@/lib/intelligence/expected";
 
@@ -41,7 +45,7 @@ export default async function DashboardPage() {
   if (!business) {
     return (
       <>
-        <TopBar title="Welcome to Accelio" subtitle="Finish setting up your business to see your dashboard." />
+        <TopBar guide="how-it-works" title="Welcome to Accelio" subtitle="Finish setting up your business to see your dashboard." />
         <div className="flex-1 p-4 sm:p-8">
           <div className="rounded-2xl border border-dashed border-border p-8 text-center">
             <p className="font-medium">Your business profile isn&apos;t set up yet.</p>
@@ -92,6 +96,7 @@ export default async function DashboardPage() {
   const role = await getCurrentRole();
   let todaysDigest: TodaysDigest | null = null;
   const alerts = role === "owner" ? await loadUnusualAlerts(business).catch(() => []) : [];
+  const setupSteps = role === "owner" ? gettingStartedSteps(await loadSetupState(business).catch(() => ({ salonTypeSet: true, services: 1, staff: 1, bills: 1, whatsappConnected: true, remindersSent: 1 }))) : [];
   if (role === "owner") {
     const { data: digestRow } = await createClient()
       .from("owner_notifications")
@@ -124,9 +129,11 @@ export default async function DashboardPage() {
 
   return (
     <>
-      <TopBar title="Today" subtitle={business.name} />
+      <TopBar guide="how-it-works" title="Today" subtitle={business.name} />
 
       <div className="flex-1 space-y-8 p-4 sm:p-8">
+        {role === "owner" && <FirstTour />}
+        {setupSteps.length > 0 && <GettingStartedCard steps={setupSteps} />}
         <UnusualAlertsCard alerts={alerts} />
         {role === "owner" && insight && <RealLosingCard data={realNumber(insight.daily ?? [], insight.customers)} />}
         <TodayPanel
@@ -215,7 +222,7 @@ function MockDashboard() {
 
   return (
     <>
-      <TopBar title="Good morning 👋" subtitle="Here are today's customer opportunities." />
+      <TopBar guide="how-it-works" title="Good morning 👋" subtitle="Here are today's customer opportunities." />
 
       <div className="flex-1 space-y-8 p-4 sm:p-8">
         <div className="rounded-2xl border border-brand-100 bg-brand-50/60 p-6">

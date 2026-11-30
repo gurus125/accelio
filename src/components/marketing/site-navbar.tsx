@@ -11,6 +11,7 @@ const NAV_LINKS = [
   { href: "/#features", label: "Features" },
   { href: "/#pricing", label: "Pricing" },
   { href: "/check", label: "Free ₹ check" },
+  { href: "/help", label: "Help" },
 ];
 
 export function SiteNavbar() {

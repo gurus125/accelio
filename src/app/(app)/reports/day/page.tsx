@@ -21,7 +21,7 @@ export default async function DayReportPage({ searchParams }: { searchParams: { 
   if (!isSupabaseConfigured) {
     return (
       <>
-        <TopBar title="Day report" />
+        <TopBar guide="day-report" title="Day report" />
         <p className="p-4 text-sm text-muted-foreground sm:p-8">The day-end report needs your Supabase project connected.</p>
       </>
     );
@@ -30,7 +30,7 @@ export default async function DayReportPage({ searchParams }: { searchParams: { 
   if (!business) {
     return (
       <>
-        <TopBar title="Day report" />
+        <TopBar guide="day-report" title="Day report" />
         <p className="p-4 text-sm text-muted-foreground sm:p-8">Finish setting up your business first.</p>
       </>
     );
@@ -46,7 +46,7 @@ export default async function DayReportPage({ searchParams }: { searchParams: { 
 
   return (
     <>
-      <TopBar title="Day report" />
+      <TopBar guide="day-report" title="Day report" />
       <div className="mx-auto w-full max-w-2xl flex-1 space-y-4 p-4 sm:p-8">
         <div className="flex items-center justify-between">
           <Link aria-label="Previous day" href={`/reports/day?date=${addDaysToDateKey(day, -1)}`} className="flex h-11 w-11 items-center justify-center rounded-lg border border-border">
