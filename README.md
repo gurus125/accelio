@@ -247,6 +247,16 @@ exact text that will go out, and why.
 - **Keep it**: Billing shows the results with "Keep it: Starter" and Growth buttons (normal Razorpay checkout).
 - **When it ends unpaid**: the salon is on Free automatically (the billing snapshot treats an ended free month as Free at once; the scheduler also writes it). Billing and every customer stay; reminders stop; nothing is deleted.
 
+## GST invoices (paid plans)
+
+- **Who gets it**: Starter, Growth and the free month (`planAllowsGst` in `src/lib/gst/queries.ts`). Free salons keep the simple receipt.
+- **Set up once**: Settings → GST invoices. Choose *Regular GST* (tax invoice, CGST + SGST), *Composition* (bill of supply, no tax shown) or *Not registered*. Enter the GSTIN (the check digit is verified), legal name and address, whether prices already include GST (usual for salons), the rate (5% default for salon services, confirm with your CA) and the number prefix. Optional per-service rate and SAC code (e.g. products at 18%).
+- **Every bill gets one automatically**: saving a bill at the counter issues its invoice (`create_invoice()` in migration `0037`). Numbers are per financial year and never skip or repeat: `INV/26-27/0001`. A business customer can give their GSTIN at the counter; if they're in another state the invoice shows IGST instead of CGST + SGST. If issuing ever takes longer than 2.5 s the bill still saves; open it from the bill later.
+- **Can't be edited or deleted** (database trigger). The owner cancels one with a **credit note** (`CN/26-27/0001`) and bills again.
+- **Print or share**: `/invoices/[id]` prints on A4 or a 58/80 mm receipt printer and shares a private link on WhatsApp (`/i/[token]`, not indexed, no login needed).
+- **For the CA**: `/reports/gst?month=YYYY-MM` shows totals by rate, by SAC, business (B2B) invoices and credit notes; "Download" gives one CSV (`/api/reports/gst`). It is a helper, not a filing.
+- Pure logic in `src/lib/gst/{gstin,tax,report}.ts`, tested by `scripts/gst-tests.ts`. Money is kept in paise so totals always add up.
+
 ## Easy to use for staff who read little English
 
 - **Their language first** (Settings → Screen language, migration `0035`): with Hindi or Bengali chosen, the owner can show it big with small English underneath ("নতুন বিল" / New bill). English-first stays the default.
@@ -339,6 +349,10 @@ gitignored, and `.env.example` only ever holds placeholders.
 | `/campaigns` | Campaign list |
 | `/campaigns/new` | 3-step campaign creation flow |
 | `/activity` | Communication activity feed + summary |
+| `/invoices` | GST invoices by month (paid plans) |
+| `/invoices/[id]` | One invoice: print (A4 / receipt printer), WhatsApp, cancel with credit note |
+| `/i/[token]` | Customer's copy of an invoice (private link) |
+| `/reports/gst` | Monthly GST report + CSV for the CA (owner) |
 | `/settings` | Business profile, account (email + log out), WhatsApp, data, notifications, subscription, database connection |
 | `/forgot-password` | Request a password reset email |
 | `/reset-password` | Set a new password (only reachable via a valid reset link) |

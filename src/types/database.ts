@@ -62,6 +62,15 @@ export interface BusinessRow {
   screen_language_first?: boolean | null;
   /** Migration 0035: staff see only Bill, Customers, Day report, Help. */
   staff_simple_menu?: boolean | null;
+  /** Migration 0037: GST invoices. */
+  gst_mode?: "none" | "composition" | "regular" | null;
+  gstin?: string | null;
+  gst_legal_name?: string | null;
+  gst_address?: string | null;
+  gst_state_code?: string | null;
+  gst_prices_include_tax?: boolean | null;
+  gst_default_rate?: number | null;
+  invoice_prefix?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -349,6 +358,9 @@ export interface ServiceRow {
   name: string;
   price: number;
   default_return_days: number | null;
+  /** Migration 0037: per-service GST rate and SAC code (null = salon default). */
+  gst_rate?: number | null;
+  sac_code?: string | null;
   active: boolean;
   sort_order: number;
   created_at: string;

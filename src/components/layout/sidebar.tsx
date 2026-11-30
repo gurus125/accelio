@@ -32,7 +32,7 @@ export function Sidebar({ businessName = BUSINESS.name, email, role, simpleMenu 
   const items = simpleMenu ? simpleStaffItems() : NAV_ITEMS.filter((item) => !("ownerOnly" in item && item.ownerOnly) || isOwner);
 
   return (
-    <aside className="hidden w-60 shrink-0 flex-col border-r border-border bg-white md:flex">
+    <aside className="hidden w-60 shrink-0 flex-col border-r border-border bg-white md:flex print:!hidden">
       <div className="flex h-16 items-center gap-2 px-5">
         <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-500 text-white transition-transform duration-200 hover:scale-105">
           <Sparkles className="h-4 w-4" />

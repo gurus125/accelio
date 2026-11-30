@@ -120,6 +120,7 @@ export const PLANS: Record<PlanId, PlanDefinition> = {
       "Automatic return reminders when each customer is due",
       "Morning and evening WhatsApp for the owner",
       "Money back report",
+      "GST invoices (numbered, print or WhatsApp) and a monthly report for your CA",
       "1,000 WhatsApp messages a month included, top up any time",
       "2 staff logins",
     ],

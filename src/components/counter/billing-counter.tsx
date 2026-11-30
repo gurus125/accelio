@@ -48,6 +48,8 @@ interface BillingCounterProps {
   expected?: ExpectedCustomer[];
   /** Practice bill: a sample customer, nothing is saved. */
   practice?: boolean;
+  /** GST invoices are on: "tax" (regular, can add a business customer's GSTIN), "supply" (composition), or off. */
+  gst?: "tax" | "supply" | null;
 }
 
 type Line = CounterBillLine & { key: string };
@@ -83,7 +85,7 @@ function daysAgoLabel(iso: string | null, t: (en: string) => string): string {
  * needs only a name (+ gender at parlours/unisex) on top of the number
  * already typed (target ~20 seconds).
  */
-export function BillingCounter({ services, staff, salonType, stampSettings, sendWhatsAppBills, businessName, expected = [], practice = false }: BillingCounterProps) {
+export function BillingCounter({ services, staff, salonType, stampSettings, sendWhatsAppBills, businessName, expected = [], practice = false, gst = null }: BillingCounterProps) {
   const t = useT();
   const screenLanguage = useScreenLanguage();
   const localFirst = useLocalFirst();
@@ -110,7 +112,9 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
   const [defaultStaffId, setDefaultStaffId] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
-  const [saved, setSaved] = React.useState<{ bill: BillRow; customerName: string | null } | null>(null);
+  const [saved, setSaved] = React.useState<{ bill: BillRow; customerName: string | null; invoice?: { id: string; number: string } | null } | null>(null);
+  const [customerGstin, setCustomerGstin] = React.useState("");
+  const [showGstin, setShowGstin] = React.useState(false);
   const [newName, setNewName] = React.useState("");
   const [newGender, setNewGender] = React.useState<"female" | "male" | "other" | null>(null);
   const [newConsent, setNewConsent] = React.useState(false);
@@ -286,6 +290,8 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
     setSaved(null);
     setError(null);
     setRemoved(null);
+    setCustomerGstin("");
+    setShowGstin(false);
     startedAtRef.current = null;
     kindRef.current = "repeat";
     setTimeout(() => searchRef.current?.focus(), 0);
@@ -314,6 +320,7 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
       paymentMode,
       walletUse: walletAmount,
       applyStampReward: rewardAmount > 0,
+      customerGstin: gst === "tax" && customerGstin.trim() ? customerGstin.trim() : null,
     });
     setSaving(false);
     if (r.error !== undefined) {
@@ -324,7 +331,7 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
     savedFeedback();
     const seconds = billSeconds(startedAtRef.current, Date.now());
     if (seconds) void recordCounterTiming(r.bill.id, mode === "guest" ? "guest" : kindRef.current, seconds);
-    setSaved({ bill: r.bill, customerName: mode === "customer" ? card?.customer.name ?? null : null });
+    setSaved({ bill: r.bill, customerName: mode === "customer" ? card?.customer.name ?? null : null, invoice: r.invoice });
     // Milestone 4 — WhatsApp bill right after saving (doesn't block the next bill).
     if (r.bill.customer_id && sendWhatsAppBills) {
       setWhatsappStatus("sending");
@@ -364,6 +371,14 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
         <p className="text-muted-foreground">
           {saved.customerName ?? "Guest"} · {formatINR(Number(saved.bill.amount_due ?? saved.bill.total))} · {PAYMENT_MODE_LABELS[saved.bill.payment_mode]}
         </p>
+        {saved.invoice && (
+          <Link
+            href={`/invoices/${saved.invoice.id}`}
+            className="flex min-h-12 w-full items-center justify-center rounded-xl border border-brand-500 px-4 text-sm font-semibold text-brand-700"
+          >
+            {gst === "supply" ? "Bill of supply" : "GST invoice"} {saved.invoice.number}: print or share
+          </Link>
+        )}
         {Number(saved.bill.wallet_used ?? 0) > 0 && <p className="text-sm text-muted-foreground">{formatINR(Number(saved.bill.wallet_used))} paid from wallet</p>}
         {Number(saved.bill.cashback_earned ?? 0) > 0 && <p className="text-sm text-success-600">+{formatINR(Number(saved.bill.cashback_earned))} cashback added to wallet</p>}
         {whatsappStatus && (
@@ -850,6 +865,24 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
                 </button>
               ))}
             </div>
+            {gst === "tax" && !practice && (
+              <div className="mb-2">
+                {showGstin ? (
+                  <Input
+                    aria-label="Customer's GSTIN (business customer)"
+                    placeholder="Customer's GSTIN (15 letters/numbers)"
+                    value={customerGstin}
+                    onChange={(e) => setCustomerGstin(e.target.value.toUpperCase().replace(/\s/g, "").slice(0, 15))}
+                    className="h-11 uppercase"
+                    autoCapitalize="characters"
+                  />
+                ) : (
+                  <button type="button" onClick={() => setShowGstin(true)} className="min-h-10 text-sm font-medium text-brand-700 underline">
+                    Business customer? Add their GSTIN
+                  </button>
+                )}
+              </div>
+            )}
             {removed && (
               <div className="mb-2 flex items-center justify-between gap-2 rounded-xl bg-slate-900 px-3 py-2 text-sm text-white" role="status">
                 <span>

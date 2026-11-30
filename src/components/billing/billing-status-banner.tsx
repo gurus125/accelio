@@ -33,7 +33,7 @@ export async function BillingStatusBanner({ businessId, isOwner }: { businessId:
   if (!message) return null;
 
   return (
-    <div className="flex items-center justify-center gap-2 bg-warning-50 px-4 py-2 text-center text-sm text-warning-700">
+    <div className="flex items-center justify-center gap-2 bg-warning-50 px-4 py-2 text-center text-sm text-warning-700 print:hidden">
       <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
       <span>{message}</span>
       <Link href="/billing" className="font-medium underline underline-offset-2">

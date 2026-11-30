@@ -6,6 +6,8 @@ import { getBusinessForCurrentUser } from "@/lib/business/queries";
 import { listServices, listStaff } from "@/lib/counter/queries";
 import { buttonVariants } from "@/components/ui/button";
 import { getBusinessInsight } from "@/lib/intelligence/queries";
+import { getBillingSnapshotForBusiness } from "@/lib/billing/subscription";
+import { gstMode, gstSetupProblem, planAllowsGst } from "@/lib/gst/queries";
 import { expectedToday, type ExpectedCustomer } from "@/lib/intelligence/expected";
 
 export const dynamic = "force-dynamic";
@@ -37,7 +39,12 @@ export default async function CounterPage({ searchParams }: { searchParams: { pr
     );
   }
 
-  const [services, staff] = await Promise.all([listServices(business.id), listStaff(business.id)]);
+  const [services, staff, snapshot] = await Promise.all([
+    listServices(business.id),
+    listStaff(business.id),
+    getBillingSnapshotForBusiness(business.id).catch(() => null),
+  ]);
+  const gstReady = !gstSetupProblem(business) && planAllowsGst(snapshot);
   // Accelio Intelligence: regulars likely to walk in today (tap instead of typing).
   let expected: ExpectedCustomer[] = [];
   try {
@@ -61,6 +68,7 @@ export default async function CounterPage({ searchParams }: { searchParams: { pr
       />
       <BillingCounter
         practice={practice}
+        gst={gstReady ? (gstMode(business) === "regular" ? "tax" : "supply") : null}
         services={services}
         staff={staff}
         salonType={business.salon_type ?? null}
