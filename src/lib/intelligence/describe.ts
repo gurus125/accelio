@@ -6,6 +6,7 @@
 import { WEEKDAY_NAMES, type CustomerInsight, type ServiceInsight } from "./engine";
 import { STATUS_LABELS, type Cycle, type ReturnStatus } from "./models";
 import { SEGMENT_LABELS, shortDate } from "./signals";
+import { insightConfidence } from "./cache";
 
 export interface RhythmLine {
   label: string;
@@ -36,6 +37,10 @@ export interface RhythmSummary {
   secondVisit: string | null;
   /** "Best time to message: around 6 pm (usually replies in the evening)". */
   sendTime: string | null;
+  /** How far to trust this, in words. */
+  trust: { level: "high" | "medium" | "low" | "thin"; label: string; explain: string } | null;
+  /** Every reason behind the numbers. */
+  why: string[];
 }
 
 export function dueText(daysSince: number, cycleDays: number): string {
@@ -86,6 +91,8 @@ export function describeRhythm(insight: CustomerInsight): RhythmSummary {
       favouriteStaff: null,
       secondVisit: null,
       sendTime: null,
+      trust: null,
+      why: [],
     };
   }
   const anchor = insight.focus?.cycle ? { daysSince: insight.focus.daysSince, days: insight.focus.cycle.days } : { daysSince: insight.daysSince, days: insight.cycle.days };
@@ -112,5 +119,19 @@ export function describeRhythm(insight: CustomerInsight): RhythmSummary {
       insight.sendHour != null
         ? `Best time to message: around ${insight.sendHour > 12 ? `${insight.sendHour - 12} pm` : insight.sendHour === 12 ? "12 noon" : `${insight.sendHour} am`}${insight.sendReason ? ` (${insight.sendReason.charAt(0).toLowerCase()}${insight.sendReason.slice(1)})` : ""}`
         : null,
+    trust: trustOf(insight),
+    why: [...insight.reasons, ...(insight.nextVisit?.adjustments ?? []), insight.blockedReason ? `Not reminded now: ${insight.blockedReason}` : ""].filter(Boolean),
   };
+}
+
+const TRUST_TEXT = {
+  high: { label: "High confidence", explain: "Based on many visits with a steady rhythm." },
+  medium: { label: "Fair confidence", explain: "Based on a few visits; it gets sharper with each one." },
+  low: { label: "Low confidence", explain: "Their visits vary a lot, or the history may have double entries." },
+  thin: { label: "Early guess", explain: "Only one visit (or an uncertain import date), so this uses what's normal for the service." },
+} as const;
+
+function trustOf(insight: CustomerInsight): RhythmSummary["trust"] {
+  const level = insightConfidence(insight);
+  return { level, ...TRUST_TEXT[level] };
 }

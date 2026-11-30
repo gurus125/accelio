@@ -12,7 +12,7 @@ import type { CustomerRow } from "@/types/database";
 import { normalizeServiceName } from "./knowledge";
 import { analyzeBusiness, summarizeCustomers, type BusinessInsight } from "./business";
 import { bestSendTime, learnFromHistory, type AssignmentRow, type SentMessage, type StoredLearning } from "./learning";
-import { analyzeCustomer, applyLearning, type CustomerInsight, type IntelContext, type IntelCustomer, type IntelVisit } from "./engine";
+import { analyzeCustomer, applyLearning, type CustomerInsight, type CustomerOverride, type IntelContext, type IntelCustomer, type IntelVisit } from "./engine";
 import { loadLearnedCycles, saveLearnedCycles } from "./cycle-store";
 import { applyServiceAliases, checkDataQuality } from "./data-quality";
 import { RATING_REPLIES, parseRating, type SalonSignals } from "./signals";
@@ -101,7 +101,7 @@ export async function loadIntelInputs(business: BusinessRow, options: LoadOption
       .range(from, to);
 
   const learnSince = zonedTimeToUtc(addDaysToDateKey(today, -LEARNING_DAYS), "00:00", timeZone).toISOString();
-  const [customerRows, events, items, messages, ownerReturnDays, aliases, measuredUplift, discountedBills, ratingRows, inactiveStaff, lastBacktest, history] = await Promise.all([
+  const [customerRows, events, items, messages, ownerReturnDays, aliases, measuredUplift, discountedBills, ratingRows, inactiveStaff, lastBacktest, history, overrides] = await Promise.all([
     listCustomers(business.id, supabase),
     // Rows added between the count and the read are picked up next time.
     visitCount != null ? fetchAllPagesParallel<VisitEventRow>(visitPage, visitCount) : fetchAllPages<VisitEventRow>(visitPage),
@@ -136,6 +136,7 @@ export async function loadIntelInputs(business: BusinessRow, options: LoadOption
     loadInactiveStaff(supabase, business.id),
     loadLatestBacktest(supabase, business.id),
     loadLearningHistory(supabase, business.id, learnSince, timeZone),
+    loadOverrides(supabase, business.id),
   ]);
   const discounted = new Set(discountedBills.map((b) => b.id));
 
@@ -176,6 +177,7 @@ export async function loadIntelInputs(business: BusinessRow, options: LoadOption
     ratings: ratingRows,
     inactiveStaff,
     adjustRanges: shouldAdjustRanges(lastBacktest),
+    overrides,
   };
   return { customers, customerRows, visits, ctx, history };
 }
@@ -233,6 +235,17 @@ async function loadRatings(supabase: SupabaseClient, businessId: string, timeZon
   } catch {
     /* ratings are a bonus signal */
   }
+  return map;
+}
+
+/** The owner's corrections (migration 0034); empty if none or not migrated. */
+export async function loadOverrides(supabase: SupabaseClient, businessId: string, customerId?: string): Promise<Map<string, CustomerOverride>> {
+  let q = supabase.from("customer_overrides").select("customer_id, kind, until").eq("business_id", businessId);
+  if (customerId) q = q.eq("customer_id", customerId);
+  const { data, error } = await q.limit(5000);
+  const map = new Map<string, CustomerOverride>();
+  if (error || !data) return map;
+  for (const r of data as { customer_id: string; kind: CustomerOverride["kind"]; until: string | null }[]) map.set(r.customer_id, { kind: r.kind, until: r.until });
   return map;
 }
 
@@ -508,7 +521,7 @@ export async function refreshCustomerInsight(business: BusinessRow, customerId: 
   try {
     const timeZone = getBusinessTimeZone(business);
     const since = zonedTimeToUtc(addDaysToDateKey(businessDateKey(now, timeZone), -HISTORY_DAYS), "00:00", timeZone).toISOString();
-    const [{ data: customer }, { data: events }, learned, ownerReturnDays, aliases, { data: lastMsg }, snapshot, ratings, inactiveStaff] = await Promise.all([
+    const [{ data: customer }, { data: events }, learned, ownerReturnDays, aliases, { data: lastMsg }, snapshot, ratings, inactiveStaff, overrides] = await Promise.all([
       supabase.from("customers").select("*").eq("business_id", business.id).eq("id", customerId).maybeSingle(),
       supabase
         .from("customer_events")
@@ -534,6 +547,7 @@ export async function refreshCustomerInsight(business: BusinessRow, customerId: 
       loadTodaySnapshot(supabase, business, now),
       loadRatings(supabase, business.id, timeZone, now),
       loadInactiveStaff(supabase, business.id),
+      loadOverrides(supabase, business.id, customerId),
     ]);
     if (!customer) return null;
     const rows = (events ?? []) as VisitEventRow[];
@@ -575,6 +589,7 @@ export async function refreshCustomerInsight(business: BusinessRow, customerId: 
         inactiveStaff,
         salon: storedSalon ? { ...storedSalon, inactiveStaff } : undefined,
         adjustRanges: shouldAdjustRanges(snapshot?.backtest ?? null),
+        overrides,
       },
       learned,
     });

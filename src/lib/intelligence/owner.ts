@@ -1,0 +1,403 @@
+/**
+ * Business intelligence for the owner. Pure.
+ *
+ *  - daily series (sales, visits, new vs returning) for trends;
+ *  - weekly health score and "what changed";
+ *  - 7/30-day forecast of customers and ₹, with staff needed;
+ *  - service insights: growing/fading, which bring people back, price changes;
+ *  - unusual days: cash much lower than usual, discounts much higher.
+ */
+
+import { addDaysToDateKey, daysBetweenDateKeys, parseDateKey, type DateKey } from "@/lib/dates";
+import { returnCdf } from "./models";
+import type { CustomerInsight, Occasion } from "./engine";
+
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const rupees = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
+const weekdayOf = (d: DateKey) => {
+  const { year, month, day } = parseDateKey(d);
+  return new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+};
+function median(xs: number[]): number | null {
+  if (!xs.length) return null;
+  const s = [...xs].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+
+/* ------------------------------ Daily series ----------------------------- */
+
+export interface DailyPoint {
+  date: DateKey;
+  sales: number;
+  visits: number;
+  newCustomers: number;
+}
+
+/** The last `days` complete days (oldest first), from every customer's visit days. */
+export function dailySeries(occasionsByCustomer: Map<string, Occasion[]>, today: DateKey, days = 120): DailyPoint[] {
+  const start = addDaysToDateKey(today, -days);
+  const byDay = new Map<DateKey, DailyPoint>();
+  for (let d = start; d < today; d = addDaysToDateKey(d, 1)) byDay.set(d, { date: d, sales: 0, visits: 0, newCustomers: 0 });
+  for (const occs of occasionsByCustomer.values()) {
+    occs.forEach((o, i) => {
+      const p = byDay.get(o.date);
+      if (!p) return;
+      p.sales += o.amount;
+      p.visits++;
+      if (i === 0) p.newCustomers++;
+    });
+  }
+  return Array.from(byDay.values());
+}
+
+/* ------------------------- Weekly health score --------------------------- */
+
+export interface HealthPart {
+  label: string;
+  /** 0..100 */
+  score: number;
+  detail: string;
+}
+
+export interface WeeklyHealth {
+  /** 0..100, null until there are 5 weeks of history. */
+  score: number | null;
+  /** "Good", "Okay", "Needs attention". */
+  label: string;
+  parts: HealthPart[];
+  /** Biggest changes this week vs your usual, in plain words. */
+  changes: string[];
+}
+
+function sum(points: DailyPoint[], f: (p: DailyPoint) => number) {
+  return points.reduce((a, p) => a + f(p), 0);
+}
+
+/** score from a change: −30% → 20, 0 → 60, +30% → 100 */
+function changeScore(change: number | null): number {
+  if (change == null) return 60;
+  return Math.max(0, Math.min(100, Math.round(60 + change * 133)));
+}
+
+export interface HealthInput {
+  daily: DailyPoint[];
+  retentionScore: number | null;
+  monthlyAtRisk: number;
+  /** Rough monthly sales, to judge ₹ at risk against. */
+  serviceChanges?: string[];
+}
+
+export function weeklyHealth({ daily, retentionScore, monthlyAtRisk, serviceChanges = [] }: HealthInput): WeeklyHealth {
+  const firstWithVisits = daily.findIndex((p) => p.visits > 0);
+  const covered = firstWithVisits < 0 ? 0 : daily.length - firstWithVisits;
+  if (daily.length < 35 || covered < 35) {
+    return { score: null, label: "Not enough history yet", parts: [], changes: ["Accelio needs about 5 weeks of bills to compare this week with your usual."] };
+  }
+  const week = daily.slice(-7);
+  const prior = daily.slice(-35, -7);
+  const usual = (f: (p: DailyPoint) => number) => sum(prior, f) / 4;
+  const pct = (a: number, b: number) => (b > 0 ? (a - b) / b : null);
+
+  const salesNow = sum(week, (p) => p.sales);
+  const salesUsual = usual((p) => p.sales);
+  const visitsNow = sum(week, (p) => p.visits);
+  const visitsUsual = usual((p) => p.visits);
+  const newNow = sum(week, (p) => p.newCustomers);
+  const newUsual = usual((p) => p.newCustomers);
+
+  const monthlySales = salesUsual * 4.3;
+  const riskShare = monthlySales > 0 ? monthlyAtRisk / monthlySales : 0;
+  const parts: HealthPart[] = [
+    { label: "Sales vs usual", score: changeScore(pct(salesNow, salesUsual)), detail: `${rupees(salesNow)} this week, usually ${rupees(salesUsual)}` },
+    { label: "Visits vs usual", score: changeScore(pct(visitsNow, visitsUsual)), detail: `${visitsNow} visits, usually ${Math.round(visitsUsual)}` },
+    { label: "New customers", score: changeScore(pct(newNow, newUsual)), detail: `${newNow} new, usually ${Math.round(newUsual)}` },
+    {
+      label: "Regulars still coming",
+      score: retentionScore == null ? 60 : Math.round(Math.max(0, Math.min(100, (retentionScore - 0.4) * 200))),
+      detail: retentionScore == null ? "Not enough repeat customers yet" : `${Math.round(retentionScore * 100)}% of repeat customers are still yours`,
+    },
+    { label: "Money at risk", score: Math.round(Math.max(0, Math.min(100, 100 - riskShare * 250))), detail: `${rupees(monthlyAtRisk)} a month from overdue or slipping customers` },
+  ];
+  const weights = [0.3, 0.15, 0.15, 0.25, 0.15];
+  const score = Math.round(parts.reduce((a, p, i) => a + p.score * weights[i], 0));
+
+  // What changed: overall lines, then weekdays that dropped or rose.
+  const changes: { text: string; size: number }[] = [];
+  const add = (label: string, now: number, before: number, money = false, minAbs = 0) => {
+    const c = pct(now, before);
+    if (c == null || Math.abs(c) < 0.15 || Math.abs(now - before) < minAbs) return;
+    changes.push({
+      text: `${label} ${c > 0 ? "up" : "down"} ${Math.round(Math.abs(c) * 100)}% vs your usual (${money ? rupees(now) : Math.round(now)} vs ${money ? rupees(before) : Math.round(before)})`,
+      size: Math.abs(c),
+    });
+  };
+  add("Sales", salesNow, salesUsual, true, 500);
+  add("Visits", visitsNow, visitsUsual, false, 3);
+  add("New customers", newNow, newUsual, false, 2);
+  for (const p of week) {
+    const wd = weekdayOf(p.date);
+    const same = prior.filter((q) => weekdayOf(q.date) === wd).map((q) => q.sales);
+    const usualDay = median(same);
+    if (usualDay == null || usualDay < 500) continue;
+    const c = (p.sales - usualDay) / usualDay;
+    if (Math.abs(c) >= 0.3) changes.push({ text: `${WEEKDAYS[wd]} was ${c > 0 ? "busier" : "quieter"} than usual (${rupees(p.sales)} vs ${rupees(usualDay)})`, size: Math.abs(c) * 0.9 });
+  }
+  const lines = changes.sort((a, b) => b.size - a.size).map((c) => c.text);
+  const all = [...lines, ...serviceChanges].slice(0, 6);
+  return {
+    score,
+    label: score >= 70 ? "Good" : score >= 50 ? "Okay" : "Needs attention",
+    parts,
+    changes: all.length ? all : ["A steady week: nothing changed much from your usual."],
+  };
+}
+
+/* -------------------------------- Forecast ------------------------------- */
+
+export interface ForecastDay {
+  date: DateKey;
+  weekday: string;
+  customers: number;
+  sales: number;
+  /** Staff to have in, from customers per staff on a normal day. */
+  staffNeeded: number | null;
+}
+
+export interface Forecast {
+  days: ForecastDay[];
+  next7: { customers: number; sales: number };
+  next30: { customers: number; sales: number };
+  /** Customers one staff member usually handles in a day (from your busy days). */
+  perStaff: number | null;
+}
+
+/**
+ * Expected customers and ₹ per day for the next `days` days: each known
+ * customer's chance of coming that day (from their rhythm and how likely
+ * they're still yours), plus the usual number of new customers for that
+ * weekday, shaped by how busy each weekday usually is.
+ */
+export function forecast(input: {
+  customers: Pick<CustomerInsight, "occasions" | "daysSince" | "cycle" | "stillWithUs" | "averageTicket" | "status">[];
+  daily: DailyPoint[];
+  today: DateKey;
+  days?: number;
+  /** Visits per staff-day on a normal day, if known. */
+  perStaff?: number | null;
+}): Forecast {
+  const horizon = input.days ?? 30;
+  const expected = new Array(horizon).fill(0);
+  const expectedSales = new Array(horizon).fill(0);
+  for (const c of input.customers) {
+    if (c.occasions === 0 || !c.cycle || c.daysSince == null || c.status === "lost") continue;
+    const base = 1 - returnCdf(c.daysSince, c.cycle);
+    if (base <= 1e-6) continue;
+    const ticket = c.averageTicket ?? 0;
+    for (let d = 0; d < horizon; d++) {
+      const p = (c.stillWithUs * (returnCdf(c.daysSince + d + 1, c.cycle) - returnCdf(c.daysSince + d, c.cycle))) / base;
+      expected[d] += p;
+      expectedSales[d] += p * ticket;
+    }
+  }
+  // New customers and weekday shape from the last 8 weeks.
+  const recent = input.daily.slice(-56);
+  const newByWd = new Array(7).fill(0);
+  const visitsByWd = new Array(7).fill(0);
+  const countByWd = new Array(7).fill(0);
+  const newTicket: number[] = [];
+  for (const p of recent) {
+    const wd = weekdayOf(p.date);
+    newByWd[wd] += p.newCustomers;
+    visitsByWd[wd] += p.visits;
+    countByWd[wd]++;
+    if (p.visits > 0) newTicket.push(p.sales / p.visits);
+  }
+  const avgVisits = visitsByWd.reduce((a, b) => a + b, 0) / Math.max(1, countByWd.reduce((a, b) => a + b, 0));
+  const ticketNew = median(newTicket) ?? 0;
+  const days: ForecastDay[] = [];
+  for (let d = 0; d < horizon; d++) {
+    const date = addDaysToDateKey(input.today, d);
+    const wd = weekdayOf(date);
+    const shape = avgVisits > 0 && countByWd[wd] ? visitsByWd[wd] / countByWd[wd] / avgVisits : 1;
+    // Customers come back on busy days: shift the rhythm-based number toward the weekday pattern.
+    const returning = expected[d] * (0.5 + 0.5 * shape);
+    const fresh = countByWd[wd] ? newByWd[wd] / countByWd[wd] : 0;
+    const customers = returning + fresh;
+    const sales = expectedSales[d] * (0.5 + 0.5 * shape) + fresh * ticketNew;
+    days.push({
+      date,
+      weekday: WEEKDAYS[wd],
+      customers: Math.round(customers * 10) / 10,
+      sales: Math.round(sales),
+      staffNeeded: input.perStaff && input.perStaff > 0 ? Math.max(1, Math.ceil(customers / input.perStaff)) : null,
+    });
+  }
+  const total = (n: number) => days.slice(0, n).reduce((a, d) => ({ customers: a.customers + d.customers, sales: a.sales + d.sales }), { customers: 0, sales: 0 });
+  const r = (x: { customers: number; sales: number }) => ({ customers: Math.round(x.customers), sales: Math.round(x.sales) });
+  return { days, next7: r(total(Math.min(7, horizon))), next30: r(total(horizon)), perStaff: input.perStaff ?? null };
+}
+
+/** Visits one staff member handles on a normal day: median over days with 2+ staff working. */
+export function visitsPerStaffDay(staffDays: Map<DateKey, { staff: Set<string>; visits: number }>): number | null {
+  const rates: number[] = [];
+  for (const d of staffDays.values()) if (d.staff.size >= 1 && d.visits >= 3) rates.push(d.visits / d.staff.size);
+  if (rates.length < 10) return null;
+  const m = median(rates) as number;
+  return Math.max(2, Math.round(m * 10) / 10);
+}
+
+/* ---------------------------- Service insights --------------------------- */
+
+export interface ServiceTrend {
+  key: string;
+  label: string;
+  last90: number;
+  prior90: number;
+  /** (last90 − prior90) / prior90 */
+  change: number | null;
+  trend: "growing" | "fading" | "steady" | "new";
+  /** Of customers whose first visit included it (60+ days ago), share who ever came back. */
+  bringsBack: number | null;
+  firstTimers: number;
+  /** A price change in the last 6 months and what happened after. */
+  priceChange: { from: number; to: number; on: DateKey; visitsPerWeekBefore: number; visitsPerWeekAfter: number } | null;
+}
+
+export interface ServiceLine {
+  key: string;
+  label: string;
+  customerId: string;
+  date: DateKey;
+  amount: number | null;
+}
+
+export function serviceTrends(lines: ServiceLine[], firstVisitKeys: Map<string, { date: DateKey; keys: string[]; returned: boolean }>, today: DateKey): ServiceTrend[] {
+  const since90 = addDaysToDateKey(today, -90);
+  const since180 = addDaysToDateKey(today, -180);
+  const byKey = new Map<string, ServiceLine[]>();
+  for (const l of lines) {
+    if (l.key === "general") continue;
+    const list = byKey.get(l.key) ?? [];
+    list.push(l);
+    byKey.set(l.key, list);
+  }
+  const out: ServiceTrend[] = [];
+  for (const [key, list] of byKey) {
+    const last90 = new Set(list.filter((l) => l.date >= since90 && l.date < today).map((l) => `${l.customerId}|${l.date}`)).size;
+    const prior90 = new Set(list.filter((l) => l.date >= since180 && l.date < since90).map((l) => `${l.customerId}|${l.date}`)).size;
+    if (last90 + prior90 < 10) continue;
+    const change = prior90 > 0 ? (last90 - prior90) / prior90 : null;
+    const trend: ServiceTrend["trend"] = prior90 === 0 ? "new" : change! >= 0.2 ? "growing" : change! <= -0.2 ? "fading" : "steady";
+
+    let firstTimers = 0;
+    let backs = 0;
+    for (const f of firstVisitKeys.values()) {
+      if (!f.keys.includes(key) || daysBetweenDateKeys(f.date, today) < 60) continue;
+      firstTimers++;
+      if (f.returned) backs++;
+    }
+
+    out.push({
+      key,
+      label: list[0].label,
+      last90,
+      prior90,
+      change,
+      trend,
+      bringsBack: firstTimers >= 8 ? backs / firstTimers : null,
+      firstTimers,
+      priceChange: detectPriceChange(list, today),
+    });
+  }
+  return out.sort((a, b) => b.last90 - a.last90);
+}
+
+/** A 10%+ change in the usual price between two 30-day windows in the last 180 days. */
+export function detectPriceChange(lines: ServiceLine[], today: DateKey): ServiceTrend["priceChange"] {
+  const windows: { start: DateKey; end: DateKey; prices: number[]; visits: number }[] = [];
+  for (let i = 6; i >= 1; i--) {
+    const start = addDaysToDateKey(today, -i * 30);
+    const end = addDaysToDateKey(today, -(i - 1) * 30);
+    const inWin = lines.filter((l) => l.date >= start && l.date < end);
+    windows.push({ start, end, prices: inWin.map((l) => l.amount ?? 0).filter((a) => a > 0), visits: inWin.length });
+  }
+  for (let i = windows.length - 1; i >= 1; i--) {
+    const a = windows[i - 1];
+    const b = windows[i];
+    if (a.prices.length < 8 || b.prices.length < 8) continue;
+    const pa = median(a.prices) as number;
+    const pb = median(b.prices) as number;
+    if (pa > 0 && Math.abs(pb - pa) / pa >= 0.1) {
+      const before = windows.slice(0, i).filter((w) => w.visits > 0);
+      const after = windows.slice(i);
+      const perWeek = (ws: typeof windows) => (ws.length ? ws.reduce((s, w) => s + w.visits, 0) / (ws.length * 30 / 7) : 0);
+      return {
+        from: Math.round(pa),
+        to: Math.round(pb),
+        on: b.start,
+        visitsPerWeekBefore: Math.round(perWeek(before) * 10) / 10,
+        visitsPerWeekAfter: Math.round(perWeek(after) * 10) / 10,
+      };
+    }
+  }
+  return null;
+}
+
+/** Plain lines for the weekly "what changed" from service trends. */
+export function serviceChangeLines(trends: ServiceTrend[]): string[] {
+  const lines: string[] = [];
+  for (const t of trends) {
+    if (t.change != null && Math.abs(t.change) >= 0.3 && t.last90 + t.prior90 >= 20) {
+      lines.push(`${t.label} ${t.change > 0 ? "up" : "down"} ${Math.round(Math.abs(t.change) * 100)}% over the last 3 months`);
+    }
+  }
+  return lines.slice(0, 2);
+}
+
+/* ------------------------------ Unusual days ----------------------------- */
+
+export interface BillDay {
+  date: DateKey;
+  total: number;
+  cash: number;
+  discount: number;
+  bills: number;
+}
+
+export interface UnusualAlert {
+  date: DateKey;
+  kind: "low_cash" | "high_discount" | "low_sales";
+  text: string;
+}
+
+/**
+ * Compares a day with the same weekday over the previous 8 weeks. Flags
+ * cash far below usual while bills look normal, discounts far above usual,
+ * and sales far below usual on a normal number of bills.
+ */
+export function unusualDay(days: BillDay[], date: DateKey): UnusualAlert[] {
+  const day = days.find((d) => d.date === date);
+  if (!day || day.bills === 0) return [];
+  const wd = weekdayOf(date);
+  const same = days.filter((d) => d.date < date && d.date >= addDaysToDateKey(date, -56) && weekdayOf(d.date) === wd && d.bills > 0);
+  if (same.length < 4) return [];
+  const usualCashShare = median(same.map((d) => (d.total > 0 ? d.cash / d.total : 0))) as number;
+  const usualDiscountShare = median(same.map((d) => (d.total + d.discount > 0 ? d.discount / (d.total + d.discount) : 0))) as number;
+  const usualBills = median(same.map((d) => d.bills)) as number;
+  const usualTicket = median(same.map((d) => d.total / d.bills)) as number;
+  const out: UnusualAlert[] = [];
+  const cashShare = day.total > 0 ? day.cash / day.total : 0;
+  if (usualCashShare >= 0.2 && cashShare <= usualCashShare * 0.5 && day.bills >= usualBills * 0.7) {
+    out.push({ date, kind: "low_cash", text: `Cash was only ${Math.round(cashShare * 100)}% of sales (usually ${Math.round(usualCashShare * 100)}%) with a normal number of bills. Worth checking the cash drawer.` });
+  }
+  const discountShare = day.total + day.discount > 0 ? day.discount / (day.total + day.discount) : 0;
+  if (day.discount >= 300 && discountShare >= Math.max(0.08, usualDiscountShare * 2)) {
+    out.push({ date, kind: "high_discount", text: `Discounts were ${rupees(day.discount)} (${Math.round(discountShare * 100)}% of sales, usually ${Math.round(usualDiscountShare * 100)}%).` });
+  }
+  const ticket = day.total / day.bills;
+  if (day.bills >= usualBills * 0.8 && usualTicket > 0 && ticket <= usualTicket * 0.6) {
+    out.push({ date, kind: "low_sales", text: `Average bill was ${rupees(ticket)}, usually ${rupees(usualTicket)}, on a normal number of bills.` });
+  }
+  return out;
+}

@@ -39,7 +39,8 @@ import { assignDueGroups, markReminderSent } from "@/lib/proof/assignments";
 import { MAX_REMINDERS_PER_DIGEST, formatAmount, ownerFirstName, ownerSlotAt, sumEstimated, type DueCustomer } from "./digest";
 import { loadBusinessInsight } from "@/lib/intelligence/queries";
 import { pickForDay, pickReminders } from "@/lib/intelligence/reminders";
-import { eveningInsightLine } from "@/lib/intelligence/owner-lines";
+import { eveningInsightLine, unusualAlertLine } from "@/lib/intelligence/owner-lines";
+import { loadUnusualAlerts } from "@/lib/intelligence/owner-queries";
 import type { BusinessRow, CustomerRow, OwnerNotificationRow } from "@/types/database";
 
 export interface OwnerRunSummary {
@@ -212,11 +213,15 @@ async function sendEveningInsight(business: BusinessRow, supabase: SupabaseClien
   try {
     const insight = await loadBusinessInsight(business, { supabase, now });
     const tomorrow = new Date(`${addDaysToDateKey(day, 1)}T12:00:00Z`).getUTCDay();
-    const line = eveningInsightLine(insight, businessTemplateLanguage(business), tomorrow);
+    const language = businessTemplateLanguage(business);
+    const line = eveningInsightLine(insight, language, tomorrow);
+    // Owner-only: today's unusual cash / discounts, compared with the same weekday.
+    const alerts = (await loadUnusualAlerts(business, supabase, now).catch(() => [])).filter((a) => a.date === day);
+    const body = [line, ...alerts.slice(0, 2).map((a) => unusualAlertLine(a, language))].filter(Boolean).join("\n");
     const connection = await getActiveWhatsAppConnection(business.id, supabase);
     const ownerTo = business.phone ? normalizePhoneForWhatsApp(business.phone) : null;
-    if (line && connection && ownerTo && isWhatsAppEnvConfigured) {
-      await sendWhatsAppText(connection.phone_number_id, { to: ownerTo, body: line }).catch(() => undefined);
+    if (body && connection && ownerTo && isWhatsAppEnvConfigured) {
+      await sendWhatsAppText(connection.phone_number_id, { to: ownerTo, body }).catch(() => undefined);
     }
   } catch (err) {
     console.warn("[owner] Evening insight skipped:", err instanceof Error ? err.message : err);

@@ -25,6 +25,8 @@ import { addDaysToDateKey, businessDateKey, getBusinessTimeZone, zonedTimeToUtc 
 import { TodayPanel } from "@/components/dashboard/today-panel";
 import { getDayEndReport } from "@/lib/counter/queries";
 import { getBusinessInsight } from "@/lib/intelligence/queries";
+import { loadUnusualAlerts } from "@/lib/intelligence/owner-queries";
+import { UnusualAlertsCard } from "@/components/insights/owner-cards";
 import { expectedToday } from "@/lib/intelligence/expected";
 
 export default async function DashboardPage() {
@@ -87,6 +89,7 @@ export default async function DashboardPage() {
   // Milestone 5 — today's morning digest (owners only).
   const role = await getCurrentRole();
   let todaysDigest: TodaysDigest | null = null;
+  const alerts = role === "owner" ? await loadUnusualAlerts(business).catch(() => []) : [];
   if (role === "owner") {
     const { data: digestRow } = await createClient()
       .from("owner_notifications")
@@ -122,6 +125,7 @@ export default async function DashboardPage() {
       <TopBar title="Today" subtitle={business.name} />
 
       <div className="flex-1 space-y-8 p-4 sm:p-8">
+        <UnusualAlertsCard alerts={alerts} />
         <TodayPanel
           data={{
             salesToday: todayReport ? Number(todayReport.total_sales) : null,

@@ -116,6 +116,14 @@ export const UI_TRANSLATIONS: Record<string, Pair> = {
 
   "What Accelio learned from your messages": { hi: "आपके मैसेज से Accelio ने क्या सीखा", bn: "আপনার মেসেজ থেকে Accelio কী শিখল" },
 
+  // Owner intelligence
+  "This week's health": { hi: "इस हफ़्ते की सेहत", bn: "এই সপ্তাহের অবস্থা" },
+  "Coming days (estimated)": { hi: "आने वाले दिन (अनुमान)", bn: "আগামী দিন (আনুমানিক)" },
+  "Staff scorecard": { hi: "स्टाफ रिपोर्ट", bn: "স্টাফ রিপোর্ট" },
+  "Your services": { hi: "आपकी सर्विस", bn: "আপনার সার্ভিস" },
+  "Worth a look": { hi: "ध्यान दें", bn: "খেয়াল করুন" },
+  "Ask Accelio": { hi: "Accelio से पूछें", bn: "Accelio-কে জিজ্ঞেস করুন" },
+
   // Settings
   "Screen language": { hi: "स्क्रीन की भाषा", bn: "স্ক্রিনের ভাষা" },
   "Message language": { hi: "मैसेज की भाषा", bn: "মেসেজের ভাষা" },

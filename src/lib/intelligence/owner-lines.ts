@@ -44,3 +44,16 @@ export function eveningInsightLine(insight: BusinessInsight, language: OwnerLang
   }
   return null;
 }
+
+/** The evening line for an unusual day (owner only). */
+export function unusualAlertLine(alert: { kind: "low_cash" | "high_discount" | "low_sales"; text: string }, language: OwnerLanguage): string {
+  const what = {
+    low_cash: { en: "cash in today's sales was much lower than usual", hi: "आज की बिक्री में कैश आम से बहुत कम रहा", bn: "আজকের বিক্রিতে ক্যাশ সাধারণের চেয়ে অনেক কম", hinglish: "aaj ki sale mein cash aam se bahut kam raha" },
+    high_discount: { en: "discounts today were much higher than usual", hi: "आज छूट आम से बहुत ज़्यादा दी गई", bn: "আজ ছাড় সাধারণের চেয়ে অনেক বেশি দেওয়া হয়েছে", hinglish: "aaj discount aam se bahut zyada diya gaya" },
+    low_sales: { en: "the average bill was much lower than usual", hi: "औसत बिल आम से बहुत कम रहा", bn: "গড় বিল সাধারণের চেয়ে অনেক কম", hinglish: "average bill aam se bahut kam raha" },
+  }[alert.kind];
+  if (language === "hi") return `⚠️ ध्यान दें: ${what.hi}। विवरण ऐप में (Insights)।`;
+  if (language === "bn") return `⚠️ খেয়াল করুন: ${what.bn}। বিস্তারিত অ্যাপে (Insights)।`;
+  if (language === "hinglish") return `⚠️ Dhyan dein: ${what.hinglish}. Details app mein (Insights).`;
+  return `⚠️ Worth a look: ${alert.text}`;
+}
