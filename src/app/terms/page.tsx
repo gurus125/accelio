@@ -78,7 +78,7 @@ export default function TermsPage() {
       <ul>
         <li>
           <strong>Your customer data belongs to you.</strong> We use it only to provide Accelio to you, as described in our{" "}
-          <Link className="text-brand-700 underline" href="/privacy">
+          <Link prefetch={false} className="text-brand-700 underline" href="/privacy">
             Privacy Policy
           </Link>
           . You can export your customer list and delete customers at any time.
@@ -143,7 +143,7 @@ export default function TermsPage() {
         ) : (
           <>See our </>
         )}
-        <Link className="text-brand-700 underline" href="/contact">
+        <Link prefetch={false} className="text-brand-700 underline" href="/contact">
           contact page
         </Link>
         .

@@ -34,7 +34,7 @@ export function SiteNavbar() {
       )}
     >
       <div className="container flex h-16 items-center justify-between">
-        <Link href="/" className="group flex min-h-11 items-center gap-2" onClick={() => setOpen(false)}>
+        <Link prefetch={false} href="/" className="group flex min-h-11 items-center gap-2" onClick={() => setOpen(false)}>
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-500 text-white transition-transform duration-200 group-hover:scale-105">
             <Sparkles className="h-4 w-4" />
           </div>
@@ -43,7 +43,7 @@ export function SiteNavbar() {
 
         <nav className="hidden items-center gap-8 text-sm font-medium text-muted-foreground md:flex">
           {NAV_LINKS.map((link) => (
-            <Link
+            <Link prefetch={false}
               key={link.href}
               href={link.href}
               className="relative py-1 transition-colors hover:text-foreground after:absolute after:bottom-0 after:left-0 after:h-px after:w-0 after:bg-foreground after:transition-all after:duration-200 hover:after:w-full"
@@ -54,16 +54,16 @@ export function SiteNavbar() {
         </nav>
 
         <div className="hidden items-center gap-3 md:flex">
-          <Link href="/login" className="inline-flex min-h-11 items-center text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">
+          <Link prefetch={false} href="/login" className="inline-flex min-h-11 items-center text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">
             Log in
           </Link>
-          <Link href="/signup" className={buttonVariants({ size: "sm" })}>
+          <Link prefetch={false} href="/signup" className={buttonVariants({ size: "sm" })}>
             Start free
           </Link>
         </div>
 
         <div className="flex items-center gap-1 md:hidden">
-        <Link href="/signup" onClick={() => setOpen(false)} className={buttonVariants({ size: "sm", className: "min-h-10" })}>
+        <Link prefetch={false} href="/signup" onClick={() => setOpen(false)} className={buttonVariants({ size: "sm", className: "min-h-10" })}>
           Start free
         </Link>
         <button
@@ -82,7 +82,7 @@ export function SiteNavbar() {
         <div className="animate-fade-in-up border-t border-border/80 bg-white md:hidden">
           <nav className="container flex flex-col gap-1 py-3 text-sm font-medium">
             {NAV_LINKS.map((link) => (
-              <Link
+              <Link prefetch={false}
                 key={link.href}
                 href={link.href}
                 onClick={() => setOpen(false)}
@@ -92,14 +92,14 @@ export function SiteNavbar() {
               </Link>
             ))}
             <div className="mt-2 flex flex-col gap-2 border-t border-border/80 pt-3">
-              <Link
+              <Link prefetch={false}
                 href="/login"
                 onClick={() => setOpen(false)}
                 className="rounded-lg px-2 py-2.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               >
                 Log in
               </Link>
-              <Link
+              <Link prefetch={false}
                 href="/signup"
                 onClick={() => setOpen(false)}
                 className={buttonVariants({ size: "default", className: "w-full" })}

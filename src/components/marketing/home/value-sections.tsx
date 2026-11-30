@@ -234,7 +234,7 @@ export function PricingSection() {
                   </li>
                 ))}
               </ul>
-              <Link
+              <Link prefetch={false}
                 href="/signup"
                 className={buttonVariants({
                   variant: tier.highlight ? "default" : "secondary",
@@ -247,7 +247,7 @@ export function PricingSection() {
           ))}
         </div>
         <p className="mt-6 text-center text-sm text-muted-foreground">
-          <Link href="/pricing" className="font-medium text-brand-700 hover:text-brand-800">
+          <Link prefetch={false} href="/pricing" className="font-medium text-brand-700 hover:text-brand-800">
             See every limit on the pricing page
           </Link>
         </p>
@@ -329,14 +329,14 @@ export function FinalCta() {
             <h2 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">Your regulars are worth remembering.</h2>
             <p className="mt-3 text-lg text-brand-100">Set up the counter today. Your first bill takes a minute.</p>
             <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
-              <Link
+              <Link prefetch={false}
                 href="/signup"
                 className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-white px-6 text-base font-semibold text-brand-700 shadow-lg transition-colors hover:bg-brand-50"
               >
                 Start billing free
                 <ArrowRight className="h-4 w-4" />
               </Link>
-              <Link
+              <Link prefetch={false}
                 href="/check"
                 className="inline-flex min-h-12 items-center justify-center rounded-lg border border-white/30 bg-white/10 px-6 text-base font-semibold text-white transition-colors hover:bg-white/20"
               >

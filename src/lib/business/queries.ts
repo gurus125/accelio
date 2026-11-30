@@ -1,3 +1,4 @@
+import * as React from "react";
 import { createClient } from "@/lib/supabase/server";
 import type { BusinessMemberRole, BusinessMemberRow, BusinessRow } from "@/types/database";
 
@@ -22,11 +23,25 @@ export interface CurrentMembership {
  * deterministically picks their oldest active membership — in practice
  * every real user has exactly one.
  */
-export async function getCurrentMembership(): Promise<CurrentMembership | null> {
-  const supabase = createClient();
+/** React's per-request cache in Next.js; a plain pass-through elsewhere (scripts, tests). */
+const cache: <T extends (...args: never[]) => unknown>(fn: T) => T =
+  typeof (React as { cache?: unknown }).cache === "function" ? (React as unknown as { cache: <T>(fn: T) => T }).cache : (fn) => fn;
+
+/**
+ * The signed-in user, checked with Supabase Auth once per page request
+ * (layout, page and every section share the answer instead of each making
+ * their own round trip to the auth server).
+ */
+export const getAuthUser = cache(async () => {
   const {
     data: { user },
-  } = await supabase.auth.getUser();
+  } = await createClient().auth.getUser();
+  return user;
+});
+
+export const getCurrentMembership = cache(async (): Promise<CurrentMembership | null> => {
+  const supabase = createClient();
+  const user = await getAuthUser();
 
   if (!user) return null;
 
@@ -47,7 +62,7 @@ export async function getCurrentMembership(): Promise<CurrentMembership | null> 
     role: data.role as BusinessMemberRole,
     membershipId: data.id as string,
   };
-}
+});
 
 /**
  * The current user's business row, or null if they aren't a member of one

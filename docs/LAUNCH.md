@@ -33,7 +33,7 @@ Do these in order. Steps marked **(you)** need your accounts, documents or decis
 ## 2. Vercel (hosting)
 
 1. **(you)** Import the GitHub repo `gurus125/accelio` in Vercel. Framework: Next.js (detected).
-2. **Settings → Functions → Region**: **Mumbai (bom1)**, next to the database.
+2. **Region: Mumbai (bom1)**, next to the database. This is already set in `vercel.json` (`"regions": ["bom1"]`); check Settings → Functions shows Mumbai after the first deploy. If the server and the database are far apart (e.g. USA and Sydney), every page waits for several long round trips and the app feels slow.
 3. **Settings → Environment Variables** (Production):
 
 | Variable | Required | Where it comes from |

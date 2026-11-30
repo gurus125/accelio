@@ -10,25 +10,31 @@ import * as React from "react";
  * anywhere.
  */
 export function ScrollProgress() {
-  const [progress, setProgress] = React.useState(0);
+  // Updates the bar directly (no React re-render on every scroll event), once per frame.
+  const barRef = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
-    const onScroll = () => {
-      const scrollTop = window.scrollY;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
       const max = document.documentElement.scrollHeight - window.innerHeight;
-      setProgress(max > 0 ? Math.min(scrollTop / max, 1) : 0);
+      const progress = max > 0 ? Math.min(window.scrollY / max, 1) : 0;
+      if (barRef.current) barRef.current.style.transform = `scaleX(${progress})`;
     };
-    onScroll();
+    const onScroll = () => {
+      if (!frame) frame = window.requestAnimationFrame(update);
+    };
+    update();
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (frame) window.cancelAnimationFrame(frame);
+    };
   }, []);
 
   return (
     <div className="pointer-events-none fixed inset-x-0 top-16 z-30 h-0.5 bg-transparent">
-      <div
-        className="h-full bg-gradient-to-r from-brand-400 via-brand-500 to-brand-600 transition-[width] duration-150 ease-out"
-        style={{ width: `${progress * 100}%` }}
-      />
+      <div ref={barRef} className="h-full origin-left bg-gradient-to-r from-brand-400 via-brand-500 to-brand-600" style={{ transform: "scaleX(0)" }} />
     </div>
   );
 }

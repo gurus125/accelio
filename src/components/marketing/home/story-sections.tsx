@@ -82,7 +82,7 @@ export function RegisterSection() {
             Accelio reads every bill, learns when each customer usually comes back for each service, and tells you who
             is due today, before they start going to the salon down the road.
           </p>
-          <Link
+          <Link prefetch={false}
             href="/check"
             className="mt-6 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-brand-700 hover:text-brand-800"
           >

@@ -68,10 +68,10 @@ export default function AboutPage() {
             <h2 className="text-2xl font-semibold">Want to see it in your salon?</h2>
             <p className="mt-2 text-slate-300">Start free, or check what your customer list is losing in 2 minutes.</p>
             <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
-              <Link href="/signup" className={buttonVariants({ size: "lg", className: "min-h-12" })}>
+              <Link prefetch={false} href="/signup" className={buttonVariants({ size: "lg", className: "min-h-12" })}>
                 Start billing free <ArrowRight className="h-4 w-4" />
               </Link>
-              <Link href="/contact" className="inline-flex min-h-12 items-center justify-center rounded-lg border border-white/30 px-6 text-sm font-semibold text-white hover:bg-white/10">
+              <Link prefetch={false} href="/contact" className="inline-flex min-h-12 items-center justify-center rounded-lg border border-white/30 px-6 text-sm font-semibold text-white hover:bg-white/10">
                 Talk to us
               </Link>
             </div>

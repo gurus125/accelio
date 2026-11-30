@@ -50,7 +50,7 @@ export function SiteFooter() {
               <ul className="mt-3 space-y-2">
                 {column.links.map((link) => (
                   <li key={link.label}>
-                    <Link href={link.href} className="text-sm text-muted-foreground transition-colors hover:text-foreground">
+                    <Link prefetch={false} href={link.href} className="text-sm text-muted-foreground transition-colors hover:text-foreground">
                       {link.label}
                     </Link>
                   </li>
@@ -61,7 +61,7 @@ export function SiteFooter() {
         </div>
         <div className="mt-10 flex flex-col items-center justify-between gap-4 border-t border-border/80 pt-6 text-sm text-muted-foreground sm:flex-row">
           <p>© 2026 Accelio. Made in Kolkata.</p>
-          <Link href="/login" className="inline-flex min-h-11 items-center transition-colors hover:text-foreground">
+          <Link prefetch={false} href="/login" className="inline-flex min-h-11 items-center transition-colors hover:text-foreground">
             Log in
           </Link>
         </div>

@@ -35,7 +35,7 @@ export default function HelpPage({ searchParams }: { searchParams: { lang?: stri
           </div>
           <nav className="flex gap-2" aria-label="Language">
             {HELP_LANGUAGES.map((l) => (
-              <Link
+              <Link prefetch={false}
                 key={l}
                 href={l === "en" ? "/help" : `/help?lang=${l}`}
                 aria-current={l === lang ? "page" : undefined}
@@ -53,7 +53,7 @@ export default function HelpPage({ searchParams }: { searchParams: { lang?: stri
               <MessageCircle className="h-5 w-5" /> {h.stuck}
             </a>
           )}
-          <Link href="/help/counter-card" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-border bg-white px-5 font-semibold">
+          <Link prefetch={false} href="/help/counter-card" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-border bg-white px-5 font-semibold">
             <Printer className="h-5 w-5" /> {h.card}
           </Link>
         </div>

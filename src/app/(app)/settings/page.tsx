@@ -37,7 +37,7 @@ import { listAutomationsForBusiness } from "@/lib/automations/queries";
 import { createClient } from "@/lib/supabase/server";
 import { isDevelopment, isSupabaseConfigured } from "@/lib/config";
 import { redirect } from "next/navigation";
-import { getBusinessForCurrentUser, getCurrentMembership } from "@/lib/business/queries";
+import { getAuthUser, getBusinessForCurrentUser, getCurrentMembership } from "@/lib/business/queries";
 import { getWhatsAppConnection } from "@/lib/whatsapp/queries";
 import { isWhatsAppEnvConfigured } from "@/lib/whatsapp/config";
 
@@ -45,11 +45,7 @@ export default async function SettingsPage() {
   let email: string | undefined;
 
   if (isSupabaseConfigured) {
-    const supabase = createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    email = user?.email;
+    email = (await getAuthUser())?.email;
 
     // Phase 15 — business settings (WhatsApp config, widget config,
     // automations pause-all, business profile) are owner-only.
@@ -58,28 +54,42 @@ export default async function SettingsPage() {
   }
 
   const business = isSupabaseConfigured ? await getBusinessForCurrentUser() : null;
-  const whatsappConnection =
-    isSupabaseConfigured && business ? await getWhatsAppConnection(business.id) : null;
-  const leadWidget =
-    isSupabaseConfigured && business ? await ensureWidgetForBusiness(business.id) : null;
-  const automations =
-    isSupabaseConfigured && business ? await listAutomationsForBusiness(business.id) : [];
+  // Everything below is independent: load it all at once (one wait instead of a dozen).
+  const live = Boolean(isSupabaseConfigured && business);
+  const id = business?.id ?? "";
+  const [
+    whatsappConnection,
+    leadWidget,
+    automations,
+    serviceBaselines,
+    suggestedServices,
+    messageTemplates,
+    services,
+    staff,
+    customerCount,
+    billingSnapshot,
+  ] = await Promise.all([
+    live ? getWhatsAppConnection(id) : null,
+    live ? ensureWidgetForBusiness(id) : null,
+    live ? listAutomationsForBusiness(id) : [],
+    live ? listServiceBaselines(id) : [],
+    live ? listDistinctServiceNamesForBusiness(id) : [],
+    live ? listMessageTemplates(id) : [],
+    live ? listServices(id, undefined, true) : [],
+    live ? listStaff(id, undefined, true) : [],
+    // Demo salon card: only on an empty account, or on a demo salon.
+    live
+      ? createClient()
+          .from("customers")
+          .select("id", { count: "exact", head: true })
+          .eq("business_id", id)
+          .then((r) => r.count ?? 0)
+      : 0,
+    live ? getBillingSnapshotForBusiness(id).catch(() => null) : null,
+  ]);
   const activeAutomationCount = automations.filter((a) => a.status === "active").length;
-  const serviceBaselines =
-    isSupabaseConfigured && business ? await listServiceBaselines(business.id) : [];
-  const suggestedServices =
-    isSupabaseConfigured && business ? await listDistinctServiceNamesForBusiness(business.id) : [];
-  const messageTemplates = isSupabaseConfigured && business ? await listMessageTemplates(business.id) : [];
-  const services = isSupabaseConfigured && business ? await listServices(business.id, undefined, true) : [];
-  const staff = isSupabaseConfigured && business ? await listStaff(business.id, undefined, true) : [];
-  // Demo salon card: only on an empty account, or on a demo salon.
-  let customerCount = 0;
-  if (isSupabaseConfigured && business) {
-    const { count } = await createClient().from("customers").select("id", { count: "exact", head: true }).eq("business_id", business.id);
-    customerCount = count ?? 0;
-  }
   const isDemo = Boolean(business?.is_demo);
-  const gstAllowed = isSupabaseConfigured && business ? planAllowsGst(await getBillingSnapshotForBusiness(business.id).catch(() => null)) : false;
+  const gstAllowed = live ? planAllowsGst(billingSnapshot) : false;
 
   // Derived from the request itself (never hardcoded) so the embed snippet
   // always points at wherever this Accelio instance is actually running —

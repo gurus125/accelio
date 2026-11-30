@@ -31,17 +31,17 @@ export default function PricingPage() {
     <div className="flex min-h-screen flex-col bg-white">
       <header className="sticky top-0 z-30 border-b border-border/80 bg-white/90 backdrop-blur">
         <div className="container flex h-16 items-center justify-between">
-          <Link href="/" className="flex min-h-11 items-center gap-2">
+          <Link prefetch={false} href="/" className="flex min-h-11 items-center gap-2">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-500 text-white">
               <Sparkles className="h-4 w-4" />
             </div>
             <span className="text-lg font-semibold tracking-tight">Accelio</span>
           </Link>
           <div className="flex items-center gap-3">
-            <Link href="/login" className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">
+            <Link prefetch={false} href="/login" className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">
               Log in
             </Link>
-            <Link href="/signup" className={buttonVariants({ size: "sm" })}>
+            <Link prefetch={false} href="/signup" className={buttonVariants({ size: "sm" })}>
               Start for free
             </Link>
           </div>
@@ -104,7 +104,7 @@ export default function PricingPage() {
                     </>
                   )}
                 </p>
-                <Link
+                <Link prefetch={false}
                   href="/signup"
                   className={buttonVariants({ size: "lg", variant: isFeatured ? "default" : "secondary", className: "mt-6" })}
                 >
@@ -207,7 +207,7 @@ export default function PricingPage() {
 
         <p className="mx-auto mt-10 max-w-2xl text-center text-sm text-muted-foreground">
           Already have an account?{" "}
-          <Link href="/billing" className="font-medium text-foreground underline underline-offset-2">
+          <Link prefetch={false} href="/billing" className="font-medium text-foreground underline underline-offset-2">
             Manage your plan
           </Link>
           .

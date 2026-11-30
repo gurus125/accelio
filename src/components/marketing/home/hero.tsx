@@ -30,17 +30,17 @@ export function Hero() {
             when they&apos;re due, and shows you the money it brought back.
           </p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
-            <Link href="/signup" className={buttonVariants({ size: "lg", className: "btn-shine min-h-12 shadow-lg shadow-brand-500/25" })}>
+            <Link prefetch={false} href="/signup" className={buttonVariants({ size: "lg", className: "btn-shine min-h-12 shadow-lg shadow-brand-500/25" })}>
               Start billing free
               <ArrowRight className="h-4 w-4" />
             </Link>
-            <Link href="#losing" className={buttonVariants({ size: "lg", variant: "secondary", className: "min-h-12" })}>
+            <Link prefetch={false} href="#losing" className={buttonVariants({ size: "lg", variant: "secondary", className: "min-h-12" })}>
               How much am I losing?
             </Link>
           </div>
           <ul className="mt-7 grid gap-2 text-sm text-muted-foreground sm:grid-cols-3 sm:gap-3">
             {POINTS.map((p) => (
-              <li key={p} className="flex items-center gap-2">
+              <li key={p} className="flex items-center gap-2 leading-6">
                 <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-success-50">
                   <Check className="h-3.5 w-3.5 text-success-600" strokeWidth={3} />
                 </span>

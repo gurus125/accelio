@@ -247,6 +247,14 @@ exact text that will go out, and why.
 - **Keep it**: Billing shows the results with "Keep it: Starter" and Growth buttons (normal Razorpay checkout).
 - **When it ends unpaid**: the salon is on Free automatically (the billing snapshot treats an ended free month as Free at once; the scheduler also writes it). Billing and every customer stay; reminders stop; nothing is deleted.
 
+## Speed
+
+- **Server next to the database, near the users**: `vercel.json` runs the server code in Mumbai (`bom1`). Keep the Supabase project in Mumbai (`ap-south-1`) too; a database in another region adds a long round trip to every query.
+- **One login check per page**: `getAuthUser()` / `getCurrentMembership()` (`src/lib/business/queries.ts`) are cached per request, so the layout, the page and its sections share one answer.
+- **Pages load their data in parallel** (Settings, Dashboard, customer page): one wait instead of many.
+- **Public website pages skip the login check** in the middleware (`isPublicPath`), and website links don't prefetch other pages' code.
+- **Website**: the hero video starts only after the page has loaded (never on slow or data-saver connections); blurred background blobs are off on phones; images, posters, videos and icons are cached for a day (`next.config.mjs`).
+
 ## Fast counter
 
 - **"Saved" at once.** `saveBill` only saves (one database call, no page rebuild). The counter then calls `finishBill` in the background for the GST invoice and the customer's prediction; the invoice link appears when ready.

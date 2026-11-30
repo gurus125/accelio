@@ -20,7 +20,7 @@ export function FactsBand() {
         {FACTS.map((f, i) => (
           <div key={f.big} className={i === FACTS.length - 1 ? "col-span-2 sm:col-span-1" : undefined}>
             <p className="text-2xl font-semibold tracking-tight text-amber-200 sm:text-3xl">{f.big}</p>
-            <p className="mt-0.5 text-sm text-slate-300">{f.small}</p>
+            <p className="mt-0.5 text-sm leading-5 text-slate-300">{f.small}</p>
           </div>
         ))}
       </div>
@@ -85,7 +85,7 @@ export function PillarsSection() {
           ))}
         </ol>
         <p className="mt-8 text-center">
-          <Link href="#film" className="inline-flex min-h-11 items-center gap-2 font-semibold text-brand-700 hover:underline">
+          <Link prefetch={false} href="#film" className="inline-flex min-h-11 items-center gap-2 font-semibold text-brand-700 hover:underline">
             <PlayCircle className="h-5 w-5" /> Watch it in 35 seconds
           </Link>
         </p>

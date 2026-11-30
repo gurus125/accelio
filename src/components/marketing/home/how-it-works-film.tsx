@@ -20,7 +20,7 @@ export function HowItWorksFilm() {
           </ol>
           <p className="mt-5 text-sm">
             Captions in English, हिन्दी and বাংলা (tap CC). More short videos in{" "}
-            <Link href="/help" className="font-medium text-brand-700 underline">
+            <Link prefetch={false} href="/help" className="font-medium text-brand-700 underline">
               Help
             </Link>
             .
