@@ -44,6 +44,8 @@ export const UI_TRANSLATIONS: Record<string, Pair> = {
   "GST report": { hi: "GST रिपोर्ट", bn: "GST রিপোর্ট" },
   "Money back": { hi: "वापस आई कमाई", bn: "ফেরত আসা আয়" },
   Feedback: { hi: "फ़ीडबैक", bn: "মতামত" },
+  "Add a visit": { hi: "विज़िट जोड़ें", bn: "ভিজিট যোগ করুন" },
+  "Upload visits": { hi: "विज़िट अपलोड करें", bn: "ভিজিট আপলোড করুন" },
   Analytics: { hi: "आंकड़े", bn: "পরিসংখ্যান" },
   Settings: { hi: "सेटिंग", bn: "সেটিংস" },
   Team: { hi: "टीम", bn: "টিম" },

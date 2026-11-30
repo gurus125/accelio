@@ -91,7 +91,7 @@ async function processWebhookPayload(payload: unknown): Promise<void> {
 
     for (const change of changes) {
       const value = (change as { value?: unknown })?.value as
-        | { statuses?: unknown; messages?: unknown; metadata?: { phone_number_id?: unknown } }
+        | { statuses?: unknown; messages?: unknown; contacts?: unknown; metadata?: { phone_number_id?: unknown } }
         | undefined;
       if (!value) continue;
 
@@ -103,7 +103,7 @@ async function processWebhookPayload(payload: unknown): Promise<void> {
 
       if (Array.isArray(value.messages)) {
         const phoneNumberId = typeof value.metadata?.phone_number_id === "string" ? value.metadata.phone_number_id : null;
-        await handleInboundMessages(admin, phoneNumberId, value.messages);
+        await handleInboundMessages(admin, phoneNumberId, value.messages, value.contacts);
       }
     }
   }

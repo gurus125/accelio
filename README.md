@@ -247,6 +247,15 @@ exact text that will go out, and why.
 - **Keep it**: Billing shows the results with "Keep it: Starter" and Growth buttons (normal Razorpay checkout).
 - **When it ends unpaid**: the salon is on Free automatically (the billing snapshot treats an ended free month as Free at once; the scheduler also writes it). Billing and every customer stay; reminders stop; nothing is deleted.
 
+## Salons with their own billing software (marketing mode) and the QR to join
+
+- **Settings → How you bill → "I keep my own billing software"** (`businesses.billing_mode = 'external'`, migration `0041`). The counter page then points to:
+  - **Upload visits** (`/visits/upload`): the day's Excel/CSV export from any billing software. Columns are matched automatically (mobile, date, name, service, amount) and remembered on that phone; dates are read day-first (05/06/2026 = 5 June). Every row becomes a visit; new numbers become customers (not yet agreed to WhatsApp). Uploading the same file again adds nothing twice (`customer_events.external_ref`).
+  - **Add a visit** (`/visits/new`): number + service in a few seconds.
+- **Stale-data guard**: in this mode, reminders (automations) and the owner's morning list wait while the newest visit is more than 36 hours old, so nobody who already came is reminded. The dashboard shows when visits were last added.
+- **QR to join** (Settings → QR to join on WhatsApp, printable at `/settings/qr`): opens WhatsApp with "JOIN <salon>" ready. When the customer sends it, the webhook adds them (WhatsApp profile name), records their yes to reminders and offers, checks them in for today in marketing mode, and sends a welcome. No form, so nobody can sign up someone else.
+- Logic in `src/lib/marketing-mode/visits.ts` (tested in `scripts/marketing-mode-tests.ts`).
+
 ## Feedback and Google reviews
 
 - **Settings → Feedback & Google reviews**: turn it on, paste the Google review link (Google Business Profile → "Ask for reviews"), choose when to ask (1–24 hours after the visit) and which ratings get the link (default 4 and 5). Migration `0040`.

@@ -31,6 +31,8 @@ import { UnusualAlertsCard } from "@/components/insights/owner-cards";
 import { RealLosingCard } from "@/components/proof/real-losing-card";
 import { GettingStartedCard } from "@/components/help/getting-started-card";
 import { FreeMonthCard } from "@/components/billing/free-month-card";
+import { VisitDataCard } from "@/components/visits/visit-data-card";
+import { lastVisitDataAt } from "@/lib/marketing-mode/server";
 import { loadFreeMonthView } from "@/lib/billing/free-month-server";
 import { FirstTour } from "@/components/help/first-tour";
 import { InstallApp } from "@/components/help/install-app";
@@ -74,6 +76,8 @@ export default async function DashboardPage() {
   // Owner-only extras start loading now, alongside everything else.
   const role = await getCurrentRole();
   const isOwnerRole = role === "owner";
+  const externalBilling = business.billing_mode === "external";
+  const visitDataAt = externalBilling ? lastVisitDataAt(createClient(), business.id).catch(() => null) : Promise.resolve(null);
   const ownerExtras = Promise.all([
     isOwnerRole ? loadUnusualAlerts(business).catch(() => []) : Promise.resolve([]),
     isOwnerRole ? loadFreeMonthView(business, createClient()).catch(() => null) : Promise.resolve(null),
@@ -122,6 +126,7 @@ export default async function DashboardPage() {
   // Milestone 5 — today's morning digest (owners only).
   let todaysDigest: TodaysDigest | null = null;
   const [alerts, freeMonth, setupState, digestRow] = await ownerExtras;
+  const lastVisitAt = await visitDataAt;
   const setupSteps = setupState ? gettingStartedSteps(setupState) : [];
   if (role === "owner") {
     const d = digestRow;
@@ -152,6 +157,7 @@ export default async function DashboardPage() {
 
       <div className="flex-1 space-y-8 p-4 sm:p-8">
         {role === "owner" && <FirstTour />}
+        {externalBilling && <VisitDataCard lastAt={lastVisitAt} />}
         <InstallApp />
         {freeMonth && (
           <FreeMonthCard

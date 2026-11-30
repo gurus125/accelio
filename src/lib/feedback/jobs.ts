@@ -16,14 +16,10 @@ import { fetchAllPages } from "@/lib/supabase/paginate";
 import { canMessageCustomer } from "@/lib/consent";
 import { isWithinBusinessHours } from "@/lib/automations/eligibility";
 import { getBusinessTimeZone } from "@/lib/dates";
-import { getActiveWhatsAppConnection, markMessageFailed, markMessageSent, reserveWhatsAppMessage } from "@/lib/whatsapp/queries";
 import { isWhatsAppEnvConfigured } from "@/lib/whatsapp/config";
-import { normalizePhoneForWhatsApp } from "@/lib/whatsapp/phone";
-import { dispatchWhatsAppMessage, messageRecordFields } from "@/lib/whatsapp/send";
-import { getWhatsAppReservationContext } from "@/lib/billing/limits";
 import { businessTemplateLanguage, prepareWhatsAppSend } from "@/lib/templates/prepare";
-import { planText } from "@/lib/templates/plan";
 import { sendOwnerFreeText } from "@/lib/owner/notifications";
+import { sendPlanned } from "@/lib/whatsapp/send-planned";
 import type { BusinessRow, CustomerRow } from "@/types/database";
 import {
   FEEDBACK_COOLDOWN_DAYS,
@@ -42,43 +38,6 @@ export interface FeedbackRunSummary {
   asked: number;
   skipped: number;
   failed: number;
-}
-
-/** Reserve (counts toward the plan's messages), send, and record one message. */
-async function sendPlanned(
-  admin: SupabaseClient,
-  business: BusinessRow,
-  customer: CustomerRow,
-  plan: Awaited<ReturnType<typeof prepareWhatsAppSend>>,
-  kind: string
-): Promise<{ ok: true; messageId: string } | { ok: false }> {
-  if (!plan.ok) return { ok: false };
-  const to = normalizePhoneForWhatsApp(customer.phone);
-  const connection = await getActiveWhatsAppConnection(business.id, admin);
-  const reservationContext = await getWhatsAppReservationContext(business.id, admin);
-  if (!to || !connection || !reservationContext) return { ok: false };
-  const { messageType, templateName } = messageRecordFields(plan);
-  const reservation = await reserveWhatsAppMessage(
-    {
-      businessId: business.id,
-      customerId: customer.id,
-      opportunityType: kind,
-      messageType,
-      templateName,
-      content: planText(plan),
-      periodStart: reservationContext.periodStart,
-      limit: reservationContext.limit,
-    },
-    admin
-  );
-  if (!reservation || !reservation.isNewReservation) return { ok: false };
-  const result = await dispatchWhatsAppMessage({ phoneNumberId: connection.phone_number_id, to, plan });
-  if (result.ok) {
-    await markMessageSent(reservation.message.id, result.providerMessageId, admin);
-    return { ok: true, messageId: reservation.message.id };
-  }
-  await markMessageFailed(reservation.message.id, result.error, admin);
-  return { ok: false };
 }
 
 export async function runFeedbackRequests(admin: SupabaseClient, now: Date = new Date()): Promise<FeedbackRunSummary> {
