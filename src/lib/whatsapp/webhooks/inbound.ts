@@ -10,6 +10,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { normalizeIndianMobile } from "@/lib/phone";
 import { parseOptKeyword } from "@/lib/consent";
+import { handleFeedbackReply } from "@/lib/feedback/jobs";
 import { parseConsentButton } from "@/lib/counter/loyalty";
 import { parseOwnerReply } from "@/lib/owner/digest";
 import { recordDigestAnswer } from "@/lib/owner/notifications";
@@ -155,6 +156,13 @@ export async function handleInboundMessages(
     if (insertError && insertError.code !== "23505") {
       console.error("[whatsapp/webhooks] Failed to store inbound message.", insertError.message);
       continue;
+    }
+
+    // Feedback: a 1-5 reply to "How was your visit?" (new messages only, not Meta's retries).
+    if (!insertError && inserted && customerId && business) {
+      await handleFeedbackReply(admin, business, customerId, content, receivedAt).catch((err) =>
+        console.error("[whatsapp/webhooks] Feedback reply failed.", err instanceof Error ? err.message : err)
+      );
     }
 
     const { error: eventError } = await admin.from("message_events").insert({

@@ -1,4 +1,4 @@
-import { IndianRupee, CalendarCheck, Sparkles, Receipt, Home, Target, Users, Megaphone, Activity, BarChart3, Settings, Globe, Zap, UserCog, CreditCard, LifeBuoy, FileText } from "lucide-react";
+import { IndianRupee, CalendarCheck, Sparkles, Receipt, Home, Target, Users, Megaphone, Activity, BarChart3, Settings, Globe, Zap, UserCog, CreditCard, LifeBuoy, FileText, Star } from "lucide-react";
 
 export const NAV_ITEMS = [
   { href: "/dashboard", label: "Home", icon: Home },
@@ -18,6 +18,8 @@ export const NAV_ITEMS = [
   { href: "/invoices", label: "Invoices", icon: FileText },
   // Milestone 6 — owner-only proof of ₹ recovered.
   { href: "/reports/money-back", label: "Money back", icon: IndianRupee, ownerOnly: true },
+  // Ratings after each visit, and Google review links sent.
+  { href: "/reports/feedback", label: "Feedback", icon: Star, ownerOnly: true },
   { href: "/analytics", label: "Analytics", icon: BarChart3 },
   { href: "/help", label: "Help", icon: LifeBuoy },
 ] as const;
