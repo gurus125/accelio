@@ -163,7 +163,7 @@ Step 3: easiest
 
 ### Lessons from the reference site (founder, 30 Nov 2026: "build all")
 - [x] Website: "Get a free demo" (WhatsApp), pages for men's salons / unisex salons / beauty parlours, real-stories slot (shows nothing until a real story is added).
-- [ ] Feedback after each visit + Google review request for happy customers; owner alerted on low ratings.
+- [x] Feedback after each visit + Google review request for happy customers; owner alerted on low ratings.
 - [ ] QR join at the counter + marketing mode for salons that keep their own billing software (repeat upload, quick visit, stale-data guard).
 - [ ] Packages / prepaid membership (sell, use a session at the counter, balance on the customer card, expiry reminder).
 

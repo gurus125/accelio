@@ -73,6 +73,11 @@ export interface BusinessRow {
   invoice_prefix?: string | null;
   /** 0038: UPI id for the counter QR code. */
   upi_id?: string | null;
+  /** 0040: feedback after each visit, Google reviews. */
+  feedback_enabled?: boolean;
+  google_review_url?: string | null;
+  feedback_delay_hours?: number;
+  review_min_rating?: number;
   created_at: string;
   updated_at: string;
 }

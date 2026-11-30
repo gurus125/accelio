@@ -1,7 +1,7 @@
 import { DemoSalonCard } from "@/components/settings/demo-salon-card";
 import { ScreenLanguageCard } from "@/components/settings/screen-language-card";
 import { isScreenLanguage } from "@/lib/i18n/ui-labels";
-import { FileText, Gift, Landmark, QrCode, Scissors, Store, MessageCircle, Database, Bell, CreditCard, Server, UserCircle, Wrench, Globe, Zap, CalendarClock } from "lucide-react";
+import { FileText, Gift, Landmark, QrCode, Star, Scissors, Store, MessageCircle, Database, Bell, CreditCard, Server, UserCircle, Wrench, Globe, Zap, CalendarClock } from "lucide-react";
 import { headers } from "next/headers";
 import { TopBar } from "@/components/layout/topbar";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -21,6 +21,7 @@ import { listServices, listStaff } from "@/lib/counter/queries";
 import { ServicesCard } from "@/components/settings/services-card";
 import { GstCard } from "@/components/settings/gst-card";
 import { UpiCard } from "@/components/settings/upi-card";
+import { FeedbackCard } from "@/components/settings/feedback-card";
 import { getBillingSnapshotForBusiness } from "@/lib/billing/subscription";
 import { planAllowsGst } from "@/lib/gst/queries";
 import { defaultSac } from "@/lib/gst/tax";
@@ -235,6 +236,30 @@ export default async function SettingsPage() {
             </CardHeader>
             <CardContent>
               <ServicesCard salonType={business.salon_type ?? null} services={services} />
+            </CardContent>
+          </Card>
+        )}
+
+        {isSupabaseConfigured && business && (
+          <Card id="feedback">
+            <CardHeader className="flex-row items-center gap-3 space-y-0">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
+                <Star className="h-4 w-4" />
+              </div>
+              <div>
+                <CardTitle>Feedback &amp; Google reviews</CardTitle>
+                <CardDescription>Hear how each visit went. Happy customers get your Google review link; unhappy ones reach you first.</CardDescription>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <FeedbackCard
+                initial={{
+                  enabled: business.feedback_enabled === true,
+                  reviewUrl: business.google_review_url ?? "",
+                  delayHours: Number(business.feedback_delay_hours ?? 3),
+                  minRating: Number(business.review_min_rating ?? 4),
+                }}
+              />
             </CardContent>
           </Card>
         )}

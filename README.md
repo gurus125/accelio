@@ -247,6 +247,13 @@ exact text that will go out, and why.
 - **Keep it**: Billing shows the results with "Keep it: Starter" and Growth buttons (normal Razorpay checkout).
 - **When it ends unpaid**: the salon is on Free automatically (the billing snapshot treats an ended free month as Free at once; the scheduler also writes it). Billing and every customer stay; reminders stop; nothing is deleted.
 
+## Feedback and Google reviews
+
+- **Settings → Feedback & Google reviews**: turn it on, paste the Google review link (Google Business Profile → "Ask for reviews"), choose when to ask (1–24 hours after the visit) and which ratings get the link (default 4 and 5). Migration `0040`.
+- **Asking**: on each scheduler tick (`runFeedbackRequests`, `src/lib/feedback/jobs.ts`), bills from that many hours ago get the "Feedback / review request" template, only for customers who agreed to WhatsApp and aren't opted out, at most once in 30 days per customer, in business hours. Each request is one `customer_feedback` row (one per bill). It counts toward the plan's WhatsApp messages.
+- **Reply**: "5", "4/5", "⭐⭐⭐⭐" or "5 great haircut" is read by the WhatsApp webhook. Happy (≥ the setting): a thank-you with the Google link (a normal message, allowed because they just wrote). 1–2: no link; the owner gets a WhatsApp with the customer's number to call. 3: a thank-you.
+- **Report**: /reports/feedback (owner): average, replies, ratings chart, Google links sent, latest replies with a Call button for unhappy ones. Low ratings also feed the "early warning" signs in Insights.
+
 ## Website: demo, salon pages, stories
 
 - **"Get a free demo"** buttons (hero, final banner, salon pages) open WhatsApp with a message ready, using `SITE.whatsapp` in `src/lib/site-config.ts` (or `NEXT_PUBLIC_SUPPORT_WHATSAPP`); without a number they go to /contact.

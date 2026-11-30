@@ -7,6 +7,7 @@ import { runWalletExpiryReminders } from "@/lib/counter/wallet-reminders";
 import { runOwnerNotifications, sendOwnerFreeText } from "@/lib/owner/notifications";
 import { runFreeMonthJobs } from "@/lib/billing/free-month-server";
 import { runNightlyInsights } from "@/lib/intelligence/nightly";
+import { runFeedbackRequests } from "@/lib/feedback/jobs";
 
 /** Phase 19 hardening — a plain `!==` string comparison on a secret token
  * leaks timing information proportional to how many leading characters
@@ -75,7 +76,12 @@ export async function POST(request: Request) {
       console.error("[automations/run] Free month jobs failed.", err instanceof Error ? err.message : err);
       return null;
     });
+    const feedback = await runFeedbackRequests(supabase).catch((err) => {
+      console.error("[automations/run] Feedback requests failed.", err instanceof Error ? err.message : err);
+      return null;
+    });
     const summary = {
+      feedback,
       freeMonth,
       walletReminders,
       owner,
