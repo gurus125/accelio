@@ -108,6 +108,7 @@ Accelio sends from **each salon's own WhatsApp number**, using **one Meta access
 - [ ] At least one salon number added and its display name approved
 - [ ] Templates submitted and **approved** in the salon's language
 - [ ] Razorpay plans and webhook set (test mode tested)
+- [ ] `BILLING_TEST_MODE` removed from Vercel (the "switch plan without payment" card must not show on /billing)
 - [ ] Privacy policy and Terms reviewed by a lawyer (drafts are in the app)
 - [ ] Sentry DSN set (optional)
 - [ ] A test bill sends a WhatsApp bill; replying "Yes" records consent; replying STOP opts out

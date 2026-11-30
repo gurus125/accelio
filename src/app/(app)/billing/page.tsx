@@ -25,6 +25,8 @@ import type { SubscriptionStatus } from "@/types/database";
 import { createClient } from "@/lib/supabase/server";
 import { FreeMonthCard } from "@/components/billing/free-month-card";
 import { loadFreeMonthView } from "@/lib/billing/free-month-server";
+import { TestModeCard } from "@/components/billing/test-mode-card";
+import { billingTestModeOn } from "@/lib/billing/test-mode-config";
 
 const STATUS_LABEL: Record<SubscriptionStatus, string> = {
   trial: "Free month",
@@ -130,6 +132,7 @@ export default async function BillingPage() {
     <>
       <TopBar title="Billing" subtitle={`${snapshot.plan.name} plan · ${STATUS_LABEL[snapshot.effectiveStatus]}`} />
       <div className="mx-auto w-full max-w-2xl flex-1 space-y-6 p-4 sm:p-8">
+        {billingTestModeOn() && <TestModeCard current={snapshot.plan.id} />}
         {freeMonth && (
           <FreeMonthCard
             {...freeMonth}
