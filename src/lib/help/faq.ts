@@ -59,9 +59,9 @@ export const FAQ: FaqItem[] = [
   {
     q: { en: "Is the bill a GST invoice?", hi: "क्या बिल GST इनवॉइस है?", bn: "বিল কি GST ইনভয়েস?" },
     a: {
-      en: "No. Accelio bills are simple receipts. Keep your GST software for tax invoices.",
-      hi: "नहीं। Accelio के बिल सादी रसीद हैं। टैक्स इनवॉइस के लिए अपना GST सॉफ़्टवेयर रखें।",
-      bn: "না। Accelio-র বিল সাধারণ রসিদ। ট্যাক্স ইনভয়েসের জন্য নিজের GST সফটওয়্যার রাখুন।",
+      en: "On paid plans, yes. Add your GSTIN in Settings → GST invoices and every bill gets a numbered GST invoice you can print or send on WhatsApp. On the free plan the bill is a simple receipt.",
+      hi: "पेड प्लान पर हाँ। Settings → GST invoices में अपना GSTIN डालें, हर बिल का नंबर वाला GST इनवॉइस बनेगा, जिसे प्रिंट या WhatsApp कर सकते हैं। फ्री प्लान पर बिल सादी रसीद है।",
+      bn: "পেইড প্ল্যানে হ্যাঁ। Settings → GST invoices-এ GSTIN দিন, প্রতিটি বিলের নম্বরসহ GST ইনভয়েস তৈরি হবে, প্রিন্ট বা WhatsApp করা যায়। ফ্রি প্ল্যানে বিল সাধারণ রসিদ।",
     },
   },
 ];

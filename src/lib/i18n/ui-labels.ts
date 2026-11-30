@@ -40,6 +40,8 @@ export const UI_TRANSLATIONS: Record<string, Pair> = {
   Automations: { hi: "ऑटोमेशन", bn: "অটোমেশন" },
   Activity: { hi: "गतिविधि", bn: "কার্যকলাপ" },
   "Day report": { hi: "आज का हिसाब", bn: "দিনের হিসাব" },
+  Invoices: { hi: "इनवॉइस", bn: "ইনভয়েস" },
+  "GST report": { hi: "GST रिपोर्ट", bn: "GST রিপোর্ট" },
   "Money back": { hi: "वापस आई कमाई", bn: "ফেরত আসা আয়" },
   Analytics: { hi: "आंकड़े", bn: "পরিসংখ্যান" },
   Settings: { hi: "सेटिंग", bn: "সেটিংস" },

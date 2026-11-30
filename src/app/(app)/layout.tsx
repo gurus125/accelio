@@ -57,9 +57,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <ScreenLanguageProvider language={screenLanguage} localFirst={localFirst}>
-    <div className="flex min-h-screen bg-muted/20">
+    <div className="flex min-h-screen bg-muted/20 print:bg-white">
       <Sidebar businessName={businessName ?? BUSINESS.name} email={email} role={role} simpleMenu={role === "staff" && staffSimpleMenu} />
-      <div className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0">
+      <div className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0 print:pb-0">
         {businessId && role && <BillingStatusBanner businessId={businessId} isOwner={role === "owner"} />}
         {children}
       </div>

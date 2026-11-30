@@ -27,8 +27,9 @@ export default function TermsPage() {
         change. We&apos;ll tell you before removing anything important you pay for.
       </p>
       <p>
-        Accelio&apos;s bills are simple receipts. <strong>They are not GST tax invoices.</strong> If you need tax invoices
-        for your customers, keep using suitable software for those.
+        On the free plan, Accelio&apos;s bills are simple receipts, not GST tax invoices. On paid plans Accelio can issue GST
+        invoices from the GST details you enter. <strong>You are responsible for those details, the GST rate and your
+        filings</strong>; check them with your CA. Accelio does not file returns for you.
       </p>
 
       <h2>2. Your account</h2>

@@ -13,7 +13,7 @@ Accelio is a **free billing counter for salons and beauty parlours that brings c
 
 ## Out of scope — do not build
 
-GST tax invoices, inventory, payroll, appointment calendar, multi-branch, customer-facing app, marketplace, cross-business loyalty, AI chatbots/auto-replies, new business segments. Leave existing leads widget, Razorpay billing and team code in place but do not extend them unless a milestone says so.
+Inventory, payroll, appointment calendar, multi-branch, customer-facing app, marketplace, cross-business loyalty, AI chatbots/auto-replies, new business segments. Leave existing leads widget, Razorpay billing and team code in place but do not extend them unless a milestone says so.
 
 ## Stack and engineering rules
 
@@ -132,6 +132,11 @@ App experience
 - [x] How-it-works film, how-to video library with en/hi/bn captions, "Watch how" buttons, self re-recording, data-light playback.
 - [x] Getting-started checklist, practice bill, first-login tour, "WhatsApp us", /help, printable counter card.
 - [x] Cheap-Android audit and fixes, add to home screen, one-hand use, page size budget and loading placeholders.
+
+### GST invoices (founder, 30 Nov 2026: "for paid plans", "build it")
+- [x] Settings → GST (regular / composition / none, GSTIN check, legal name, address, prices incl. GST, rate, prefix, per-service rate/SAC).
+- [x] Gap-free per-FY numbering, invoice per bill at the counter, B2B GSTIN with IGST for other states, locked invoices, credit-note cancel.
+- [x] Print A4 / thermal, WhatsApp share link, invoices list, monthly GST report + CSV for the CA. Paid plans and the free month only.
 
 ### Later (do not start without founder approval)
 Register photo import (AI vision), Google review requests, referrals, birthdays, packages, season campaigns, booking link, billing-software integrations.

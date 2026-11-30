@@ -285,7 +285,7 @@ const FAQS = [
   },
   {
     q: "Does Accelio make GST invoices?",
-    a: "Not yet. Accelio's bill is a simple receipt for your customer. If you need GST tax invoices, keep your current software for those.",
+    a: "Yes, on the paid plans. Add your GSTIN once in Settings and every bill gets a numbered GST invoice (CGST + SGST) you can print or send on WhatsApp, plus a monthly report for your CA. Composition-scheme salons get a bill of supply. The free plan gives a simple receipt.",
   },
   {
     q: "Who can see my customers' data?",

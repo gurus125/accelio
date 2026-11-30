@@ -43,7 +43,7 @@ export function MobileNav({ role, simpleMenu = false }: MobileNavProps) {
   return (
     <>
       <nav
-        className="fixed inset-x-0 bottom-0 z-40 flex border-t border-border bg-white/95 backdrop-blur md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 flex border-t border-border bg-white/95 backdrop-blur md:hidden print:hidden"
         style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
       >
         {primaryTabs.map((item) => {

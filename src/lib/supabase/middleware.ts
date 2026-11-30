@@ -20,6 +20,7 @@ const PROTECTED_PREFIXES = [
   "/counter",
   "/reports",
   "/fill-slow-day",
+  "/invoices",
 ];
 
 // Note: "/pricing" is deliberately NOT protected — Phase 16's pricing page

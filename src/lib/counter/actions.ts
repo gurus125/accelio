@@ -18,6 +18,10 @@ import { isSalonType, PRESET_SERVICES, requiresGender, type SalonType } from "./
 import { getCounterCustomerCard, searchCustomersForCounter, type CounterCustomerCard, type CounterSearchResult } from "./queries";
 import type { BillRow, BusinessRow } from "@/types/database";
 import { refreshCustomerInsight } from "@/lib/intelligence/queries";
+import { issueInvoiceForBill } from "@/lib/gst/queries";
+
+/** Longest a bill save waits for its GST invoice (it can also be made later from the bill). */
+const INVOICE_BUDGET_MS = 2500;
 
 /** Longest a bill save waits for the customer's prediction to refresh. */
 const INSIGHT_REFRESH_BUDGET_MS = 1500;
@@ -271,9 +275,11 @@ export interface SaveBillInput {
   walletUse?: number;
   /** Milestone 4 — apply the stamp card reward on this (Nth) visit. */
   applyStampReward?: boolean;
+  /** GST: a business customer's GSTIN, for a B2B tax invoice. */
+  customerGstin?: string | null;
 }
 
-export async function saveBill(input: SaveBillInput): Promise<Result<{ bill: BillRow }>> {
+export async function saveBill(input: SaveBillInput): Promise<Result<{ bill: BillRow; invoice: { id: string; number: string } | null }>> {
   let business;
   try {
     business = (await requireStaffOrOwner()).business;
@@ -334,11 +340,21 @@ export async function saveBill(input: SaveBillInput): Promise<Result<{ bill: Bil
     ]);
   }
 
+  // GST invoice (paid plans and the free month, once GST is set up in Settings).
+  let invoice: { id: string; number: string } | null = null;
+  if (business.gst_mode === "regular" || business.gst_mode === "composition") {
+    const issued = await Promise.race([
+      issueInvoiceForBill(business, (data as BillRow).id, { customerGstin: input.customerGstin ?? null, supabase }).catch(() => null),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), INVOICE_BUDGET_MS)),
+    ]);
+    if (issued) invoice = { id: issued.id, number: issued.number };
+  }
+
   revalidatePath("/counter");
   revalidatePath("/reports/day");
   revalidatePath("/dashboard");
   if (input.customerId) revalidatePath(`/customers/${input.customerId}`);
-  return { bill: data as BillRow };
+  return { bill: data as BillRow, invoice };
 }
 
 /** Milestone 4 — called by the counter right after a bill is saved. */

@@ -1,7 +1,7 @@
 import { DemoSalonCard } from "@/components/settings/demo-salon-card";
 import { ScreenLanguageCard } from "@/components/settings/screen-language-card";
 import { isScreenLanguage } from "@/lib/i18n/ui-labels";
-import { FileText, Gift, Scissors, Store, MessageCircle, Database, Bell, CreditCard, Server, UserCircle, Wrench, Globe, Zap, CalendarClock } from "lucide-react";
+import { FileText, Gift, Landmark, Scissors, Store, MessageCircle, Database, Bell, CreditCard, Server, UserCircle, Wrench, Globe, Zap, CalendarClock } from "lucide-react";
 import { headers } from "next/headers";
 import { TopBar } from "@/components/layout/topbar";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -19,6 +19,10 @@ import { WhatsAppTemplatesCard } from "@/components/settings/whatsapp-templates-
 import { listMessageTemplates } from "@/lib/templates/queries";
 import { listServices, listStaff } from "@/lib/counter/queries";
 import { ServicesCard } from "@/components/settings/services-card";
+import { GstCard } from "@/components/settings/gst-card";
+import { getBillingSnapshotForBusiness } from "@/lib/billing/subscription";
+import { planAllowsGst } from "@/lib/gst/queries";
+import { defaultSac } from "@/lib/gst/tax";
 import { StaffCard } from "@/components/settings/staff-card";
 import { RewardsCard } from "@/components/settings/rewards-card";
 import { OwnerWhatsAppCard } from "@/components/settings/owner-whatsapp-card";
@@ -74,6 +78,7 @@ export default async function SettingsPage() {
     customerCount = count ?? 0;
   }
   const isDemo = Boolean(business?.is_demo);
+  const gstAllowed = isSupabaseConfigured && business ? planAllowsGst(await getBillingSnapshotForBusiness(business.id).catch(() => null)) : false;
 
   // Derived from the request itself (never hardcoded) so the embed snippet
   // always points at wherever this Accelio instance is actually running —
@@ -219,6 +224,36 @@ export default async function SettingsPage() {
             </CardHeader>
             <CardContent>
               <ServicesCard salonType={business.salon_type ?? null} services={services} />
+            </CardContent>
+          </Card>
+        )}
+
+        {isSupabaseConfigured && business && (
+          <Card id="gst">
+            <CardHeader className="flex-row items-center gap-3 space-y-0">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-50 text-brand-600">
+                <Landmark className="h-4 w-4" />
+              </div>
+              <div>
+                <CardTitle>GST invoices</CardTitle>
+                <CardDescription>A numbered GST invoice for every bill, and a monthly report for your CA.</CardDescription>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <GstCard
+                allowed={gstAllowed}
+                initial={{
+                  mode: business.gst_mode === "regular" || business.gst_mode === "composition" ? business.gst_mode : "none",
+                  gstin: business.gstin ?? "",
+                  legalName: business.gst_legal_name ?? business.name,
+                  address: business.gst_address ?? "",
+                  stateCode: business.gst_state_code ?? "19",
+                  pricesIncludeTax: business.gst_prices_include_tax !== false,
+                  defaultRate: Number(business.gst_default_rate ?? 5),
+                  prefix: business.invoice_prefix ?? "INV",
+                }}
+                services={services.filter((s) => s.active).map((s) => ({ id: s.id, name: s.name, gst_rate: s.gst_rate ?? null, sac_code: s.sac_code ?? null, default_sac: defaultSac(s.name) }))}
+              />
             </CardContent>
           </Card>
         )}
