@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { SectionHeading } from "@/components/marketing/section-heading";
+import { DemoButton } from "@/components/marketing/demo-button";
 import { PLANS, formatPlanPrice } from "@/lib/billing/plans";
 import { cn } from "@/lib/utils";
 
@@ -336,12 +337,7 @@ export function FinalCta() {
                 Start billing free
                 <ArrowRight className="h-4 w-4" />
               </Link>
-              <Link prefetch={false}
-                href="/check"
-                className="inline-flex min-h-12 items-center justify-center rounded-lg border border-white/30 bg-white/10 px-6 text-base font-semibold text-white transition-colors hover:bg-white/20"
-              >
-                Check what you&apos;re losing
-              </Link>
+              <DemoButton variant="light" />
             </div>
           </div>
         </div>

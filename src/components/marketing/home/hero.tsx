@@ -3,6 +3,7 @@ import { ArrowRight, BellRing, Check, MapPin, Stamp } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { DemoVideo } from "./demo-video";
 import { PhoneFrame } from "./phone-frame";
+import { DemoButton } from "@/components/marketing/demo-button";
 
 const POINTS = ["Free billing, no card needed", "Any Android phone, even offline", "English, हिन्दी, বাংলা"];
 
@@ -34,10 +35,15 @@ export function Hero() {
               Start billing free
               <ArrowRight className="h-4 w-4" />
             </Link>
-            <Link prefetch={false} href="#losing" className={buttonVariants({ size: "lg", variant: "secondary", className: "min-h-12" })}>
-              How much am I losing?
-            </Link>
+            <DemoButton />
           </div>
+          <p className="mt-3 text-sm text-muted-foreground">
+            Or first{" "}
+            <Link prefetch={false} href="#losing" className="font-semibold text-brand-700 underline-offset-4 hover:underline">
+              see how much you&apos;re losing
+            </Link>
+            .
+          </p>
           <ul className="mt-7 grid gap-2 text-sm text-muted-foreground sm:grid-cols-3 sm:gap-3">
             {POINTS.map((p) => (
               <li key={p} className="flex items-center gap-2 leading-6">

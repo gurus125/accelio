@@ -10,16 +10,19 @@ import { SalonPhoto } from "./salon-photo";
 const SHOPS = [
   {
     kind: "mens" as const,
+    href: "/for/mens-salon",
     title: "Men's salons",
     line: "Haircut every 4 weeks, beard every 10 days. Accelio learns each customer's own cycle.",
   },
   {
     kind: "unisex" as const,
+    href: "/for/unisex-salon",
     title: "Unisex salons",
     line: "One counter for everyone, sales per staff member, and a day-end report in one tap.",
   },
   {
     kind: "parlour" as const,
+    href: "/for/beauty-parlour",
     title: "Beauty parlours",
     line: "Discreet reminders never name the service. Threading, waxing and facials stay private.",
   },
@@ -27,7 +30,7 @@ const SHOPS = [
 
 export function ShopsSection() {
   return (
-    <section className="py-16 sm:py-20">
+    <section id="for-your-shop" className="scroll-mt-20 py-16 sm:py-20">
       <div className="container">
         <SectionHeading
           eyebrow="Who it's for"
@@ -36,13 +39,16 @@ export function ShopsSection() {
         />
         <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {SHOPS.map((shop) => (
-            <figure key={shop.kind} className="overflow-hidden rounded-2xl border border-border bg-white shadow-card">
+            <Link prefetch={false} key={shop.kind} href={shop.href} className="group block overflow-hidden rounded-2xl border border-border bg-white shadow-card transition-shadow hover:shadow-lg">
               <SalonPhoto kind={shop.kind} alt={shop.title} />
-              <figcaption className="p-5">
+              <div className="p-5">
                 <p className="text-lg font-semibold">{shop.title}</p>
                 <p className="mt-1.5 text-sm text-muted-foreground">{shop.line}</p>
-              </figcaption>
-            </figure>
+                <p className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-brand-700 group-hover:underline">
+                  See how it works for you <ArrowRight className="h-4 w-4" />
+                </p>
+              </div>
+            </Link>
           ))}
         </div>
       </div>

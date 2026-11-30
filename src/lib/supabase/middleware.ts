@@ -50,7 +50,7 @@ function matchesPrefix(pathname: string, prefixes: string[]) {
  * session check entirely (no round trip to Supabase Auth on every visit).
  */
 const PUBLIC_EXACT = new Set(["/", "/pricing", "/about", "/contact", "/privacy", "/terms", "/check", "/help", "/manifest.webmanifest", "/sw.js", "/robots.txt", "/sitemap.xml"]);
-const PUBLIC_PREFIXES = ["/help/", "/studio", "/i/", "/marketing/", "/icons/"];
+const PUBLIC_PREFIXES = ["/help/", "/studio", "/i/", "/marketing/", "/icons/", "/for/"];
 
 export function isPublicPath(pathname: string): boolean {
   return PUBLIC_EXACT.has(pathname) || PUBLIC_PREFIXES.some((p) => pathname.startsWith(p));
