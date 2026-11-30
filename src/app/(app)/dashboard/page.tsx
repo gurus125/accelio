@@ -30,6 +30,7 @@ import { UnusualAlertsCard } from "@/components/insights/owner-cards";
 import { RealLosingCard } from "@/components/proof/real-losing-card";
 import { GettingStartedCard } from "@/components/help/getting-started-card";
 import { FirstTour } from "@/components/help/first-tour";
+import { InstallApp } from "@/components/help/install-app";
 import { gettingStartedSteps } from "@/lib/help/getting-started";
 import { loadSetupState } from "@/lib/help/setup-queries";
 import { realNumber } from "@/lib/proof/real-number";
@@ -133,6 +134,7 @@ export default async function DashboardPage() {
 
       <div className="flex-1 space-y-8 p-4 sm:p-8">
         {role === "owner" && <FirstTour />}
+        <InstallApp />
         {setupSteps.length > 0 && <GettingStartedCard steps={setupSteps} />}
         <UnusualAlertsCard alerts={alerts} />
         {role === "owner" && insight && <RealLosingCard data={realNumber(insight.daily ?? [], insight.customers)} />}
@@ -264,7 +266,7 @@ function MockDashboard() {
           <div className="mt-6 text-center">
             <Link
               href="/opportunities"
-              className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-600 hover:underline"
+              className="inline-flex min-h-10 items-center gap-1.5 text-sm font-medium text-brand-600 hover:underline"
             >
               View all opportunities
               <ArrowRight className="h-4 w-4" />

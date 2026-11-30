@@ -1,4 +1,11 @@
-import * as XLSX from "xlsx";
+import type * as XLSX from "xlsx";
+
+/** The spreadsheet library (~100 KB) loads only when someone picks a file, so pages stay light. */
+let xlsx: typeof import("xlsx") | null = null;
+async function loadXlsx(): Promise<typeof import("xlsx")> {
+  if (!xlsx) xlsx = await import("xlsx");
+  return xlsx;
+}
 
 export const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5MB
 export const MAX_FILE_SIZE_LABEL = "5MB";
@@ -46,6 +53,7 @@ export async function readWorkbook(file: File): Promise<ParsedWorkbook> {
 
   const ext = getFileExtension(file.name);
   let workbook: XLSX.WorkBook;
+  const XLSX = await loadXlsx();
 
   try {
     if (ext === ".csv") {
@@ -81,10 +89,11 @@ export interface SheetTable {
 export function extractSheetTable(workbook: XLSX.WorkBook, sheetName: string): SheetTable {
   const sheet = workbook.Sheets[sheetName];
   if (!sheet) throw new ImportError("UNREADABLE_FILE");
+  if (!xlsx) throw new ImportError("UNREADABLE_FILE"); // readWorkbook loads it first
 
   let grid: unknown[][];
   try {
-    grid = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: false, defval: "" });
+    grid = xlsx.utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: false, defval: "" });
   } catch {
     throw new ImportError("UNREADABLE_FILE");
   }

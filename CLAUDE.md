@@ -32,7 +32,7 @@ GST tax invoices, inventory, payroll, appointment calendar, multi-branch, custom
 
 1. Create a branch `milestone-N-short-name` from `main`.
 2. Commit in small, clearly described steps.
-3. Before opening the PR run: `npm ci`, `npx tsc --noEmit`, `npm run lint`, `npm run build`, and all test scripts. All must pass.
+3. Before opening the PR run: `npm ci`, `npx tsc --noEmit`, `npm run lint`, `npm run build`, `npm run budget` (page size limit), and all test scripts. All must pass.
 4. Open a PR (do not merge) with: what changed, migrations to apply (in order), new env variables, how to test manually, and anything you could not verify.
 5. Update the checklist in this file (tick done items) in the same PR.
 
@@ -131,7 +131,7 @@ App experience
 - [x] Photo shot list + permission note, auto app screenshots, light images.
 - [x] How-it-works film, how-to video library with en/hi/bn captions, "Watch how" buttons, self re-recording, data-light playback.
 - [x] Getting-started checklist, practice bill, first-login tour, "WhatsApp us", /help, printable counter card.
-- [ ] Cheap-Android audit and fixes, add to home screen, one-hand use, page size budget and loading placeholders.
+- [x] Cheap-Android audit and fixes, add to home screen, one-hand use, page size budget and loading placeholders.
 
 ### Later (do not start without founder approval)
 Register photo import (AI vision), Google review requests, referrals, birthdays, packages, season campaigns, booking link, billing-software integrations.

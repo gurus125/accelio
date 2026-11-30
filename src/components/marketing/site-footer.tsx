@@ -61,7 +61,7 @@ export function SiteFooter() {
         </div>
         <div className="mt-10 flex flex-col items-center justify-between gap-4 border-t border-border/80 pt-6 text-sm text-muted-foreground sm:flex-row">
           <p>© 2026 Accelio. Made in Kolkata.</p>
-          <Link href="/login" className="transition-colors hover:text-foreground">
+          <Link href="/login" className="inline-flex min-h-11 items-center transition-colors hover:text-foreground">
             Log in
           </Link>
         </div>

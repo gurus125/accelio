@@ -68,7 +68,7 @@ export default function HelpPage({ searchParams }: { searchParams: { lang?: stri
               </h3>
               <p className="mt-0.5 text-sm text-muted-foreground">{g.summary[lang]}</p>
               <details className="mt-2 text-sm">
-                <summary className="cursor-pointer font-medium text-brand-700">Steps</summary>
+                <summary className="flex min-h-10 cursor-pointer items-center font-medium text-brand-700">Steps</summary>
                 <ol className="mt-2 list-decimal space-y-1 pl-5">
                   {g.steps.map((s, i) => (
                     <li key={i}>{s.caption[lang]}</li>

@@ -35,7 +35,7 @@ export function OpportunitiesContent() {
             onClick={() => setFilter(f.id)}
             aria-pressed={filter === f.id}
             className={cn(
-              "rounded-full border px-4 py-1.5 text-sm font-medium transition-colors",
+              "min-h-10 rounded-full border px-4 py-1.5 text-sm font-medium transition-colors",
               filter === f.id
                 ? "border-brand-500 bg-brand-500 text-white"
                 : "border-border bg-white text-muted-foreground transition-colors hover:border-brand-200"

@@ -48,7 +48,7 @@ export function DemoVideo({ scene, label, eager = false }: { scene: string; labe
         muted
         loop
         playsInline
-        preload={eager ? "auto" : "none"}
+        preload={eager ? "metadata" : "none"}
         aria-label={label}
         onPlay={() => setShowPlay(false)}
       >

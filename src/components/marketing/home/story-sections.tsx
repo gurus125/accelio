@@ -127,7 +127,7 @@ export function RegisterSection() {
                 </li>
               ))}
             </ul>
-            <p className="mt-3 text-center text-[11px] text-muted-foreground">Example names and amounts</p>
+            <p className="mt-3 text-center text-xs text-muted-foreground">Example names and amounts</p>
           </div>
         </div>
       </div>

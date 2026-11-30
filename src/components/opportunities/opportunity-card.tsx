@@ -28,7 +28,7 @@ export function OpportunityCard({ customer, opportunity }: OpportunityCardProps)
           <Avatar name={customer.name} size="lg" />
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <Link href={`/customers/${customer.id}`} className="font-semibold hover:underline">
+              <Link href={`/customers/${customer.id}`} className="inline-flex min-h-10 items-center font-semibold hover:underline">
                 {customer.name}
               </Link>
               <Badge variant={REASON_TONE[opportunity.reason]}>{opportunity.reasonLabel}</Badge>

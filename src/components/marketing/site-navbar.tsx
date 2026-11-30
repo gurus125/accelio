@@ -33,7 +33,7 @@ export function SiteNavbar() {
       )}
     >
       <div className="container flex h-16 items-center justify-between">
-        <Link href="/" className="group flex items-center gap-2" onClick={() => setOpen(false)}>
+        <Link href="/" className="group flex min-h-11 items-center gap-2" onClick={() => setOpen(false)}>
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-500 text-white transition-transform duration-200 group-hover:scale-105">
             <Sparkles className="h-4 w-4" />
           </div>
@@ -53,7 +53,7 @@ export function SiteNavbar() {
         </nav>
 
         <div className="hidden items-center gap-3 md:flex">
-          <Link href="/login" className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">
+          <Link href="/login" className="inline-flex min-h-11 items-center text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">
             Log in
           </Link>
           <Link href="/signup" className={buttonVariants({ size: "sm" })}>
@@ -66,7 +66,7 @@ export function SiteNavbar() {
           aria-label={open ? "Close menu" : "Open menu"}
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
-          className="flex h-9 w-9 items-center justify-center rounded-lg text-foreground transition-transform duration-150 active:scale-90 md:hidden"
+          className="flex h-11 w-11 items-center justify-center rounded-lg text-foreground transition-transform duration-150 active:scale-90 md:hidden"
         >
           {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
         </button>

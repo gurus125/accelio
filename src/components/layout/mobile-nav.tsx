@@ -56,7 +56,7 @@ export function MobileNav({ role }: MobileNavProps) {
               data-tour={`nav-${item.href.slice(1)}`}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "flex flex-1 flex-col items-center gap-0.5 py-2.5 text-[11px] font-medium transition-colors duration-150",
+                "flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 py-2 text-xs font-medium transition-colors duration-150",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500",
                 active ? "text-brand-600" : "text-muted-foreground"
               )}
@@ -73,7 +73,7 @@ export function MobileNav({ role }: MobileNavProps) {
           aria-haspopup="dialog"
           aria-expanded={moreOpen}
           className={cn(
-            "flex flex-1 flex-col items-center gap-0.5 py-2.5 text-[11px] font-medium transition-colors duration-150 active:scale-95",
+            "flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 py-2 text-xs font-medium transition-colors duration-150 active:scale-95",
             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500",
             overflowHasActiveItem ? "text-brand-600" : "text-muted-foreground"
           )}
