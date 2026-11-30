@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 const NAV_LINKS = [
   { href: "/#how-it-works", label: "How it works" },
   { href: "/#features", label: "Features" },
+  { href: "/#film", label: "Watch 35 s" },
   { href: "/#pricing", label: "Pricing" },
   { href: "/check", label: "Free ₹ check" },
   { href: "/help", label: "Help" },
@@ -61,15 +62,20 @@ export function SiteNavbar() {
           </Link>
         </div>
 
+        <div className="flex items-center gap-1 md:hidden">
+        <Link href="/signup" onClick={() => setOpen(false)} className={buttonVariants({ size: "sm", className: "min-h-10" })}>
+          Start free
+        </Link>
         <button
           type="button"
           aria-label={open ? "Close menu" : "Open menu"}
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
-          className="flex h-11 w-11 items-center justify-center rounded-lg text-foreground transition-transform duration-150 active:scale-90 md:hidden"
+          className="flex h-11 w-11 items-center justify-center rounded-lg text-foreground transition-transform duration-150 active:scale-90"
         >
           {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
         </button>
+        </div>
       </div>
 
       {open && (

@@ -24,15 +24,17 @@ interface RevealProps {
  */
 export function Reveal({ children, className, delayMs = 0 }: RevealProps) {
   const ref = React.useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = React.useState(false);
+  // Visible by default: the page never shows blank space (no JavaScript yet,
+  // a slow phone, a fast flick). Only sections that start below the screen
+  // are hidden at mount and fade in when they're reached.
+  const [visible, setVisible] = React.useState(true);
 
   React.useEffect(() => {
     const node = ref.current;
     if (!node) return;
-    if (typeof IntersectionObserver === "undefined") {
-      setVisible(true);
-      return;
-    }
+    if (typeof IntersectionObserver === "undefined") return;
+    if (node.getBoundingClientRect().top < window.innerHeight) return;
+    setVisible(false);
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
@@ -40,7 +42,8 @@ export function Reveal({ children, className, delayMs = 0 }: RevealProps) {
           observer.disconnect();
         }
       },
-      { threshold: 0.15, rootMargin: "0px 0px -60px 0px" }
+      // Any part on screen is enough (tall sections on phones never reach a percentage).
+      { threshold: 0, rootMargin: "0px 0px -40px 0px" }
     );
     observer.observe(node);
     return () => observer.disconnect();

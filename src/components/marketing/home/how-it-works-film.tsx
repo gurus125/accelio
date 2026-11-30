@@ -6,7 +6,7 @@ import { getGuide, guideSeconds, type Guide } from "@/lib/help/guides";
 export function HowItWorksFilm() {
   const guide = getGuide("how-it-works") as Guide;
   return (
-    <section className="border-b border-border/70 bg-amber-50/40 py-14 sm:py-20">
+    <section id="film" className="scroll-mt-20 border-b border-border/70 bg-amber-50/40 py-14 sm:py-20">
       <div className="container grid items-center gap-10 md:grid-cols-[1fr_auto]">
         <div className="max-w-xl">
           <h2 className="text-3xl font-semibold tracking-tight">How Accelio works, in {guideSeconds(guide)} seconds</h2>

@@ -4,7 +4,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { DemoVideo } from "./demo-video";
 import { PhoneFrame } from "./phone-frame";
 
-const POINTS = ["Free billing, no card needed", "Works on any Android phone", "Hindi & English at the counter"];
+const POINTS = ["Free billing, no card needed", "Any Android phone, even offline", "English, हिन्दी, বাংলা"];
 
 export function Hero() {
   return (
@@ -50,7 +50,7 @@ export function Hero() {
           </ul>
         </div>
 
-        <div className="relative mx-auto w-full max-w-[300px] animate-fade-in-up sm:max-w-[320px]" style={{ animationDelay: "120ms" }}>
+        <div className="relative mx-auto w-full max-w-[240px] animate-fade-in-up sm:max-w-[320px]" style={{ animationDelay: "120ms" }}>
           <PhoneFrame>
             <DemoVideo scene="bill" label="A repeat customer's bill made in about 10 seconds" eager />
           </PhoneFrame>
