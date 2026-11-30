@@ -214,6 +214,14 @@ exact text that will go out, and why.
 - The WhatsApp bill's stamp/wallet line, the owner's "reminders sent" note, and the owner's typed replies (হ্যাঁ / আজ নয়) work in Bengali.
 - **Screen language** (Settings → Screen language, migration `0031`): screens are in **English only** by default; the owner can show **Hindi or Bengali next to the English** ("New bill / নতুন বিল"). Labels live in one dictionary, `src/lib/i18n/ui-labels.ts`, and a test fails if a screen label is missing from it. Customer WhatsApp messages keep their own language (Settings → WhatsApp templates).
 
+## "₹ you're losing" calculator
+
+- **30-second calculator** (homepage section `#losing` and the top of `/check`, `src/lib/proof/calculator.ts`): three taps (customers a day, average bill, roughly how many regulars, or "Not sure"), no file, no signup. Shows "about ₹X a month walks away (estimated)", the maths step by step, and what reminders could win back. Conservative assumptions: 1 in 5 regulars drift away in a year without reminders; reminders win back about a quarter.
+- **Share on WhatsApp**: makes a 1080×1080 picture of the result and opens the phone's share sheet (falls back to a WhatsApp text link); "Save picture" downloads it. Handy on salon visits.
+- **Example salon story**: "A 3-chair parlour in Behala", clearly labelled as an example: regulars and ₹ month by month without and with reminders, with a leaking-bucket picture.
+- **Exact check** from an uploaded list stays on `/check` below the calculator (the file never leaves the device).
+- **Dashboard (owner)**: until 14 days of bills, a card links to the calculator; after that it shows "From your own bills: 23 regulars are overdue, about ₹9,400 a month (estimated)".
+
 ## Homepage (photos and videos)
 
 The public homepage (`src/app/page.tsx`, sections in `src/components/marketing/home`) is written for salons and parlours in Kolkata.

@@ -27,6 +27,8 @@ import { getDayEndReport } from "@/lib/counter/queries";
 import { getBusinessInsight } from "@/lib/intelligence/queries";
 import { loadUnusualAlerts } from "@/lib/intelligence/owner-queries";
 import { UnusualAlertsCard } from "@/components/insights/owner-cards";
+import { RealLosingCard } from "@/components/proof/real-losing-card";
+import { realNumber } from "@/lib/proof/real-number";
 import { expectedToday } from "@/lib/intelligence/expected";
 
 export default async function DashboardPage() {
@@ -126,6 +128,7 @@ export default async function DashboardPage() {
 
       <div className="flex-1 space-y-8 p-4 sm:p-8">
         <UnusualAlertsCard alerts={alerts} />
+        {role === "owner" && insight && <RealLosingCard data={realNumber(insight.daily ?? [], insight.customers)} />}
         <TodayPanel
           data={{
             salesToday: todayReport ? Number(todayReport.total_sales) : null,
