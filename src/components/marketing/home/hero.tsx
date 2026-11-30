@@ -61,7 +61,7 @@ export function Hero() {
             </span>
             <span>
               <span className="block text-xs font-semibold">WhatsApp bill sent</span>
-              <span className="block text-[11px] text-muted-foreground">with a Yes / No for offers</span>
+              <span className="block text-xs text-muted-foreground">with a Yes / No for offers</span>
             </span>
           </FloatingCard>
           <FloatingCard className="-right-20 top-[52%] hidden lg:flex" delay="-1.2s">
@@ -70,7 +70,7 @@ export function Hero() {
             </span>
             <span>
               <span className="block text-xs font-semibold">5 of 6 stamps</span>
-              <span className="block text-[11px] text-muted-foreground">next visit 20% off</span>
+              <span className="block text-xs text-muted-foreground">next visit 20% off</span>
             </span>
           </FloatingCard>
           <FloatingCard className="-left-40 bottom-12 hidden lg:flex" delay="-2.1s">
@@ -79,7 +79,7 @@ export function Hero() {
             </span>
             <span>
               <span className="block text-xs font-semibold">11 customers due today</span>
-              <span className="block text-[11px] text-muted-foreground">about ₹6,400</span>
+              <span className="block text-xs text-muted-foreground">about ₹6,400</span>
             </span>
           </FloatingCard>
         </div>

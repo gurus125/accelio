@@ -12,7 +12,9 @@
     "bench:intelligence": "tsc -p tsconfig.tests.json && TEST_BUILD_DIR=.test-build node -r ./.test-alias-register.js .test-build/scripts/bench-intelligence.js",
     "backtest": "tsc -p tsconfig.tests.json && TEST_BUILD_DIR=.test-build node -r ./.test-alias-register.js .test-build/scripts/bench-backtest.js",
     "record:guides": "node scripts/record-guides.mjs",
-    "optimize:photos": "node scripts/optimize-photos.mjs"
+    "optimize:photos": "node scripts/optimize-photos.mjs",
+    "audit:phone": "node scripts/phone-audit.mjs",
+    "budget": "node scripts/page-budget.mjs"
   },
   "dependencies": {
     "@sentry/nextjs": "8.55.0",

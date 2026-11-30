@@ -237,6 +237,14 @@ exact text that will go out, and why.
 - **Printable counter card**: `/help/counter-card`, an A4 sheet "Bill in 10 seconds" in 3 pictures with English/Hindi/Bengali labels and a QR code to the videos.
 - **Photos**: `docs/photo-shot-list.md` has the shot list and a permission note in 3 languages. `npm run optimize:photos` turns photos in `public/marketing/photos` into light `.webp` files (1200 px, ~100 KB); the site shows a soft placeholder while they load.
 
+## Cheap-Android checks
+
+- **Phone check**: `npm run audit:phone` (app running) opens every main page at 360 px with a 4× slower CPU and slow 3G and writes `docs/phone-audit.md`: sideways scrolling, tap targets under 40 px, text under 12 px, time until usable. `docs/phone-audit-before.md` is the first run, before the fixes.
+- **Add to home screen**: `src/app/manifest.ts` + icons in `public/icons`. It opens full-screen, straight to the counter, with "New bill" and "Today" shortcuts. On Android Chrome the dashboard offers an "Add" button (once, dismissible).
+- **One-hand use**: the main actions sit at the bottom: the phone menu bar (Bill in the middle), the counter's Save bar, and "WhatsApp us" above the menu bar (hidden on the counter so it never covers Save). All taps are at least 40 px.
+- **Page size limit**: `npm run build && npm run budget` adds up each page's first-load JavaScript (gzipped) and fails if a page goes over 260 KB (230 KB for public pages). The Excel reader now loads only when a file is picked, which halved `/check` and `/customers/import`.
+- **Loading placeholders**: the counter, customers, opportunities, campaigns and Insights show page-shaped placeholders while loading instead of a blank screen.
+
 ## Homepage (photos and videos)
 
 The public homepage (`src/app/page.tsx`, sections in `src/components/marketing/home`) is written for salons and parlours in Kolkata.

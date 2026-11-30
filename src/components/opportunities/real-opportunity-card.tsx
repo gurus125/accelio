@@ -34,7 +34,7 @@ export function RealOpportunityCard({ opportunity }: RealOpportunityCardProps) {
           <Avatar name={opportunity.customerName} size="lg" />
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <Link href={`/customers/${opportunity.customerId}`} className="font-semibold hover:underline">
+              <Link href={`/customers/${opportunity.customerId}`} className="inline-flex min-h-10 items-center font-semibold hover:underline">
                 {opportunity.customerName}
               </Link>
               <Badge variant={TYPE_TONE[opportunity.type]}>{opportunity.title}</Badge>

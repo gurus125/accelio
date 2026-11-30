@@ -54,7 +54,7 @@ function LoginForm() {
 
   return (
     <div className="w-full max-w-sm">
-      <Link href="/" className="mb-8 flex items-center justify-center gap-2">
+      <Link href="/" className="mb-8 flex min-h-11 items-center justify-center gap-2">
         <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-500 text-white">
           <Sparkles className="h-4 w-4" />
         </div>
@@ -83,7 +83,7 @@ function LoginForm() {
             id="password"
             label="Password"
             labelExtra={
-              <Link href="/forgot-password" className="text-xs font-medium text-brand-600 hover:underline">
+              <Link href="/forgot-password" className="inline-flex min-h-10 items-center text-sm font-medium text-brand-600 hover:underline">
                 Forgot password?
               </Link>
             }

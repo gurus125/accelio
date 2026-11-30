@@ -92,7 +92,7 @@ export function ProofSection() {
         <div className="mx-auto w-full max-w-md rounded-2xl border border-border bg-white p-5 shadow-xl">
           <div className="flex items-center justify-between">
             <p className="font-semibold">Money back · last 90 days</p>
-            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">Estimated</span>
+            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700">Estimated</span>
           </div>
           <div className="mt-5 space-y-4">
             <RateBar label="Reminded" sub="148 customers" rate={41} className="bg-brand-500" />
@@ -108,7 +108,7 @@ export function ProofSection() {
               <p className="mt-1 text-xl font-semibold text-success-600">₹14,300</p>
             </div>
           </div>
-          <p className="mt-4 text-center text-[11px] text-muted-foreground">Example numbers. Your report uses your own bills.</p>
+          <p className="mt-4 text-center text-xs text-muted-foreground">Example numbers. Your report uses your own bills.</p>
         </div>
       </div>
     </section>

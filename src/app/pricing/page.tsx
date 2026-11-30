@@ -31,7 +31,7 @@ export default function PricingPage() {
     <div className="flex min-h-screen flex-col bg-white">
       <header className="sticky top-0 z-30 border-b border-border/80 bg-white/90 backdrop-blur">
         <div className="container flex h-16 items-center justify-between">
-          <Link href="/" className="flex items-center gap-2">
+          <Link href="/" className="flex min-h-11 items-center gap-2">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-500 text-white">
               <Sparkles className="h-4 w-4" />
             </div>
