@@ -153,3 +153,15 @@ textarea:focus-visible,
   pointer-events: none;
   animation: blob 9s ease-in-out infinite;
 }
+
+/* Cheap phones: big blurred, moving blobs cost a lot of battery and make
+ * scrolling stutter. On small screens and for reduced motion they're
+ * hidden; the page looks the same without them. */
+@media (max-width: 767px), (prefers-reduced-motion: reduce) {
+  .glow-blob {
+    display: none;
+  }
+  .animate-float {
+    animation: none;
+  }
+}

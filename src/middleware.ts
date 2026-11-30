@@ -13,6 +13,6 @@ export const config = {
      * logic — /api/health is intentionally public, and any future route
      * that does need auth checks its own session directly).
      */
-    "/((?!_next/static|_next/image|favicon.ico|api/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|api/|marketing/|icons/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|mp4|webm|vtt|js|json|txt|xml|webmanifest)$).*)",
   ],
 };

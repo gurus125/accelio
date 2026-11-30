@@ -23,10 +23,10 @@ export function StickyCta() {
       aria-hidden={!show}
     >
       <div className="flex gap-2">
-        <Link href="/signup" tabIndex={show ? 0 : -1} className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-brand-600 text-base font-semibold text-white">
+        <Link prefetch={false} href="/signup" tabIndex={show ? 0 : -1} className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-brand-600 text-base font-semibold text-white">
           Start billing free <ArrowRight className="h-4 w-4" />
         </Link>
-        <Link href="/check" tabIndex={show ? 0 : -1} className="flex min-h-12 items-center justify-center rounded-xl border border-border px-4 text-sm font-semibold">
+        <Link prefetch={false} href="/check" tabIndex={show ? 0 : -1} className="flex min-h-12 items-center justify-center rounded-xl border border-border px-4 text-sm font-semibold">
           ₹ check
         </Link>
       </div>

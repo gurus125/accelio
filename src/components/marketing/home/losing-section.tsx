@@ -18,7 +18,7 @@ export function LosingSection() {
           </div>
           <p className="mt-3 text-sm text-muted-foreground">
             Have your customer list in Excel?{" "}
-            <Link href="/check#exact" className="font-medium text-brand-700 underline">
+            <Link prefetch={false} href="/check#exact" className="font-medium text-brand-700 underline">
               Get the exact number
             </Link>
             .

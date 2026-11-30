@@ -1,5 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
-import { getCurrentMembership, type CurrentMembership } from "@/lib/business/queries";
+import { getAuthUser, getCurrentMembership, type CurrentMembership } from "@/lib/business/queries";
 
 /**
  * Phase 15 — centralized server-side authorization. The goal is that no
@@ -16,11 +15,7 @@ import { getCurrentMembership, type CurrentMembership } from "@/lib/business/que
  */
 
 export async function getCurrentUser() {
-  const supabase = createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  return user;
+  return getAuthUser();
 }
 
 /** Throws if the signed-in user isn't an active member of any business. */

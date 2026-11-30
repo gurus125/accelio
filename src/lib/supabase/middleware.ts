@@ -45,10 +45,21 @@ function matchesPrefix(pathname: string, prefixes: string[]) {
  * no-ops rather than locking every route behind a login nobody can complete —
  * same "degrade gracefully" approach Phase 2 used for the health check.
  */
+/**
+ * Public website pages: nobody needs to be logged in, so they skip the
+ * session check entirely (no round trip to Supabase Auth on every visit).
+ */
+const PUBLIC_EXACT = new Set(["/", "/pricing", "/about", "/contact", "/privacy", "/terms", "/check", "/help", "/manifest.webmanifest", "/sw.js", "/robots.txt", "/sitemap.xml"]);
+const PUBLIC_PREFIXES = ["/help/", "/studio", "/i/", "/marketing/", "/icons/"];
+
+export function isPublicPath(pathname: string): boolean {
+  return PUBLIC_EXACT.has(pathname) || PUBLIC_PREFIXES.some((p) => pathname.startsWith(p));
+}
+
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
 
-  if (!isSupabaseConfigured) {
+  if (!isSupabaseConfigured || isPublicPath(request.nextUrl.pathname)) {
     return supabaseResponse;
   }
 

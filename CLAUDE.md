@@ -158,5 +158,8 @@ Step 3: easiest
 - [x] App: side menu and page title stay on screen while scrolling; back arrow on detail pages and phone pages outside the bottom tabs; phone "More" as a sheet above the bottom bar.
 - [x] Website: clearer story (facts strip, Bill / Remind / See the money, tabbed feature tour with example screens, register vs Accelio), better hero poster, "Start free" on the phone header and a sticky bar, sections never left blank.
 
+### Speed (founder, 30 Nov 2026: "make it fast as much as possible")
+- [x] Server region Mumbai (`vercel.json`), one auth check per request, parallel page loads, no auth check on public pages, lighter homepage (lazy video, no blur animations on phones, no prefetch, asset caching).
+
 ### Later (do not start without founder approval)
 Register photo import (AI vision), Google review requests, referrals, birthdays, packages, season campaigns, booking link, billing-software integrations.

@@ -160,7 +160,7 @@ export default function PrivacyPage() {
         ) : (
           <>See our </>
         )}
-        <Link className="text-brand-700 underline" href="/contact">
+        <Link prefetch={false} className="text-brand-700 underline" href="/contact">
           contact page
         </Link>
         .

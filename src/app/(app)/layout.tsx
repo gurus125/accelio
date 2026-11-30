@@ -1,10 +1,9 @@
 import { redirect } from "next/navigation";
 import { Sidebar } from "@/components/layout/sidebar";
 import { MobileNav } from "@/components/layout/mobile-nav";
-import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/config";
 import { BUSINESS } from "@/lib/mock-data";
-import { getCurrentMembership } from "@/lib/business/queries";
+import { getAuthUser, getCurrentMembership } from "@/lib/business/queries";
 import { BillingStatusBanner } from "@/components/billing/billing-status-banner";
 import type { BusinessMemberRole } from "@/types/database";
 import { ScreenLanguageProvider } from "@/components/i18n/screen-language";
@@ -29,10 +28,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   let staffSimpleMenu = true;
 
   if (isSupabaseConfigured) {
-    const supabase = createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const user = await getAuthUser();
 
     if (!user) {
       redirect("/login");

@@ -7,9 +7,10 @@ import { Play } from "lucide-react";
  * A looping, muted demo video recorded from the /studio scenes
  * (public/marketing/videos). It only downloads and plays while on screen,
  * and doesn't autoplay for people who prefer reduced motion (they get the
- * poster and a play button). `eager` is for the hero video.
+ * poster and a play button). Nothing downloads until the page has loaded,
+ * and on slow or data-saver connections only when tapped.
  */
-export function DemoVideo({ scene, label, eager = false }: { scene: string; label: string; eager?: boolean }) {
+export function DemoVideo({ scene, label }: { scene: string; label: string; eager?: boolean }) {
   const ref = React.useRef<HTMLVideoElement>(null);
   const [showPlay, setShowPlay] = React.useState(false);
 
@@ -17,13 +18,27 @@ export function DemoVideo({ scene, label, eager = false }: { scene: string; labe
     const video = ref.current;
     if (!video) return;
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-    if (reduced) {
+    // Slow internet or data saver: show the picture and a play button; the video downloads only if tapped.
+    const conn = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+    const slow = Boolean(conn?.saveData || (conn?.effectiveType && /(^|-)2g|3g/.test(conn.effectiveType)));
+    if (reduced || slow) {
       setShowPlay(true);
       return;
     }
+    // Start only after the page itself has finished loading, so the video never competes with the text and buttons.
+    let pageLoaded = document.readyState === "complete";
+    let wanted = false;
     const tryPlay = () => {
+      wanted = true;
+      if (!pageLoaded) return;
+      video.preload = "auto";
       video.play().catch(() => setShowPlay(true));
     };
+    const onLoad = () => {
+      pageLoaded = true;
+      if (wanted) window.setTimeout(tryPlay, 300);
+    };
+    if (!pageLoaded) window.addEventListener("load", onLoad, { once: true });
     if (typeof IntersectionObserver === "undefined") {
       tryPlay();
       return;
@@ -36,7 +51,10 @@ export function DemoVideo({ scene, label, eager = false }: { scene: string; labe
       { threshold: 0.25 }
     );
     observer.observe(video);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("load", onLoad);
+    };
   }, []);
 
   return (
@@ -48,7 +66,7 @@ export function DemoVideo({ scene, label, eager = false }: { scene: string; labe
         muted
         loop
         playsInline
-        preload={eager ? "metadata" : "none"}
+        preload="none"
         aria-label={label}
         onPlay={() => setShowPlay(false)}
       >

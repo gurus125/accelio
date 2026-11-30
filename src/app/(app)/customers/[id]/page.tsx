@@ -101,16 +101,18 @@ export default async function CustomerProfilePage({ params }: { params: { id: st
   const customer = await getCustomer(business.id, params.id);
   if (!customer) notFound();
 
-  const events = await listEventsForCustomer(customer.id);
+  // All independent: load at once. Accelio Intelligence refreshes this customer's rhythm (and stores it).
+  const [events, customerInsight, timeline, campaignActivity, analyticsSummary, recurringSchedules, bills] = await Promise.all([
+    listEventsForCustomer(customer.id),
+    refreshCustomerInsight(business, customer.id),
+    getCommunicationTimelineForCustomer(customer.id),
+    listCampaignActivityForCustomer(customer.id),
+    getCustomerAnalyticsSummary(business.id, customer.id),
+    listRecurringSchedulesForCustomer(business.id, customer.id),
+    listBillsForCustomer(business.id, customer.id),
+  ]);
   const stats = computeCustomerStats(events);
-  // Accelio Intelligence: this customer's rhythm, freshly analysed (and stored).
-  const customerInsight = await refreshCustomerInsight(business, customer.id);
   const opportunity = customerInsight ? opportunityFromInsight(customerInsight) : null;
-  const timeline = await getCommunicationTimelineForCustomer(customer.id);
-  const campaignActivity = await listCampaignActivityForCustomer(customer.id);
-  const analyticsSummary = await getCustomerAnalyticsSummary(business.id, customer.id);
-  const recurringSchedules = await listRecurringSchedulesForCustomer(business.id, customer.id);
-  const bills = await listBillsForCustomer(business.id, customer.id);
   // Phase 12 — "Recommended today" indicator, reusing the exact same
   // eligibility rule `lib/recommendations` applies on the dashboard (no
   // second rule set) against data this page already fetched above, so no

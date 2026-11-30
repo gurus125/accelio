@@ -47,11 +47,11 @@ export default function ContactPage() {
         ) : (
           <p className="mt-8 rounded-2xl border border-border bg-muted/40 p-5 text-muted-foreground">
             Our contact details will be here soon. Meanwhile you can{" "}
-            <Link href="/signup" className="font-medium text-brand-700 underline">
+            <Link prefetch={false} href="/signup" className="font-medium text-brand-700 underline">
               start free
             </Link>{" "}
             or{" "}
-            <Link href="/check" className="font-medium text-brand-700 underline">
+            <Link prefetch={false} href="/check" className="font-medium text-brand-700 underline">
               check what your customer list is losing
             </Link>
             .

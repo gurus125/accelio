@@ -71,6 +71,26 @@ export default async function DashboardPage() {
 
   const timeZone = getBusinessTimeZone(business);
   const todayKey = businessDateKey(new Date(), timeZone);
+  // Owner-only extras start loading now, alongside everything else.
+  const role = await getCurrentRole();
+  const isOwnerRole = role === "owner";
+  const ownerExtras = Promise.all([
+    isOwnerRole ? loadUnusualAlerts(business).catch(() => []) : Promise.resolve([]),
+    isOwnerRole ? loadFreeMonthView(business, createClient()).catch(() => null) : Promise.resolve(null),
+    isOwnerRole
+      ? loadSetupState(business).catch(() => ({ salonTypeSet: true, services: 1, staff: 1, bills: 1, whatsappConnected: true, remindersSent: 1 }))
+      : Promise.resolve(null),
+    isOwnerRole
+      ? createClient()
+          .from("owner_notifications")
+          .select("*")
+          .eq("business_id", business.id)
+          .eq("kind", "morning_digest")
+          .eq("local_date", businessDateKey(new Date(), getBusinessTimeZone(business)))
+          .maybeSingle()
+          .then((r) => r.data as OwnerNotificationRow | null)
+      : Promise.resolve(null),
+  ]);
   const insight = await getBusinessInsight(business).catch(() => null);
   const [dailyRecommendations, leads, automationsSummary, todayReport] = await Promise.all([
     getDailyRecommendations(business, insight ?? undefined),
@@ -100,20 +120,11 @@ export default async function DashboardPage() {
 
 
   // Milestone 5 — today's morning digest (owners only).
-  const role = await getCurrentRole();
   let todaysDigest: TodaysDigest | null = null;
-  const alerts = role === "owner" ? await loadUnusualAlerts(business).catch(() => []) : [];
-  const freeMonth = role === "owner" ? await loadFreeMonthView(business, createClient()).catch(() => null) : null;
-  const setupSteps = role === "owner" ? gettingStartedSteps(await loadSetupState(business).catch(() => ({ salonTypeSet: true, services: 1, staff: 1, bills: 1, whatsappConnected: true, remindersSent: 1 }))) : [];
+  const [alerts, freeMonth, setupState, digestRow] = await ownerExtras;
+  const setupSteps = setupState ? gettingStartedSteps(setupState) : [];
   if (role === "owner") {
-    const { data: digestRow } = await createClient()
-      .from("owner_notifications")
-      .select("*")
-      .eq("business_id", business.id)
-      .eq("kind", "morning_digest")
-      .eq("local_date", businessDateKey(new Date(), getBusinessTimeZone(business)))
-      .maybeSingle();
-    const d = digestRow as OwnerNotificationRow | null;
+    const d = digestRow;
     todaysDigest = d
       ? {
           status: d.status,

@@ -61,6 +61,13 @@ const nextConfig = {
         ],
       },
       {
+        // Photos, posters, screenshots, videos and icons: kept on the phone
+        // for a day (and reused for a week while a fresh copy loads), so
+        // returning visitors don't download them again.
+        source: "/:dir(marketing|icons)/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
+      },
+      {
         // The offline service worker: always check for a new version.
         source: "/sw.js",
         headers: [
