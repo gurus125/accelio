@@ -247,6 +247,16 @@ exact text that will go out, and why.
 - **Keep it**: Billing shows the results with "Keep it: Starter" and Growth buttons (normal Razorpay checkout).
 - **When it ends unpaid**: the salon is on Free automatically (the billing snapshot treats an ended free month as Free at once; the scheduler also writes it). Billing and every customer stay; reminders stop; nothing is deleted.
 
+## Fast counter
+
+- **"Saved" at once.** `saveBill` only saves (one database call, no page rebuild). The counter then calls `finishBill` in the background for the GST invoice and the customer's prediction; the invoice link appears when ready.
+- **Search on the phone.** The salon's customers (id, name, phone) are kept in the phone's storage (`use-local-customers.ts`): changes are fetched every 5 minutes and when the app comes back to the front, and everything once a day. Search (`src/lib/counter/local-search.ts`) is instant; until the list is on the phone, the server is asked as before. When one customer matches, their card is fetched before the tap.
+- **"Expected today"** loads after the counter is on screen, so opening the counter never waits for predictions.
+- **No double bills.** Each bill gets an id on the phone (`bills.client_ref`, migration `0038`); `create_bill` returns the first bill if the same one arrives twice.
+- **Split payment** (`payment_mode = 'split'`, `paid_cash/paid_upi/paid_card`): typing one part fills the rest; the day report counts each part under Cash, UPI or Card.
+- **UPI QR**: Settings → UPI QR at the counter. Pick UPI (or a split with UPI) and tap "Show UPI QR": a full-screen QR with the amount and salon name filled in (`upiPayLink` in `src/lib/counter/payment.ts`). Payment goes straight to the salon; staff still check it arrived.
+- **Speed checks**: `scripts/fast-counter-tests.ts` fails if searching 5,000 customers gets slow; `npm run budget` holds /counter to 175 KB (`BUDGET_COUNTER_KB`).
+
 ## GST invoices (paid plans)
 
 - **Who gets it**: Starter, Growth and the free month (`planAllowsGst` in `src/lib/gst/queries.ts`). Free salons keep the simple receipt.

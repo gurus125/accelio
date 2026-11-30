@@ -2,17 +2,23 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { CheckCircle2, Minus, Plus, RotateCcw, Search, Sparkles, Trash2, UserPlus, UserX, X } from "lucide-react";
+import { CheckCircle2, Minus, Plus, QrCode, RotateCcw, Search, Sparkles, Trash2, UserPlus, UserX, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { InlineError } from "@/components/inline-error";
 import { cn, formatINR, formatPhone } from "@/lib/utils";
-import { computeBill, PAYMENT_MODE_LABELS, PAYMENT_MODES, type PaymentMode } from "@/lib/counter/bill";
+import { computeBill, PAYMENT_MODE_LABELS, PAYMENT_MODES, type BillPaymentMode, type PaymentMode } from "@/lib/counter/bill";
+import { fillSplit, splitProblem, SPLIT_PARTS, type SplitAmounts } from "@/lib/counter/payment";
+import { searchLocalCustomers } from "@/lib/counter/local-search";
+import { useLocalCustomers } from "./use-local-customers";
+import dynamic from "next/dynamic";
 import { parseCounterQuery } from "@/lib/counter/search";
 import { requiresGender, type SalonType } from "@/lib/counter/presets";
 import {
   counterCustomerCard,
+  counterExpectedToday,
   counterSearch,
+  finishBill,
   createCounterCustomer,
   saveBill,
   saveCustomerNotes,
@@ -35,6 +41,19 @@ import { isMuted, savedFeedback, setMuted } from "./feedback";
 import type { CounterCustomerCard, CounterSearchResult } from "@/lib/counter/queries";
 import type { BillRow, ServiceRow, StaffMemberRow } from "@/types/database";
 
+const UpiQrSheet = dynamic(() => import("./upi-qr").then((m) => m.UpiQrSheet), { ssr: false });
+
+/** A fresh id for each bill, so the same bill sent twice is saved once. */
+function newClientRef(): string {
+  try {
+    if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
+  } catch {
+    // older browsers: fall through
+  }
+  const h = Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-${"89ab"[Math.floor(Math.random() * 4)]}${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
 interface BillingCounterProps {
   services: ServiceRow[];
   staff: StaffMemberRow[];
@@ -50,6 +69,10 @@ interface BillingCounterProps {
   practice?: boolean;
   /** GST invoices are on: "tax" (regular, can add a business customer's GSTIN), "supply" (composition), or off. */
   gst?: "tax" | "supply" | null;
+  /** For the customer list kept on this phone (instant search). */
+  businessId?: string | null;
+  /** The salon's UPI id: shows a QR code with the amount filled in. */
+  upiId?: string | null;
 }
 
 type Line = CounterBillLine & { key: string };
@@ -85,7 +108,7 @@ function daysAgoLabel(iso: string | null, t: (en: string) => string): string {
  * needs only a name (+ gender at parlours/unisex) on top of the number
  * already typed (target ~20 seconds).
  */
-export function BillingCounter({ services, staff, salonType, stampSettings, sendWhatsAppBills, businessName, expected = [], practice = false, gst = null }: BillingCounterProps) {
+export function BillingCounter({ services, staff, salonType, stampSettings, sendWhatsAppBills, businessName, expected: expectedProp, practice = false, gst = null, businessId = null, upiId = null }: BillingCounterProps) {
   const t = useT();
   const screenLanguage = useScreenLanguage();
   const localFirst = useLocalFirst();
@@ -108,7 +131,7 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
   const [lines, setLines] = React.useState<Line[]>([]);
   const [discountType, setDiscountType] = React.useState<"amount" | "percent">("amount");
   const [discountValue, setDiscountValue] = React.useState("");
-  const [paymentMode, setPaymentMode] = React.useState<PaymentMode | null>(null);
+  const [paymentMode, setPaymentMode] = React.useState<BillPaymentMode | null>(null);
   const [defaultStaffId, setDefaultStaffId] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
@@ -124,6 +147,34 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
   const [notesDraft, setNotesDraft] = React.useState<string | null>(null);
   const searchRef = React.useRef<HTMLInputElement>(null);
   const searchSeq = React.useRef(0);
+  const clientRefRef = React.useRef<string>("");
+  if (!clientRefRef.current) clientRefRef.current = newClientRef();
+  const [split, setSplit] = React.useState<SplitAmounts>({ cash: 0, upi: 0, card: 0 });
+  const [showQr, setShowQr] = React.useState(false);
+  const [invoicePending, setInvoicePending] = React.useState(false);
+  const local = useLocalCustomers(practice ? null : businessId);
+  // Customer cards fetched ahead (one likely match), so the tap opens instantly.
+  const cardCache = React.useRef(new Map<string, ReturnType<typeof counterCustomerCard>>());
+  const fetchCard = (id: string) => {
+    let p = cardCache.current.get(id);
+    if (!p) {
+      p = counterCustomerCard(id);
+      cardCache.current.set(id, p);
+      p.then((r) => r.error !== undefined && cardCache.current.delete(id), () => cardCache.current.delete(id));
+    }
+    return p;
+  };
+  // "Expected today" loads after the counter is on screen.
+  const [expectedLoaded, setExpectedLoaded] = React.useState<ExpectedCustomer[]>([]);
+  React.useEffect(() => {
+    if (expectedProp !== undefined || practice) return;
+    let alive = true;
+    counterExpectedToday().then((e) => alive && setExpectedLoaded(e), () => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [expectedProp, practice]);
+  const expected = expectedProp ?? expectedLoaded;
 
   React.useEffect(() => {
     const prefs = loadPrefs();
@@ -140,6 +191,14 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
       return;
     }
     const seq = ++searchSeq.current;
+    // Instant: search the customer list on this phone.
+    if (!practice && local.ready) {
+      setSearching(false);
+      const found = searchLocalCustomers(local.customers, query).map((c) => ({ id: c.i, name: c.n, phone: c.p }));
+      setResults(found as CounterSearchResult[]);
+      if (found.length === 1) void fetchCard(found[0].id);
+      return;
+    }
     setSearching(true);
     const t = setTimeout(async () => {
       if (practice) {
@@ -154,7 +213,8 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
       else setResults(r.results);
     }, 200);
     return () => clearTimeout(t);
-  }, [query, mode, practice]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query, mode, practice, local.ready, local.customers]);
 
   const parsedQuery = parseCounterQuery(query);
   const typedPhone = parsedQuery?.kind === "phone" && parsedQuery.digits.length === 10 ? parsedQuery.digits : null;
@@ -245,8 +305,10 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
       setResults([]);
       return;
     }
-    const r = await counterCustomerCard(customerId);
+    const r = await fetchCard(customerId);
+    cardCache.current.delete(customerId); // next time, fresh (wallet, stamps)
     if (r.error !== undefined) {
+      if (r.error === "Customer not found.") local.forget(customerId);
       setError(r.error);
       return;
     }
@@ -270,6 +332,7 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
       setError(r.error);
       return;
     }
+    if (!r.existed) local.upsert({ i: r.customerId, n: newName.trim(), p: `+91${(typedPhone ?? query).replace(/\D/g, "").slice(-10)}`, u: new Date().toISOString() });
     await pickCustomer(r.customerId);
   };
 
@@ -292,6 +355,10 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
     setRemoved(null);
     setCustomerGstin("");
     setShowGstin(false);
+    setSplit({ cash: 0, upi: 0, card: 0 });
+    setShowQr(false);
+    setInvoicePending(false);
+    clientRefRef.current = newClientRef();
     startedAtRef.current = null;
     kindRef.current = "repeat";
     setTimeout(() => searchRef.current?.focus(), 0);
@@ -302,13 +369,20 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
       setError("Choose how they paid: Cash, UPI or Card.");
       return;
     }
+    if (paymentMode === "split") {
+      const problem = splitProblem(split, amountDue);
+      if (problem) {
+        setError(problem);
+        return;
+      }
+    }
     setSaving(true);
     setError(null);
     if (practice) {
       setSaving(false);
       savedFeedback();
       setSaved({
-        bill: practiceBill(lines.map((l) => ({ unitPrice: Number(l.unitPrice) || 0, quantity: l.quantity })), discountNumber > 0 ? { type: discountType, value: discountNumber } : null, paymentMode, walletAmount),
+        bill: practiceBill(lines.map((l) => ({ unitPrice: Number(l.unitPrice) || 0, quantity: l.quantity })), discountNumber > 0 ? { type: discountType, value: discountNumber } : null, paymentMode === "split" ? "cash" : paymentMode, walletAmount),
         customerName: mode === "customer" ? card?.customer.name ?? null : null,
       });
       return;
@@ -318,6 +392,8 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
       lines: lines.map((l) => ({ serviceId: l.serviceId, name: l.name, unitPrice: Number(l.unitPrice) || 0, quantity: l.quantity, staffId: l.staffId, note: l.note })),
       discount: discountNumber > 0 ? { type: discountType, value: discountNumber } : null,
       paymentMode,
+      split: paymentMode === "split" ? split : null,
+      clientRef: clientRefRef.current,
       walletUse: walletAmount,
       applyStampReward: rewardAmount > 0,
       customerGstin: gst === "tax" && customerGstin.trim() ? customerGstin.trim() : null,
@@ -327,11 +403,21 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
       setError(r.error);
       return;
     }
-    savePrefs({ paymentMode });
+    if (paymentMode !== "split") savePrefs({ paymentMode });
     savedFeedback();
     const seconds = billSeconds(startedAtRef.current, Date.now());
     if (seconds) void recordCounterTiming(r.bill.id, mode === "guest" ? "guest" : kindRef.current, seconds);
     setSaved({ bill: r.bill, customerName: mode === "customer" ? card?.customer.name ?? null : null, invoice: r.invoice });
+    // The slower follow-ups (GST invoice, this customer's prediction) run now, without holding up the screen.
+    const gstin = gst === "tax" && customerGstin.trim() ? customerGstin.trim() : null;
+    if (gst) setInvoicePending(true);
+    finishBill(r.bill.id, gstin).then(
+      (f) => {
+        setInvoicePending(false);
+        if (f.invoice) setSaved((prev) => (prev && prev.bill.id === r.bill.id ? { ...prev, invoice: f.invoice } : prev));
+      },
+      () => setInvoicePending(false)
+    );
     // Milestone 4 — WhatsApp bill right after saving (doesn't block the next bill).
     if (r.bill.customer_id && sendWhatsAppBills) {
       setWhatsappStatus("sending");
@@ -371,6 +457,16 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
         <p className="text-muted-foreground">
           {saved.customerName ?? "Guest"} · {formatINR(Number(saved.bill.amount_due ?? saved.bill.total))} · {PAYMENT_MODE_LABELS[saved.bill.payment_mode]}
         </p>
+        {saved.bill.payment_mode === "split" && (
+          <p className="text-sm text-muted-foreground">
+            {SPLIT_PARTS.filter((p) => Number(saved.bill[`paid_${p}`] ?? 0) > 0)
+              .map((p) => `${PAYMENT_MODE_LABELS[p].split(" /")[0]} ${formatINR(Number(saved.bill[`paid_${p}`]))}`)
+              .join(" + ")}
+          </p>
+        )}
+        {!saved.invoice && invoicePending && (
+          <p className="flex min-h-12 items-center justify-center rounded-xl border border-dashed border-border text-sm text-muted-foreground">Making the {gst === "supply" ? "bill of supply" : "GST invoice"}…</p>
+        )}
         {saved.invoice && (
           <Link
             href={`/invoices/${saved.invoice.id}`}
@@ -433,7 +529,7 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
   const billing = mode === "customer" || mode === "guest";
 
   return (
-    <div className="mx-auto max-w-lg space-y-4 p-4 pb-56 md:pb-40">
+    <div className={cn("mx-auto max-w-lg space-y-4 p-4", paymentMode === "split" || upiId ? "pb-80 md:pb-56" : "pb-56 md:pb-40")}>
       {practice && (
         <p className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800">
           <strong>Practice mode:</strong> type any number or name. Nothing is saved.{" "}
@@ -854,17 +950,47 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
       {billing && lines.length > 0 && (
         <div className="fixed inset-x-0 bottom-16 z-30 border-t border-border bg-white p-3 shadow-lg md:bottom-0 md:left-60">
           <div className="mx-auto max-w-lg space-y-2">
-            <div className="grid grid-cols-3 gap-2" role="group" aria-label="Payment mode">
-              {PAYMENT_MODES.map((m) => (
+            <div className="grid grid-cols-4 gap-2" role="group" aria-label="Payment mode">
+              {[...PAYMENT_MODES, "split" as const].map((m) => (
                 <button
                   key={m}
-                  onClick={() => setPaymentMode(m)}
-                  className={cn("h-12 rounded-xl border text-sm font-medium", paymentMode === m ? "border-brand-500 bg-brand-50 text-brand-700" : "border-border bg-white")}
+                  onClick={() => {
+                    setPaymentMode(m);
+                    if (m === "split" && split.cash + split.upi + split.card === 0) setSplit({ cash: amountDue, upi: 0, card: 0 });
+                  }}
+                  className={cn("h-12 rounded-xl border px-1 text-sm font-medium leading-tight", paymentMode === m ? "border-brand-500 bg-brand-50 text-brand-700" : "border-border bg-white")}
                 >
                   {PAYMENT_MODE_LABELS[m]}
                 </button>
               ))}
             </div>
+            {paymentMode === "split" && (
+              <div className="grid grid-cols-3 gap-2" aria-label="Split payment">
+                {SPLIT_PARTS.map((part) => (
+                  <label key={part} className="flex flex-col text-xs text-muted-foreground">
+                    {PAYMENT_MODE_LABELS[part].split(" /")[0]}
+                    <Input
+                      inputMode="decimal"
+                      aria-label={`${part} amount`}
+                      className="h-11 text-right text-base text-foreground"
+                      value={split[part] ? String(split[part]) : ""}
+                      placeholder="0"
+                      onChange={(e) => setSplit((cur) => fillSplit(cur, part, Number(e.target.value.replace(/[^\d.]/g, "")) || 0, amountDue))}
+                    />
+                  </label>
+                ))}
+                {splitProblem(split, amountDue) && <p className="col-span-3 text-xs text-danger-600">{splitProblem(split, amountDue)}</p>}
+              </div>
+            )}
+            {upiId && !practice && (paymentMode === "upi" || (paymentMode === "split" && split.upi > 0)) && (
+              <button
+                type="button"
+                onClick={() => setShowQr(true)}
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border-2 border-brand-500 text-base font-semibold text-brand-700 active:bg-brand-50"
+              >
+                <QrCode className="h-5 w-5" /> Show UPI QR · {formatINR(paymentMode === "split" ? split.upi : amountDue)}
+              </button>
+            )}
             {gst === "tax" && !practice && (
               <div className="mb-2">
                 {showGstin ? (
@@ -898,6 +1024,15 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
             </Button>
           </div>
         </div>
+      )}
+      {showQr && upiId && (
+        <UpiQrSheet
+          upiId={upiId}
+          payeeName={businessName ?? "Salon"}
+          amount={paymentMode === "split" ? split.upi : amountDue}
+          note={card ? `Bill for ${card.customer.name}` : "Bill"}
+          onClose={() => setShowQr(false)}
+        />
       )}
     </div>
   );

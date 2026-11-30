@@ -138,5 +138,21 @@ App experience
 - [x] Gap-free per-FY numbering, invoice per bill at the counter, B2B GSTIN with IGST for other states, locked invoices, credit-note cancel.
 - [x] Print A4 / thermal, WhatsApp share link, invoices list, monthly GST report + CSV for the CA. Paid plans and the free month only.
 
+### Fastest, smoothest billing counter (founder, 30 Nov 2026: "build all")
+Targets: regular customer under 8 s, new customer under 15 s, "Saved" under 0.5 s, works with no internet, a double tap never makes two bills.
+
+Step 1: fast
+- [x] "Saved" shows at once; GST invoice and prediction update run right after (no page rebuild on save).
+- [x] Customer list kept on the phone: search as you type; likely card fetched ahead; "expected today" loads after the screen.
+- [x] UPI QR with the amount filled in (Settings → UPI ID).
+- [x] Split payment (cash + UPI + card), counted per part in the day report.
+- [x] No double bills (`bills.client_ref`); speed test for search on 5,000 customers; tighter page-size limit for /counter.
+
+Step 2: never stops
+- [ ] Offline billing: bills saved on the phone, sent when back online, real bill time kept; app opens without internet.
+
+Step 3: easiest
+- [ ] Fix a wrong bill within 10 minutes; weekly bill-time trend; pilot observation guide.
+
 ### Later (do not start without founder approval)
 Register photo import (AI vision), Google review requests, referrals, birthdays, packages, season campaigns, booking link, billing-software integrations.

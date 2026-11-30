@@ -137,6 +137,11 @@ export default async function DayReportPage({ searchParams }: { searchParams: { 
                     <p className="text-xs text-muted-foreground">{report.by_payment_mode[m]?.count ?? 0} bills</p>
                   </div>
                 ))}
+                {Number(report.split_bills ?? 0) > 0 && (
+                  <p className="col-span-3 text-xs text-muted-foreground">
+                    {report.split_bills} split bill{report.split_bills === 1 ? "" : "s"}: each part is counted under Cash, UPI or Card.
+                  </p>
+                )}
               </CardContent>
             </Card>
 

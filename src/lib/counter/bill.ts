@@ -6,10 +6,14 @@
 export const PAYMENT_MODES = ["cash", "upi", "card"] as const;
 export type PaymentMode = (typeof PAYMENT_MODES)[number];
 
-export const PAYMENT_MODE_LABELS: Record<PaymentMode, string> = {
+/** How a saved bill was paid: one way, or split across several. */
+export type BillPaymentMode = PaymentMode | "split";
+
+export const PAYMENT_MODE_LABELS: Record<BillPaymentMode, string> = {
   cash: "Cash / नकद",
   upi: "UPI",
   card: "Card / कार्ड",
+  split: "Split / बांटकर",
 };
 
 export interface BillLineInput {
@@ -66,4 +70,8 @@ export function computeBill(lines: BillLineInput[], discount: DiscountInput | nu
 
 export function isPaymentMode(value: unknown): value is PaymentMode {
   return typeof value === "string" && (PAYMENT_MODES as readonly string[]).includes(value);
+}
+
+export function isBillPaymentMode(value: unknown): value is BillPaymentMode {
+  return value === "split" || isPaymentMode(value);
 }

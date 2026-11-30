@@ -15,10 +15,10 @@ export async function loadBillDays(business: BusinessRow, supabase: SupabaseClie
   const timeZone = getBusinessTimeZone(business);
   const today = businessDateKey(now, timeZone);
   const since = zonedTimeToUtc(addDaysToDateKey(today, -days), "00:00", timeZone).toISOString();
-  const rows = await fetchAllPages<{ billed_at: string; total: number | string; discount: number | string; payment_mode: string }>((from, to) =>
+  const rows = await fetchAllPages<{ billed_at: string; total: number | string; discount: number | string; payment_mode: string; paid_cash?: number | string | null }>((from, to) =>
     supabase
       .from("bills")
-      .select("billed_at, total, discount, payment_mode")
+      .select("billed_at, total, discount, payment_mode, paid_cash")
       .eq("business_id", business.id)
       .gte("billed_at", since)
       .order("billed_at")
@@ -32,6 +32,7 @@ export async function loadBillDays(business: BusinessRow, supabase: SupabaseClie
     d.total += total;
     d.discount += Number(r.discount) || 0;
     if (r.payment_mode === "cash") d.cash += total;
+    else if (r.payment_mode === "split") d.cash += Number(r.paid_cash) || 0;
     d.bills++;
     byDay.set(date, d);
   }

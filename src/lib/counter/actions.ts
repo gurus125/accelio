@@ -11,20 +11,18 @@ import { createClient } from "@/lib/supabase/server";
 import { requireOwner, requireStaffOrOwner } from "@/lib/auth/access";
 import { assertCanAddCustomer } from "@/lib/billing/limits";
 import { INVALID_PHONE_MESSAGE, normalizeIndianMobile } from "@/lib/phone";
-import { computeBill, isPaymentMode, type DiscountInput, type PaymentMode } from "./bill";
+import { computeBill, isBillPaymentMode, type BillPaymentMode, type DiscountInput } from "./bill";
+import { splitProblem, isValidUpiId, type SplitAmounts } from "./payment";
+import type { LocalCustomer } from "./local-search";
+import { fetchAllPages } from "@/lib/supabase/paginate";
 import { rewardDiscountAmount, type StampSettings } from "./loyalty";
 import { sendWhatsAppBill, type WhatsAppBillResult } from "./whatsapp-bill";
 import { isSalonType, PRESET_SERVICES, requiresGender, type SalonType } from "./presets";
 import { getCounterCustomerCard, searchCustomersForCounter, type CounterCustomerCard, type CounterSearchResult } from "./queries";
 import type { BillRow, BusinessRow } from "@/types/database";
-import { refreshCustomerInsight } from "@/lib/intelligence/queries";
 import { issueInvoiceForBill } from "@/lib/gst/queries";
-
-/** Longest a bill save waits for its GST invoice (it can also be made later from the bill). */
-const INVOICE_BUDGET_MS = 2500;
-
-/** Longest a bill save waits for the customer's prediction to refresh. */
-const INSIGHT_REFRESH_BUDGET_MS = 1500;
+import { getBusinessInsight, refreshCustomerInsight } from "@/lib/intelligence/queries";
+import { expectedToday, type ExpectedCustomer } from "@/lib/intelligence/expected";
 
 function stampSettings(business: BusinessRow): StampSettings {
   return {
@@ -33,6 +31,8 @@ function stampSettings(business: BusinessRow): StampSettings {
     rewardValue: Number(business.stamp_reward_value ?? 0),
   };
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type Result<T = object> = ({ error?: undefined } & T) | { error: string };
 
@@ -252,7 +252,6 @@ export async function createCounterCustomer(input: CounterNewCustomerInput): Pro
     .select("id")
     .single();
   if (error) return { error: error.code === "23505" ? "A customer with this phone number already exists." : "Couldn't add the customer." };
-  revalidatePath("/customers");
   return { customerId: data.id as string, existed: false };
 }
 
@@ -269,7 +268,13 @@ export interface SaveBillInput {
   customerId: string | null; // null = guest bill
   lines: CounterBillLine[];
   discount: DiscountInput | null;
-  paymentMode: PaymentMode;
+  paymentMode: BillPaymentMode;
+  /** Split payment parts (paymentMode "split"). */
+  split?: SplitAmounts | null;
+  /** The phone's id for this bill: the same bill sent twice is saved once. */
+  clientRef?: string | null;
+  /** When the bill was really made (a bill saved on the phone while offline). */
+  billedAt?: string | null;
   notes?: string | null;
   /** Milestone 4 — ₹ to pay from the customer's wallet. */
   walletUse?: number;
@@ -286,7 +291,9 @@ export async function saveBill(input: SaveBillInput): Promise<Result<{ bill: Bil
   } catch (err) {
     return { error: errorMessage(err, "You need to be part of a business to do that.") };
   }
-  if (!isPaymentMode(input.paymentMode)) return { error: "Choose cash, UPI or card." };
+  if (!isBillPaymentMode(input.paymentMode)) return { error: "Choose cash, UPI or card." };
+  const clientRef = input.clientRef && UUID.test(input.clientRef) ? input.clientRef : null;
+  const billedAt = input.billedAt && !Number.isNaN(Date.parse(input.billedAt)) ? new Date(input.billedAt).toISOString() : null;
   const lines = (input.lines ?? []).filter((l) => l && typeof l.name === "string" && l.name.trim());
   if (lines.length === 0) return { error: "Add at least one service." };
   if (lines.length > 50) return { error: "A bill can have at most 50 items." };
@@ -314,6 +321,13 @@ export async function saveBill(input: SaveBillInput): Promise<Result<{ bill: Bil
     note: l.note?.trim().slice(0, 200) || null,
   }));
 
+  let split: SplitAmounts | null = null;
+  if (input.paymentMode === "split") {
+    split = { cash: Number(input.split?.cash) || 0, upi: Number(input.split?.upi) || 0, card: Number(input.split?.card) || 0 };
+    const problem = splitProblem(split, Math.round((totals.total - walletUse) * 100) / 100);
+    if (problem) return { error: problem };
+  }
+
   const supabase = createClient();
   const { data, error } = await supabase.rpc("create_bill", {
     p_business_id: business.id,
@@ -324,37 +338,95 @@ export async function saveBill(input: SaveBillInput): Promise<Result<{ bill: Bil
     p_notes: input.notes ?? null,
     p_wallet_use: walletUse,
     p_stamp_reward: applyStampReward,
+    p_client_ref: clientRef,
+    p_split: split,
+    p_billed_at: billedAt,
   });
   if (error) {
     console.error("[counter] create_bill failed.", error.message);
-    const known = ["Not enough wallet balance.", "This customer has not earned the stamp reward yet."].find((m) => error.message.includes(m));
+    const known = [
+      "Not enough wallet balance.",
+      "This customer has not earned the stamp reward yet.",
+      "Split payment must add up to the amount to pay.",
+      "Bills older than 7 days can't be added.",
+      "Bill time is in the future. Check the phone's clock.",
+    ].find((m) => error.message.includes(m));
     return { error: known ?? "Couldn't save the bill. Please try again." };
   }
+  // Nothing else here: the counter shows "Saved" now and calls finishBill()
+  // for the slower follow-ups. (No revalidatePath either: in a server action
+  // it makes the reply wait while the whole page is rebuilt; every page that
+  // shows bills is dynamic and reads fresh data when opened.)
+  return { bill: data as BillRow, invoice: null };
+}
 
-  // Keep this customer's stored prediction current (capped so a slow
-  // database never holds up the counter; the nightly run catches up).
-  if (input.customerId) {
-    await Promise.race([
-      refreshCustomerInsight(business, input.customerId, supabase),
-      new Promise((resolve) => setTimeout(resolve, INSIGHT_REFRESH_BUDGET_MS)),
-    ]);
+/**
+ * After "Saved" is on screen: refresh this customer's prediction and make
+ * the GST invoice (when on), side by side. The counter calls this without
+ * waiting; the invoice link appears when it's ready.
+ */
+export async function finishBill(billId: string, customerGstin?: string | null): Promise<{ invoice: { id: string; number: string } | null }> {
+  let business;
+  try {
+    business = (await requireStaffOrOwner()).business;
+  } catch {
+    return { invoice: null };
   }
+  if (!UUID.test(billId)) return { invoice: null };
+  const supabase = createClient();
+  const { data: bill } = await supabase.from("bills").select("id, customer_id").eq("business_id", business.id).eq("id", billId).maybeSingle();
+  if (!bill) return { invoice: null };
+  const customerId = (bill as { customer_id: string | null }).customer_id;
+  const [, issued] = await Promise.all([
+    customerId ? refreshCustomerInsight(business, customerId, supabase).catch(() => null) : Promise.resolve(null),
+    business.gst_mode === "regular" || business.gst_mode === "composition"
+      ? issueInvoiceForBill(business, billId, { customerGstin: customerGstin ?? null, supabase }).catch(() => null)
+      : Promise.resolve(null),
+  ]);
+  return { invoice: issued ? { id: issued.id, number: issued.number } : null };
+}
 
-  // GST invoice (paid plans and the free month, once GST is set up in Settings).
-  let invoice: { id: string; number: string } | null = null;
-  if (business.gst_mode === "regular" || business.gst_mode === "composition") {
-    const issued = await Promise.race([
-      issueInvoiceForBill(business, (data as BillRow).id, { customerGstin: input.customerGstin ?? null, supabase }).catch(() => null),
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), INVOICE_BUDGET_MS)),
-    ]);
-    if (issued) invoice = { id: issued.id, number: issued.number };
+/**
+ * The salon's customers for search on the phone: everything changed since
+ * `since` (or all of them), in pages past the 1,000-row cap.
+ */
+export async function counterCustomerIndex(since: string | null): Promise<Result<{ customers: LocalCustomer[]; syncedAt: string; full: boolean }>> {
+  let business;
+  try {
+    business = (await requireStaffOrOwner()).business;
+  } catch (err) {
+    return { error: errorMessage(err, "You need to be part of a business to do that.") };
   }
+  // A few seconds of overlap so a change made during the sync isn't missed.
+  const syncedAt = new Date(Date.now() - 5_000).toISOString();
+  const sinceIso = since && !Number.isNaN(Date.parse(since)) ? new Date(since).toISOString() : null;
+  const supabase = createClient();
+  try {
+    const rows = await fetchAllPages<{ id: string; name: string; phone: string; updated_at: string }>((from, to) => {
+      let q = supabase.from("customers").select("id, name, phone, updated_at").eq("business_id", business.id);
+      if (sinceIso) q = q.gt("updated_at", sinceIso);
+      return q.order("updated_at").order("id").range(from, to);
+    }, { maxRows: 50_000 });
+    return { customers: rows.map((r) => ({ i: r.id, n: r.name, p: r.phone ?? "", u: r.updated_at })), syncedAt, full: !sinceIso };
+  } catch (err) {
+    return { error: errorMessage(err, "Couldn't load customers.") };
+  }
+}
 
-  revalidatePath("/counter");
-  revalidatePath("/reports/day");
-  revalidatePath("/dashboard");
-  if (input.customerId) revalidatePath(`/customers/${input.customerId}`);
-  return { bill: data as BillRow, invoice };
+/** Settings: the salon's UPI id, for the QR code at the counter. */
+export async function saveUpiId(upiId: string): Promise<Result> {
+  let business;
+  try {
+    business = (await requireOwner()).business;
+  } catch (err) {
+    return { error: errorMessage(err, "Only the business owner can change this.") };
+  }
+  const value = upiId.trim();
+  if (value && !isValidUpiId(value)) return { error: "That doesn't look like a UPI ID. It looks like name@bank, e.g. stylepoint@okaxis." };
+  const { error } = await createClient().from("businesses").update({ upi_id: value || null }).eq("id", business.id);
+  if (error) return { error: "Couldn't save (is migration 0038 applied?)." };
+  revalidatePath("/settings");
+  return {};
 }
 
 /** Milestone 4 — called by the counter right after a bill is saved. */
@@ -448,5 +520,15 @@ export async function recordCounterTiming(billId: string | null, kind: "repeat" 
     });
   } catch {
     /* timing is a nice-to-have */
+  }
+}
+
+/** Regulars likely to walk in today, loaded after the counter is on screen (never blocks it). */
+export async function counterExpectedToday(): Promise<ExpectedCustomer[]> {
+  try {
+    const { business } = await requireStaffOrOwner();
+    return expectedToday((await getBusinessInsight(business)).customers);
+  } catch {
+    return [];
   }
 }

@@ -1,6 +1,6 @@
 import type { ConsentSource } from "@/lib/consent";
 import type { SalonType } from "@/lib/counter/presets";
-import type { PaymentMode } from "@/lib/counter/bill";
+import type { BillPaymentMode } from "@/lib/counter/bill";
 import type {
   TemplateCategory,
   TemplateKey,
@@ -71,6 +71,8 @@ export interface BusinessRow {
   gst_prices_include_tax?: boolean | null;
   gst_default_rate?: number | null;
   invoice_prefix?: string | null;
+  /** 0038: UPI id for the counter QR code. */
+  upi_id?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -386,7 +388,7 @@ export interface BillRow {
   subtotal: number;
   discount: number;
   total: number;
-  payment_mode: PaymentMode;
+  payment_mode: BillPaymentMode;
   notes: string | null;
   billed_at: string;
   created_by: string | null;
@@ -396,6 +398,12 @@ export interface BillRow {
   amount_due?: number;
   cashback_earned?: number;
   stamp_reward_applied?: boolean;
+  /** 0038: the phone's id for this bill (no double bills). */
+  client_ref?: string | null;
+  /** 0038: split payment parts (payment_mode "split"). */
+  paid_cash?: number | null;
+  paid_upi?: number | null;
+  paid_card?: number | null;
 }
 
 /** Milestone 4 — `wallet_credits`. */
