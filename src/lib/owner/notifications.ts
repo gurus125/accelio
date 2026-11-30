@@ -42,6 +42,7 @@ import { pickForDay, pickReminders } from "@/lib/intelligence/reminders";
 import { eveningInsightLine, unusualAlertLine } from "@/lib/intelligence/owner-lines";
 import { loadUnusualAlerts } from "@/lib/intelligence/owner-queries";
 import type { BusinessRow, CustomerRow, OwnerNotificationRow } from "@/types/database";
+import { remindersPausedForStaleData } from "@/lib/marketing-mode/server";
 
 export interface OwnerRunSummary {
   digestsSent: number;
@@ -155,6 +156,11 @@ async function alreadyHandled(supabase: SupabaseClient, businessId: string, kind
 }
 
 async function runMorningDigest(business: BusinessRow, supabase: SupabaseClient, now: Date, day: string, summary: OwnerRunSummary) {
+  // Marketing mode with old visit data: wait (not recorded, so it goes out once today's upload arrives).
+  if (await remindersPausedForStaleData(supabase, business, now).catch(() => false)) {
+    summary.skipped++;
+    return;
+  }
   const due = await computeDueCustomers(business, supabase, now);
   if (due.length === 0) {
     await recordNotification(supabase, { business_id: business.id, kind: "morning_digest", local_date: day, status: "skipped", detail: "No customers due today." });

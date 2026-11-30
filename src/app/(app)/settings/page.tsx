@@ -1,7 +1,7 @@
 import { DemoSalonCard } from "@/components/settings/demo-salon-card";
 import { ScreenLanguageCard } from "@/components/settings/screen-language-card";
 import { isScreenLanguage } from "@/lib/i18n/ui-labels";
-import { FileText, Gift, Landmark, QrCode, Star, Scissors, Store, MessageCircle, Database, Bell, CreditCard, Server, UserCircle, Wrench, Globe, Zap, CalendarClock } from "lucide-react";
+import { FileText, Gift, Landmark, QrCode, Star, Store as StoreIcon, ScanLine, Scissors, Store, MessageCircle, Database, Bell, CreditCard, Server, UserCircle, Wrench, Globe, Zap, CalendarClock } from "lucide-react";
 import { headers } from "next/headers";
 import { TopBar } from "@/components/layout/topbar";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -22,6 +22,9 @@ import { ServicesCard } from "@/components/settings/services-card";
 import { GstCard } from "@/components/settings/gst-card";
 import { UpiCard } from "@/components/settings/upi-card";
 import { FeedbackCard } from "@/components/settings/feedback-card";
+import { BillingModeCard } from "@/components/settings/billing-mode-card";
+import { joinLink } from "@/lib/marketing-mode/visits";
+import { qrSvg } from "@/lib/help/qr";
 import { getBillingSnapshotForBusiness } from "@/lib/billing/subscription";
 import { planAllowsGst } from "@/lib/gst/queries";
 import { defaultSac } from "@/lib/gst/tax";
@@ -236,6 +239,55 @@ export default async function SettingsPage() {
             </CardHeader>
             <CardContent>
               <ServicesCard salonType={business.salon_type ?? null} services={services} />
+            </CardContent>
+          </Card>
+        )}
+
+        {isSupabaseConfigured && business && (
+          <Card id="billing-mode">
+            <CardHeader className="flex-row items-center gap-3 space-y-0">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-50 text-brand-600">
+                <StoreIcon className="h-4 w-4" />
+              </div>
+              <div>
+                <CardTitle>How you bill</CardTitle>
+                <CardDescription>Already using billing software? Keep it. Accelio does the reminders.</CardDescription>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <BillingModeCard initial={business.billing_mode === "external" ? "external" : "accelio"} />
+            </CardContent>
+          </Card>
+        )}
+
+        {isSupabaseConfigured && business && (
+          <Card id="join-qr">
+            <CardHeader className="flex-row items-center gap-3 space-y-0">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-success-50 text-success-600">
+                <ScanLine className="h-4 w-4" />
+              </div>
+              <div>
+                <CardTitle>QR to join on WhatsApp</CardTitle>
+                <CardDescription>Customers scan it at the counter and tap Send: they&apos;re added, with their yes to reminders and offers.</CardDescription>
+              </div>
+            </CardHeader>
+            <CardContent>
+              {(() => {
+                const link = whatsappConnection?.connection_status === "connected" ? joinLink(whatsappConnection.display_phone_number, business.name) : null;
+                return link ? (
+                  <div className="flex flex-col items-center gap-3 sm:flex-row sm:items-start">
+                    <div className="w-40 shrink-0 rounded-xl border border-border bg-white p-2 [&>svg]:h-auto [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: qrSvg(link, 4, 1).svg }} />
+                    <div className="space-y-2 text-sm">
+                      <p>It opens WhatsApp with &ldquo;JOIN {business.name}&rdquo; ready. When they send it, Accelio adds them and sends a welcome.{business.billing_mode === "external" ? " It also counts as today's visit." : ""}</p>
+                      <Link href="/settings/qr" className={buttonVariants({ size: "sm" })}>
+                        Print the QR for the counter
+                      </Link>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-sm text-muted-foreground">Connect your WhatsApp number first (above). The QR opens a chat with your salon&apos;s number.</p>
+                );
+              })()}
             </CardContent>
           </Card>
         )}

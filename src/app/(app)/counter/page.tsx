@@ -46,6 +46,28 @@ export default async function CounterPage({ searchParams }: { searchParams: { pr
   // "Expected today" (Accelio Intelligence) loads on the phone after the
   // counter is showing, so opening the counter never waits for it.
 
+  if (business.billing_mode === "external" && !practice) {
+    return (
+      <>
+        <TopBar guide="first-bill" title="New bill" />
+        <div className="mx-auto w-full max-w-md flex-1 space-y-3 p-4 sm:p-8">
+          <p className="rounded-xl border border-border bg-white p-4 text-sm">
+            You bill in your own software (Settings → How you bill). Add today&apos;s visits here instead:
+          </p>
+          <Link href="/visits/new" className="flex min-h-14 items-center justify-center rounded-xl bg-success-500 text-lg font-semibold text-white">
+            Add a visit
+          </Link>
+          <Link href="/visits/upload" className="flex min-h-12 items-center justify-center rounded-xl border border-border bg-white font-semibold">
+            Upload today&apos;s bills file
+          </Link>
+          <Link href="/settings#billing-mode" className="block text-center text-sm text-brand-700 underline">
+            Bill in Accelio instead
+          </Link>
+        </div>
+      </>
+    );
+  }
+
   return (
     <>
       <TopBar

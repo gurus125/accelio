@@ -11,6 +11,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { normalizeIndianMobile } from "@/lib/phone";
 import { parseOptKeyword } from "@/lib/consent";
 import { handleFeedbackReply } from "@/lib/feedback/jobs";
+import { handleJoinMessage } from "@/lib/marketing-mode/server";
+import { isJoinMessage } from "@/lib/marketing-mode/visits";
 import { parseConsentButton } from "@/lib/counter/loyalty";
 import { parseOwnerReply } from "@/lib/owner/digest";
 import { recordDigestAnswer } from "@/lib/owner/notifications";
@@ -37,7 +39,8 @@ function toIsoTimestamp(raw: unknown): string {
 export async function handleInboundMessages(
   admin: SupabaseClient,
   phoneNumberId: string | null,
-  messages: unknown
+  messages: unknown,
+  contacts?: unknown
 ): Promise<void> {
   if (!phoneNumberId || !Array.isArray(messages) || messages.length === 0) return;
 
@@ -110,6 +113,14 @@ export async function handleInboundMessages(
     return data ? { id: data.id as string, status: data.status as string } : null;
   }
 
+  // WhatsApp profile names (for customers who join with the QR).
+  const profileNames = new Map<string, string>();
+  if (Array.isArray(contacts)) {
+    for (const c of contacts as { wa_id?: unknown; profile?: { name?: unknown } }[]) {
+      if (typeof c?.wa_id === "string" && typeof c.profile?.name === "string") profileNames.set(c.wa_id.replace(/\D/g, ""), c.profile.name);
+    }
+  }
+
   for (const raw of messages as MetaInboundMessage[]) {
     const providerMessageId = typeof raw.id === "string" ? raw.id : null;
     const fromRaw = typeof raw.from === "string" ? raw.from : null;
@@ -156,6 +167,16 @@ export async function handleInboundMessages(
     if (insertError && insertError.code !== "23505") {
       console.error("[whatsapp/webhooks] Failed to store inbound message.", insertError.message);
       continue;
+    }
+
+    // QR at the counter: "JOIN …" adds the customer with their yes to WhatsApp (new messages only).
+    if (!insertError && inserted && business && isJoinMessage(content)) {
+      const profileName = profileNames.get(fromRaw.replace(/\D/g, "")) ?? null;
+      const joinedId = await handleJoinMessage(admin, business, normalizedFrom, profileName, receivedAt).catch((err) => {
+        console.error("[whatsapp/webhooks] JOIN failed.", err instanceof Error ? err.message : err);
+        return null;
+      });
+      if (joinedId && !customerId) await admin.from("customer_messages").update({ customer_id: joinedId }).eq("id", (inserted as { id: string }).id);
     }
 
     // Feedback: a 1-5 reply to "How was your visit?" (new messages only, not Meta's retries).

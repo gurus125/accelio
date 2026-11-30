@@ -78,6 +78,8 @@ export interface BusinessRow {
   google_review_url?: string | null;
   feedback_delay_hours?: number;
   review_min_rating?: number;
+  /** 0041: "accelio" (bills in Accelio) or "external" (own billing software; marketing mode). */
+  billing_mode?: string | null;
   created_at: string;
   updated_at: string;
 }

@@ -14,6 +14,7 @@ import { runAutomationOnce } from "./executor";
 import type { AutomationRow, AutomationRunOutcome } from "./types";
 import type { BusinessRow } from "@/types/database";
 import { chunk } from "@/lib/supabase/paginate";
+import { remindersPausedForStaleData } from "@/lib/marketing-mode/server";
 
 export interface SchedulerTickResult {
   automationId: string;
@@ -42,6 +43,7 @@ export async function runSchedulerTick(supabase: SupabaseClient, now: Date = new
   }
 
   const results: SchedulerTickResult[] = [];
+  const staleByBusiness = new Map<string, boolean>();
 
   for (const automation of automations as AutomationRow[]) {
     const business = businessById.get(automation.business_id);
@@ -51,6 +53,11 @@ export async function runSchedulerTick(supabase: SupabaseClient, now: Date = new
     // lookup at all, for a business that paused all automations. Each
     // automation keeps its own `status` untouched.
     if (business.automations_paused_at) continue;
+
+    // Marketing mode: no reminders while the uploaded visit data is old (someone who
+    // came yesterday must not be reminded today). Checked once per business per tick.
+    if (!staleByBusiness.has(business.id)) staleByBusiness.set(business.id, await remindersPausedForStaleData(supabase, business, now).catch(() => false));
+    if (staleByBusiness.get(business.id)) continue;
 
     try {
       const outcomes = await runAutomationOnce(automation, business, supabase, now);
