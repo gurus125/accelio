@@ -6,7 +6,8 @@ import { isSupabaseConfigured } from "@/lib/config";
 import { getBusinessForCurrentUser } from "@/lib/business/queries";
 import { getDayEndReport } from "@/lib/counter/queries";
 import { createClient } from "@/lib/supabase/server";
-import { summarizeTimings, type BillKind } from "@/lib/counter/easy";
+import { BILL_TARGET_SECONDS, summarizeTimings, weeklyBillSpeed, type BillKind } from "@/lib/counter/easy";
+import { fetchAllPages } from "@/lib/supabase/paginate";
 import { addDaysToDateKey, businessDateKey, getBusinessTimeZone, zonedTimeToUtc } from "@/lib/dates";
 import { PAYMENT_MODE_LABELS, PAYMENT_MODES } from "@/lib/counter/bill";
 import { formatINR } from "@/lib/utils";
@@ -45,16 +46,20 @@ export default async function DayReportPage({ searchParams }: { searchParams: { 
   const to = zonedTimeToUtc(addDaysToDateKey(day, 1), "00:00", timeZone).toISOString();
   const [report, timingRows] = await Promise.all([
     getDayEndReport(business.id, from, to),
-    createClient()
-      .from("counter_timings")
-      .select("kind, seconds")
-      .eq("business_id", business.id)
-      .gte("created_at", from)
-      .lt("created_at", to)
-      .limit(1000)
-      .then((r) => (r.error ? [] : ((r.data ?? []) as { kind: BillKind; seconds: number }[]))),
+    // The day and the 14 days before it (for this week vs last week).
+    fetchAllPages<{ kind: BillKind; seconds: number; created_at: string }>((a, b) =>
+      createClient()
+        .from("counter_timings")
+        .select("kind, seconds, created_at")
+        .eq("business_id", business.id)
+        .gte("created_at", new Date(new Date(to).getTime() - 15 * 86_400_000).toISOString())
+        .lt("created_at", to)
+        .order("created_at")
+        .range(a, b)
+    ).catch(() => [] as { kind: BillKind; seconds: number; created_at: string }[]),
   ]);
-  const timing = summarizeTimings(timingRows);
+  const timing = summarizeTimings(timingRows.filter((r) => r.created_at >= from));
+  const week = weeklyBillSpeed(timingRows, new Date(to));
   const label = new Date(`${day}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 
   return (
@@ -83,11 +88,36 @@ export default async function DayReportPage({ searchParams }: { searchParams: { 
                 <T>Average bill time</T>: {timing.averageSeconds} s
               </p>
               <p className="text-muted-foreground">
-                {timing.byKind.repeat ? `Regulars ${timing.byKind.repeat.median} s (goal 10 s)` : ""}
-                {timing.byKind.new ? `${timing.byKind.repeat ? " · " : ""}New customers ${timing.byKind.new.median} s (goal 20 s)` : ""}
+                {timing.byKind.repeat ? `Regulars ${timing.byKind.repeat.median} s (goal ${BILL_TARGET_SECONDS.repeat} s)` : ""}
+                {timing.byKind.new ? `${timing.byKind.repeat ? " · " : ""}New customers ${timing.byKind.new.median} s (goal ${BILL_TARGET_SECONDS.new} s)` : ""}
                 {timing.onTarget != null ? ` · ${Math.round(timing.onTarget * 100)}% on time` : ""}
               </p>
             </div>
+          </Card>
+        )}
+        {week.thisWeek.bills > 0 && (
+          <Card className="p-4 text-sm">
+            <p className="font-semibold">Bill speed, last 7 days</p>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              {(["repeat", "new"] as const).map((k) => {
+                const m = week.thisWeek.byKind[k]?.median;
+                const ok = m != null && m <= BILL_TARGET_SECONDS[k];
+                return (
+                  <div key={k} className={`rounded-xl p-3 ${m == null ? "bg-muted/50" : ok ? "bg-success-50" : "bg-amber-50"}`}>
+                    <p className="text-xs text-muted-foreground">{k === "repeat" ? "Regular customer" : "New customer"}</p>
+                    <p className="text-lg font-semibold">{m != null ? `${m} s` : "—"}</p>
+                    <p className="text-xs text-muted-foreground">
+                      Goal {BILL_TARGET_SECONDS[k]} s{m != null ? (ok ? " ✓" : ` · ${m - BILL_TARGET_SECONDS[k]} s over`) : ""}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+            <p className="mt-2 text-muted-foreground">
+              {week.thisWeek.bills} bills timed
+              {week.fasterBy != null && week.fasterBy !== 0 ? ` · ${Math.abs(week.fasterBy)} s ${week.fasterBy > 0 ? "faster" : "slower"} than the week before` : ""}
+              {week.thisWeek.onTarget != null ? ` · ${Math.round(week.thisWeek.onTarget * 100)}% on time` : ""}
+            </p>
           </Card>
         )}
 
@@ -137,6 +167,11 @@ export default async function DayReportPage({ searchParams }: { searchParams: { 
                     <p className="text-xs text-muted-foreground">{report.by_payment_mode[m]?.count ?? 0} bills</p>
                   </div>
                 ))}
+                {Number(report.fixed_bills ?? 0) > 0 && (
+                  <p className="col-span-3 text-xs text-muted-foreground">
+                    {report.fixed_bills} bill{report.fixed_bills === 1 ? " was" : "s were"} fixed at the counter today; the cancelled copies aren&apos;t counted.
+                  </p>
+                )}
                 {Number(report.split_bills ?? 0) > 0 && (
                   <p className="col-span-3 text-xs text-muted-foreground">
                     {report.split_bills} split bill{report.split_bills === 1 ? "" : "s"}: each part is counted under Cash, UPI or Card.

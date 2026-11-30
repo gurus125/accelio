@@ -1,6 +1,6 @@
 /** Easy to use: service pictures, spoken search, plain errors, bill timing, simple staff menu. `npm test`. */
 import assert from "node:assert/strict";
-import { BILL_TARGET_SECONDS, billSeconds, friendlyError, serviceIcon, speechLang, spokenToQuery, summarizeTimings } from "../src/lib/counter/easy";
+import { BILL_TARGET_SECONDS, weeklyBillSpeed, billSeconds, friendlyError, serviceIcon, speechLang, spokenToQuery, summarizeTimings } from "../src/lib/counter/easy";
 import { simpleStaffItems } from "../src/components/layout/nav-items";
 import { UI_TRANSLATIONS } from "../src/lib/i18n/ui-labels";
 
@@ -59,9 +59,31 @@ test("bill timing and summary", () => {
   assert.equal(s.bills, 4);
   assert.equal(s.averageSeconds, 14);
   assert.equal(s.byKind.repeat?.median, 9);
-  assert.equal(s.onTarget, 0.5);
-  assert.equal(BILL_TARGET_SECONDS.repeat, 10);
+  assert.equal(s.onTarget, 0.25, "only the 8 s regular is within the 8 s target");
+  assert.equal(BILL_TARGET_SECONDS.repeat, 8);
+  assert.equal(BILL_TARGET_SECONDS.new, 15);
   assert.equal(summarizeTimings([]).averageSeconds, null);
+});
+
+test("weekly bill speed: this week vs last week", () => {
+  const now = new Date("2026-11-30T12:00:00Z");
+  const at = (daysAgo: number) => new Date(now.getTime() - daysAgo * 86_400_000).toISOString();
+  const w = weeklyBillSpeed(
+    [
+      { kind: "repeat", seconds: 7, created_at: at(1) },
+      { kind: "repeat", seconds: 9, created_at: at(2) },
+      { kind: "repeat", seconds: 12, created_at: at(8) },
+      { kind: "new", seconds: 20, created_at: at(10) },
+      { kind: "repeat", seconds: 30, created_at: at(20) },
+    ],
+    now
+  );
+  assert.equal(w.thisWeek.bills, 2);
+  assert.equal(w.thisWeek.averageSeconds, 8);
+  assert.equal(w.lastWeek.bills, 2);
+  assert.equal(w.lastWeek.averageSeconds, 16);
+  assert.equal(w.fasterBy, 8);
+  assert.equal(weeklyBillSpeed([], now).fasterBy, null);
 });
 
 test("simple staff menu: Bill, Customers, Day report, Help, all translated", () => {

@@ -532,3 +532,36 @@ export async function counterExpectedToday(): Promise<ExpectedCustomer[]> {
     return [];
   }
 }
+
+/**
+ * Fix a wrong bill: cancels it (visit removed, wallet and stamps put back,
+ * GST invoice cancelled by a credit note) so it can be billed again. Staff
+ * within 10 minutes, the owner within 24 hours (checked in void_bill()).
+ */
+export async function fixBill(target: { billId?: string | null; clientRef?: string | null }, reason: string): Promise<Result> {
+  let business;
+  try {
+    business = (await requireStaffOrOwner()).business;
+  } catch (err) {
+    return { error: errorMessage(err, "You need to be part of a business to do that.") };
+  }
+  const supabase = createClient();
+  let billId = target.billId && UUID.test(target.billId) ? target.billId : null;
+  // A bill saved offline and sent since: found by the phone's id.
+  if (!billId && target.clientRef && UUID.test(target.clientRef)) {
+    const { data } = await supabase.from("bills").select("id").eq("business_id", business.id).eq("client_ref", target.clientRef).maybeSingle();
+    billId = (data as { id: string } | null)?.id ?? null;
+  }
+  if (!billId) return { error: "Bill not found." };
+  const { data, error } = await supabase.rpc("void_bill", { p_bill_id: billId, p_reason: reason.slice(0, 200) });
+  if (error) {
+    const known = ["This bill is already cancelled.", "Only the owner can fix a bill after 10 minutes.", "Bills older than a day can't be fixed here.", "Bill not found."].find((m) =>
+      error.message.includes(m)
+    );
+    if (!known) console.error("[counter] void_bill failed.", error.message);
+    return { error: known ?? "Couldn't fix the bill. Please try again." };
+  }
+  const customerId = (data as BillRow | null)?.customer_id;
+  if (customerId) await refreshCustomerInsight(business, customerId, supabase).catch(() => null);
+  return {};
+}

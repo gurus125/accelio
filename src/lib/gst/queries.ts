@@ -90,10 +90,10 @@ export async function issueInvoiceForBill(
   if (!planAllowsGst(snapshot)) return null;
 
   const [{ data: bill }, { data: items }] = await Promise.all([
-    supabase.from("bills").select("id, customer_id, billed_at, total").eq("business_id", business.id).eq("id", billId).maybeSingle(),
+    supabase.from("bills").select("id, customer_id, billed_at, total, voided_at").eq("business_id", business.id).eq("id", billId).maybeSingle(),
     supabase.from("bill_items").select("service_id, service_name, quantity, net_amount").eq("business_id", business.id).eq("bill_id", billId).order("created_at"),
   ]);
-  if (!bill) return null;
+  if (!bill || (bill as { voided_at?: string | null }).voided_at) return null; // a fixed (cancelled) bill gets no invoice
   const rows = (items ?? []) as { service_id: string | null; service_name: string; quantity: number; net_amount: number }[];
   const serviceIds = Array.from(new Set(rows.map((r) => r.service_id).filter((id): id is string => Boolean(id))));
   const services = new Map<string, { gst_rate: number | null; sac_code: string | null }>();

@@ -257,6 +257,13 @@ exact text that will go out, and why.
 - **UPI QR**: Settings → UPI QR at the counter. Pick UPI (or a split with UPI) and tap "Show UPI QR": a full-screen QR with the amount and salon name filled in (`upiPayLink` in `src/lib/counter/payment.ts`). Payment goes straight to the salon; staff still check it arrived.
 - **Speed checks**: `scripts/fast-counter-tests.ts` fails if searching 5,000 customers gets slow; `npm run budget` holds /counter to 175 KB (`BUDGET_COUNTER_KB`).
 
+## Fixing a wrong bill, bill speed and pilot visits
+
+- **Fix a wrong bill**: after saving, "Wrong bill? Fix it" (and "Last bill · Fix it" on the next screen) for 10 minutes. Staff pick what was wrong (service, price, customer, payment); the bill is cancelled and its lines come back to change and save again. `void_bill()` (migration `0039`) keeps the cancelled bill with its reason and undoes everything it did: the visit, wallet money used (given back), cashback (taken back), the stamp, and its GST invoice (cancelled with a credit note, since an issued invoice can't be deleted). Staff: 10 minutes; owner: 24 hours. Reports, the customer card and the owner summary skip cancelled bills; the Day report says how many were fixed. A bill still waiting on the phone (offline) is just taken off the phone.
+- **Bill speed goals**: regular customer under 8 s, new under 15 s (`BILL_TARGET_SECONDS`). The Day report shows the last 7 days against the goals and against the week before.
+- **"Repeat last visit"** (one tap for what they had last time) and **remembering the staff member** were already on the counter.
+- **Pilot visits**: `docs/PILOT-OBSERVATION.md` is a printable sheet for watching staff bill at the first salons.
+
 ## Billing without internet
 
 - **Keeps billing when the internet is down.** If the phone is offline, or the server doesn't answer within 8 seconds, the bill is kept on the phone (`accelio.billqueue.v1.<business>` in storage) and the counter shows "Saved on this phone". A banner shows "No internet" and how many bills are waiting.

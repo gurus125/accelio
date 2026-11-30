@@ -20,6 +20,7 @@ export async function loadBillDays(business: BusinessRow, supabase: SupabaseClie
       .from("bills")
       .select("billed_at, total, discount, payment_mode, paid_cash")
       .eq("business_id", business.id)
+      .is("voided_at", null)
       .gte("billed_at", since)
       .order("billed_at")
       .range(from, to)
