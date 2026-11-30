@@ -11,6 +11,10 @@ import { computeBill, PAYMENT_MODE_LABELS, PAYMENT_MODES, type BillPaymentMode, 
 import { fillSplit, splitProblem, SPLIT_PARTS, type SplitAmounts } from "@/lib/counter/payment";
 import { searchLocalCustomers } from "@/lib/counter/local-search";
 import { useLocalCustomers } from "./use-local-customers";
+import { useBillQueue } from "./use-bill-queue";
+import { isNetworkFailure, offlineCard, OFFLINE_NEW_CUSTOMER_PREFIX, type QueuedNewCustomer } from "@/lib/counter/offline-queue";
+import { normalizeIndianMobile } from "@/lib/phone";
+import { CloudOff, RefreshCw } from "lucide-react";
 import dynamic from "next/dynamic";
 import { parseCounterQuery } from "@/lib/counter/search";
 import { requiresGender, type SalonType } from "@/lib/counter/presets";
@@ -79,6 +83,8 @@ type Line = CounterBillLine & { key: string };
 type Mode = "search" | "new" | "customer" | "guest";
 
 const STORAGE_KEY = "accelio.counter.prefs";
+/** After this long without an answer, the bill is kept on the phone and sent later. */
+const SLOW_SAVE_MS = 8000;
 
 function loadPrefs(): { paymentMode?: PaymentMode; staffId?: string } {
   try {
@@ -135,7 +141,9 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
   const [defaultStaffId, setDefaultStaffId] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
-  const [saved, setSaved] = React.useState<{ bill: BillRow; customerName: string | null; invoice?: { id: string; number: string } | null } | null>(null);
+  const [saved, setSaved] = React.useState<{ bill: BillRow; customerName: string | null; invoice?: { id: string; number: string } | null; queued?: boolean } | null>(null);
+  // A customer added with no internet: created on the server when the bill is sent.
+  const [pendingNew, setPendingNew] = React.useState<QueuedNewCustomer | null>(null);
   const [customerGstin, setCustomerGstin] = React.useState("");
   const [showGstin, setShowGstin] = React.useState(false);
   const [newName, setNewName] = React.useState("");
@@ -153,6 +161,7 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
   const [showQr, setShowQr] = React.useState(false);
   const [invoicePending, setInvoicePending] = React.useState(false);
   const local = useLocalCustomers(practice ? null : businessId);
+  const billQueue = useBillQueue(practice ? null : businessId, { sendWhatsAppBills });
   // Customer cards fetched ahead (one likely match), so the tap opens instantly.
   const cardCache = React.useRef(new Map<string, ReturnType<typeof counterCustomerCard>>());
   const fetchCard = (id: string) => {
@@ -188,6 +197,7 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
     const parsed = parseCounterQuery(query);
     if (!parsed) {
       setResults([]);
+      setSearching(false);
       return;
     }
     const seq = ++searchSeq.current;
@@ -206,7 +216,13 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
         setResults(practiceSearchResults(query));
         return;
       }
-      const r = await counterSearch(query);
+      let r: Awaited<ReturnType<typeof counterSearch>>;
+      try {
+        r = await counterSearch(query);
+      } catch {
+        if (seq === searchSeq.current) setSearching(false);
+        return; // no internet and no list on the phone yet: New customer / Guest bill still work
+      }
       if (seq !== searchSeq.current) return;
       setSearching(false);
       if (r.error !== undefined) setError(r.error);
@@ -305,7 +321,25 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
       setResults([]);
       return;
     }
-    const r = await fetchCard(customerId);
+    let r: Awaited<ReturnType<typeof counterCustomerCard>>;
+    try {
+      r = await fetchCard(customerId);
+    } catch (err) {
+      cardCache.current.delete(customerId);
+      // No internet: bill them with the name and number kept on this phone.
+      const known = local.customers.find((c) => c.i === customerId) ?? expected.map((e) => ({ i: e.id, n: e.name, p: e.phone })).find((c) => c.i === customerId);
+      if (isNetworkFailure(err, navigator.onLine) && known) {
+        setCard(offlineCard({ id: known.i, name: known.n, phone: known.p }));
+        setUseWallet(false);
+        setApplyReward(false);
+        setNotesDraft(null);
+        setMode("customer");
+        setResults([]);
+        return;
+      }
+      setError("Couldn't load the customer. Check the internet and try again.");
+      return;
+    }
     cardCache.current.delete(customerId); // next time, fresh (wallet, stamps)
     if (r.error !== undefined) {
       if (r.error === "Customer not found.") local.forget(customerId);
@@ -327,7 +361,30 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
       await pickCustomer(PRACTICE_CUSTOMER_ID, `${newName.trim() || "New customer"} (practice)`);
       return;
     }
-    const r = await createCounterCustomer({ name: newName, phone: typedPhone ?? query, gender: newGender, whatsappConsent: newConsent });
+    const input = { name: newName, phone: typedPhone ?? query, gender: newGender, whatsappConsent: newConsent };
+    const addOffline = () => {
+      const phone = normalizeIndianMobile(input.phone);
+      if (!phone) {
+        setError("Enter a valid 10-digit mobile number.");
+        return;
+      }
+      setPendingNew({ ...input, phone, name: newName.trim() });
+      setCard(offlineCard({ id: `${OFFLINE_NEW_CUSTOMER_PREFIX}${clientRefRef.current}`, name: newName.trim(), phone, gender: newGender }));
+      setMode("customer");
+      setResults([]);
+    };
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      addOffline();
+      return;
+    }
+    let r: Awaited<ReturnType<typeof createCounterCustomer>>;
+    try {
+      r = await createCounterCustomer(input);
+    } catch (err) {
+      if (isNetworkFailure(err, navigator.onLine)) addOffline();
+      else setError("Couldn't add the customer. Please try again.");
+      return;
+    }
     if (r.error !== undefined) {
       setError(r.error);
       return;
@@ -358,6 +415,7 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
     setSplit({ cash: 0, upi: 0, card: 0 });
     setShowQr(false);
     setInvoicePending(false);
+    setPendingNew(null);
     clientRefRef.current = newClientRef();
     startedAtRef.current = null;
     kindRef.current = "repeat";
@@ -387,17 +445,65 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
       });
       return;
     }
-    const r = await saveBill({
-      customerId: mode === "customer" ? card?.customer.id ?? null : null,
+    const offlineNew = mode === "customer" && Boolean(card?.customer.id.startsWith(OFFLINE_NEW_CUSTOMER_PREFIX));
+    const input = {
+      customerId: mode === "customer" && !offlineNew ? card?.customer.id ?? null : null,
       lines: lines.map((l) => ({ serviceId: l.serviceId, name: l.name, unitPrice: Number(l.unitPrice) || 0, quantity: l.quantity, staffId: l.staffId, note: l.note })),
-      discount: discountNumber > 0 ? { type: discountType, value: discountNumber } : null,
+      discount: discountNumber > 0 ? ({ type: discountType, value: discountNumber } as const) : null,
       paymentMode,
       split: paymentMode === "split" ? split : null,
       clientRef: clientRefRef.current,
       walletUse: walletAmount,
       applyStampReward: rewardAmount > 0,
       customerGstin: gst === "tax" && customerGstin.trim() ? customerGstin.trim() : null,
-    });
+    };
+    // No internet (or a customer added offline): keep the bill on this phone; it's sent when the internet is back.
+    const saveOnPhone = () => {
+      const billedAt = new Date().toISOString();
+      const ok = billQueue.add({
+        ref: input.clientRef,
+        createdAt: billedAt,
+        bill: { ...input, billedAt },
+        newCustomer: offlineNew ? pendingNew : null,
+        label: mode === "customer" ? card?.customer.name ?? "Customer" : "Guest",
+        amount: amountDue,
+      });
+      setSaving(false);
+      if (!ok) {
+        setError("This phone's storage is full, so the bill couldn't be kept. Connect to the internet and save again.");
+        return;
+      }
+      if (paymentMode !== "split") savePrefs({ paymentMode });
+      savedFeedback();
+      setSaved({
+        bill: practiceBill(lines.map((l) => ({ unitPrice: Number(l.unitPrice) || 0, quantity: l.quantity })), input.discount, paymentMode === "split" ? "cash" : paymentMode, walletAmount),
+        customerName: mode === "customer" ? card?.customer.name ?? null : null,
+        queued: true,
+      });
+    };
+    if (offlineNew || navigator.onLine === false) {
+      saveOnPhone();
+      return;
+    }
+    let r: Awaited<ReturnType<typeof saveBill>>;
+    try {
+      // Very slow internet: after 8 s keep it on the phone. If the first try
+      // does reach the server, sending it again changes nothing (same clientRef).
+      const result = await Promise.race([saveBill(input), new Promise<"slow">((resolve) => setTimeout(() => resolve("slow"), SLOW_SAVE_MS))]);
+      if (result === "slow") {
+        saveOnPhone();
+        return;
+      }
+      r = result;
+    } catch (err) {
+      if (isNetworkFailure(err, navigator.onLine)) {
+        saveOnPhone();
+        return;
+      }
+      setSaving(false);
+      setError("Couldn't save the bill. Please try again.");
+      return;
+    }
     setSaving(false);
     if (r.error !== undefined) {
       setError(r.error);
@@ -445,7 +551,12 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
     return (
       <div className="mx-auto max-w-lg space-y-4 p-4 text-center">
         <CheckCircle2 className="mx-auto h-20 w-20 text-success-600" />
-        <h2 className="text-xl font-semibold">{practice ? "Practice bill done" : `Bill #${saved.bill.bill_number} saved`}</h2>
+        <h2 className="text-xl font-semibold">{practice ? "Practice bill done" : saved.queued ? "Saved on this phone" : `Bill #${saved.bill.bill_number} saved`}</h2>
+        {saved.queued && (
+          <p className="flex items-center justify-center gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+            <CloudOff className="h-5 w-5 shrink-0" /> No internet right now. It will be sent by itself when the internet is back. Keep billing.
+          </p>
+        )}
         {practice && (
           <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
             Well done! That&apos;s all a real bill takes. Nothing was saved: no customer, no bill, nothing in reports.{" "}
@@ -537,6 +648,43 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
             Exit practice
           </Link>
         </p>
+      )}
+      {!practice && (!billQueue.online || billQueue.waiting > 0) && (
+        <div role="status" className={cn("flex items-center gap-3 rounded-xl p-3 text-sm", billQueue.online ? "bg-brand-50 text-brand-800" : "bg-amber-50 text-amber-900")}>
+          <CloudOff className="h-5 w-5 shrink-0" />
+          <span className="flex-1">
+            {!billQueue.online && <strong className="block">No internet. Keep billing: bills are saved on this phone.</strong>}
+            {billQueue.waiting > 0 && `${billQueue.waiting} bill${billQueue.waiting === 1 ? "" : "s"} waiting to send.`}
+            {billQueue.needsLogin && (
+              <Link href="/login?next=/counter" className="mt-1 block font-semibold underline">
+                Log in again to send them
+              </Link>
+            )}
+          </span>
+          {billQueue.waiting > 0 && billQueue.online && (
+            <button type="button" onClick={() => void billQueue.flush(true)} disabled={billQueue.sending} className="flex min-h-11 items-center gap-1.5 rounded-lg bg-white px-3 font-semibold">
+              <RefreshCw className={cn("h-4 w-4", billQueue.sending && "animate-spin")} /> {billQueue.sending ? "Sending" : "Send now"}
+            </button>
+          )}
+        </div>
+      )}
+      {!practice && billQueue.stuck > 0 && (
+        <div role="alert" className="space-y-2 rounded-xl border border-red-200 bg-danger-50 p-3 text-sm">
+          <p className="font-semibold text-danger-600">{billQueue.stuck} bill{billQueue.stuck === 1 ? "" : "s"} couldn&apos;t be sent</p>
+          {billQueue.queue
+            .filter((q) => q.stuck)
+            .map((q) => (
+              <div key={q.ref} className="flex items-center justify-between gap-2">
+                <span className="min-w-0">
+                  {q.label} · {formatINR(q.amount)} · {new Date(q.createdAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
+                  <span className="block text-xs text-muted-foreground">{q.stuck}</span>
+                </span>
+                <button type="button" className="min-h-11 shrink-0 rounded-lg border border-border bg-white px-3" onClick={() => window.confirm("Remove this bill from the phone? Bill it again if needed.") && billQueue.remove(q.ref)}>
+                  Remove
+                </button>
+              </div>
+            ))}
+        </div>
       )}
       <InlineError message={error ? friendlyError(error, screenLanguage, localFirst) : null} />
 
