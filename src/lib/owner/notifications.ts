@@ -83,7 +83,13 @@ export async function computeDueCustomers(
     lastVisitAt: p.lastVisitAt,
     opportunityType: p.opportunityType,
   }));
-  const groups = await assignDueGroups(business, due, supabase, { record: options.record, now });
+  const segmentOf = new Map(picks.map((p) => [p.customerId, p.segment]));
+  const groups = await assignDueGroups(
+    business,
+    due.map((d) => ({ ...d, segment: segmentOf.get(d.customerId) ?? null })),
+    supabase,
+    { record: options.record, now }
+  );
   return due.filter((d) => groups.get(d.customerId) !== "held_back");
 }
 

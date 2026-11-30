@@ -34,6 +34,8 @@ export interface RhythmSummary {
   favouriteStaff: string | null;
   /** First-timers: "Nudge on 12 Dec for a second visit". */
   secondVisit: string | null;
+  /** "Best time to message: around 6 pm (usually replies in the evening)". */
+  sendTime: string | null;
 }
 
 export function dueText(daysSince: number, cycleDays: number): string {
@@ -83,6 +85,7 @@ export function describeRhythm(insight: CustomerInsight): RhythmSummary {
       warnings: [],
       favouriteStaff: null,
       secondVisit: null,
+      sendTime: null,
     };
   }
   const anchor = insight.focus?.cycle ? { daysSince: insight.focus.daysSince, days: insight.focus.cycle.days } : { daysSince: insight.daysSince, days: insight.cycle.days };
@@ -105,5 +108,9 @@ export function describeRhythm(insight: CustomerInsight): RhythmSummary {
     secondVisit: insight.secondVisit
       ? `Send a second-visit nudge on ${shortDate(insight.secondVisit.nudgeOn)} (new customers here usually return within ${insight.secondVisit.typicalGap} days)`
       : null,
+    sendTime:
+      insight.sendHour != null
+        ? `Best time to message: around ${insight.sendHour > 12 ? `${insight.sendHour - 12} pm` : insight.sendHour === 12 ? "12 noon" : `${insight.sendHour} am`}${insight.sendReason ? ` (${insight.sendReason.charAt(0).toLowerCase()}${insight.sendReason.slice(1)})` : ""}`
+        : null,
   };
 }

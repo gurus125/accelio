@@ -14,6 +14,8 @@ export interface DueEpisode {
   customerId: string;
   lastVisitAt: string | null;
   opportunityType: string | null;
+  /** Customer group when assigned (migration 0033), for results per group. */
+  segment?: string | null;
 }
 
 /** customerId -> group for these due customers. With `record`, assignments
@@ -57,9 +59,16 @@ export async function assignDueGroups(
         opportunity_type: e.opportunityType,
         holdout_percent: percent,
         assigned_at: at,
+        segment: e.segment ?? null,
       }));
       for (const part of chunk(rows, 200)) {
-        const { error } = await supabase.from("reminder_assignments").upsert(part, { onConflict: "business_id,episode_key", ignoreDuplicates: true });
+        let { error } = await supabase.from("reminder_assignments").upsert(part, { onConflict: "business_id,episode_key", ignoreDuplicates: true });
+        // Before migration 0033 there's no segment column: save without it.
+        if (error && /segment/.test(error.message)) {
+          ({ error } = await supabase
+            .from("reminder_assignments")
+            .upsert(part.map(({ segment: _segment, ...rest }) => rest), { onConflict: "business_id,episode_key", ignoreDuplicates: true }));
+        }
         if (error) throw new Error(error.message);
       }
     }

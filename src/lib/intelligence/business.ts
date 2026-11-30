@@ -22,6 +22,7 @@ import {
 } from "./engine";
 import { effectiveUplift, median, type ReturnStatus } from "./models";
 import { computeSalonSignals, staffLoyalty, type SalonSignals, type StaffLoyalty } from "./signals";
+import type { StoredLearning } from "./learning";
 
 export interface StaffInsight {
   staff: string;
@@ -97,6 +98,8 @@ export interface BusinessInsight {
   salon: SalonSignals;
   /** Staff whose regulars almost always see them (at risk when they're away or gone). */
   staffLoyalty: StaffLoyalty[];
+  /** What Accelio learned from past sends (filled by the loader). */
+  learning?: StoredLearning | null;
 }
 
 /* ---------------------------------------------------------------------- */

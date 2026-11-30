@@ -22,6 +22,11 @@ import { assignDueGroups } from "@/lib/proof/assignments";
 import { getOutreachContextForBusiness } from "@/lib/recommendations/utils";
 import { loadBusinessInsight, loadIntelInputs } from "@/lib/intelligence/queries";
 import { pickReminders } from "@/lib/intelligence/reminders";
+import { isSendHourReached, monthEndOf, planAllowance } from "@/lib/intelligence/learning";
+import { getRemainingWhatsAppMessageQuota } from "@/lib/billing/limits";
+import { businessDateKey } from "@/lib/dates";
+
+const timeZoneOf = (business: BusinessRow) => getBusinessTimeZone(business);
 import type { AutomationCandidate, AutomationType } from "./types";
 
 function pickConsent(customer: CustomerRow | undefined): CustomerConsentFields | undefined {
@@ -124,11 +129,25 @@ async function findIntelligentReminderCandidates(
   const lastMessagedAt = new Map<string, string | null>();
   for (const [id, ctx] of outreach) lastMessagedAt.set(id, ctx.lastQualifyingMessageAt);
   const insight = await loadBusinessInsight(business, { supabase, now, lastMessagedAt, saveCycles: false });
-  const { send } = pickReminders(insight.customers, { now, timeZone: getBusinessTimeZone(business), outreach });
-  const matching = send.filter((p) => p.opportunityType === opportunityType);
+  // Spend this month's messages where they bring the most: skip anyone below the cut-off.
+  const timeZone = timeZoneOf(business);
+  const remaining = await getRemainingWhatsAppMessageQuota(business.id, supabase).catch(() => Infinity);
+  const today = businessDateKey(now, timeZone);
+  const allowance = Number.isFinite(remaining)
+    ? planAllowance(
+        insight.customers.map((c) => ({ reminderPotential: c.reminderPotential, canMessage: c.customer.canMessage, nextFrom: c.nextVisit?.from ?? null, status: c.status })),
+        remaining,
+        today,
+        monthEndOf(today)
+      )
+    : null;
+  const { send } = pickReminders(insight.customers, { now, timeZone, outreach, minGain: allowance && Number.isFinite(allowance.minGain) ? allowance.minGain : 0 });
+  // Each customer at their best time (only when the scheduler runs through the day; see SEND_AT_BEST_TIME).
+  const atBestTime = process.env.SEND_AT_BEST_TIME === "true";
+  const matching = send.filter((p) => p.opportunityType === opportunityType && (!atBestTime || isSendHourReached(p.sendHour, now, timeZone)));
   const groups = await assignDueGroups(
     business,
-    matching.map((p) => ({ customerId: p.customerId, lastVisitAt: p.lastVisitAt, opportunityType: p.opportunityType })),
+    matching.map((p) => ({ customerId: p.customerId, lastVisitAt: p.lastVisitAt, opportunityType: p.opportunityType, segment: p.segment })),
     supabase,
     { record: true, now }
   );

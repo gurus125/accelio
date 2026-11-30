@@ -149,6 +149,9 @@ export interface CustomerInsight {
   favouriteStaff?: string | null;
   /** First-timers only: when to nudge for the second visit. */
   secondVisit?: SecondVisitPlan | null;
+  /** Local hour to send them a message from, and why. */
+  sendHour?: number | null;
+  sendReason?: string | null;
 }
 
 export const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -565,6 +568,42 @@ export function applySalonSignals(insight: CustomerInsight, occasions: Occasion[
   for (const w of warnings) if (w.severity >= 2) reasons.push(w.text);
   out.reasons = reasons;
   return out;
+}
+
+/**
+ * Applies what Accelio learned from past sends: the customer's best send
+ * hour, and the reminder effect measured for their group. A group that
+ * comes back just as often without reminders stops getting them.
+ */
+export function applyLearning(
+  insight: CustomerInsight,
+  learning: { perSegment: { segment: string; uplift: number | null; comesAnyway: boolean }[] } | null | undefined,
+  sendTime: { hour: number; reason: string } | null | undefined,
+  ctx: Pick<IntelContext, "measuredUplift">
+): CustomerInsight {
+  const out: CustomerInsight = { ...insight, sendHour: sendTime?.hour ?? insight.sendHour ?? null, sendReason: sendTime?.reason ?? insight.sendReason ?? null };
+  if (!learning || !insight.segment || insight.occasions === 0) return out;
+  const seg = learning.perSegment.find((s) => s.segment === insight.segment);
+  if (!seg || seg.uplift == null) return out;
+  if (seg.comesAnyway) {
+    return {
+      ...out,
+      reminderPotential: 0,
+      reminderGain: 0,
+      canRemindNow: false,
+      blockedReason: "Comes back without reminders (measured)",
+      reasons: [...insight.reasons, "Customers like them come back just as often without a reminder, so Accelio saves the message"],
+    };
+  }
+  const base = effectiveUplift(ctx.measuredUplift);
+  const factor = Math.max(0.2, Math.min(3, Math.max(0.01, seg.uplift) / base));
+  const potential = insight.reminderPotential * factor;
+  return {
+    ...out,
+    reminderPotential: potential,
+    reminderGain: insight.blockedReason ? 0 : potential,
+    canRemindNow: insight.blockedReason === null && potential > 0,
+  };
 }
 
 /** Why a reminder can't go now (consent, recently messaged, not due), or null. */
