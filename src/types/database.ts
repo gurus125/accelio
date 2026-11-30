@@ -464,3 +464,16 @@ export interface OwnerNotificationRow {
   created_at: string;
   updated_at: string;
 }
+
+/** 0042 — `packages` (what the salon sells). */
+export interface PackageRow {
+  id: string;
+  business_id: string;
+  name: string;
+  price: number;
+  validity_days: number;
+  items: { service_id?: string | null; service_name: string; sessions: number }[];
+  active: boolean;
+  created_at: string;
+  updated_at: string;
+}

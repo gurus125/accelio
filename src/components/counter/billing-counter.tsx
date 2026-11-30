@@ -79,9 +79,17 @@ interface BillingCounterProps {
   businessId?: string | null;
   /** The salon's UPI id: shows a QR code with the amount filled in. */
   upiId?: string | null;
+  /** 0042: packages the salon sells. */
+  packages?: { id: string; name: string; price: number; contents: string }[];
 }
 
-type Line = CounterBillLine & { key: string };
+type Line = CounterBillLine & {
+  key: string;
+  /** 0042: this line sells a package (its id). */
+  packageSale?: string;
+  /** 0042: this line uses a session from a package the customer holds (₹0). */
+  packageUse?: { customerPackageId: string; serviceName: string; packageName: string };
+};
 type Mode = "search" | "new" | "customer" | "guest";
 
 const STORAGE_KEY = "accelio.counter.prefs";
@@ -116,7 +124,7 @@ function daysAgoLabel(iso: string | null, t: (en: string) => string): string {
  * needs only a name (+ gender at parlours/unisex) on top of the number
  * already typed (target under 15 seconds).
  */
-export function BillingCounter({ services, staff, salonType, stampSettings, sendWhatsAppBills, businessName, expected: expectedProp, practice = false, gst = null, businessId = null, upiId = null }: BillingCounterProps) {
+export function BillingCounter({ services, staff, salonType, stampSettings, sendWhatsAppBills, businessName, expected: expectedProp, practice = false, gst = null, businessId = null, upiId = null, packages: sellable = [] }: BillingCounterProps) {
   const t = useT();
   const screenLanguage = useScreenLanguage();
   const localFirst = useLocalFirst();
@@ -285,6 +293,37 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
     ]);
   };
   const updateLine = (key: string, patch: Partial<Line>) => setLines((prev) => prev.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  // Packages: sell one (a line at the package price), or use a session (the service at ₹0).
+  const [showPackages, setShowPackages] = React.useState(false);
+  const sellPackage = (p: { id: string; name: string; price: number }) => {
+    setLines((prev) => [...prev, { key: `${Date.now()}-${Math.random()}`, serviceId: null, name: `Package: ${p.name}`, unitPrice: p.price, quantity: 1, staffId: staffForNewLine(), packageSale: p.id }]);
+    setShowPackages(false);
+  };
+  const usedOnBill = (customerPackageId: string, serviceName: string) =>
+    lines.filter((l) => l.packageUse?.customerPackageId === customerPackageId && l.packageUse.serviceName.toLowerCase() === serviceName.toLowerCase()).reduce((a, l) => a + l.quantity, 0);
+  /** Sessions still free for this package line's service, after everything already on the bill. */
+  const packageLeft = (l: Line) => {
+    if (!l.packageUse || !card?.packages) return 0;
+    const held = card.packages.find((p) => p.id === l.packageUse!.customerPackageId);
+    const item = held?.items.find((i) => i.serviceName.toLowerCase() === l.packageUse!.serviceName.toLowerCase());
+    return item ? item.remaining - usedOnBill(held!.id, item.serviceName) : 0;
+  };
+  const takePackageSession = (held: { id: string; name: string }, serviceName: string) => {
+    const svc = services.find((s) => s.name.toLowerCase() === serviceName.toLowerCase());
+    setLines((prev) => [
+      ...prev,
+      {
+        key: `${Date.now()}-${Math.random()}`,
+        serviceId: svc?.id ?? null,
+        name: svc?.name ?? serviceName,
+        unitPrice: 0,
+        quantity: 1,
+        staffId: staffForNewLine(),
+        note: `From package: ${held.name}`,
+        packageUse: { customerPackageId: held.id, serviceName, packageName: held.name },
+      },
+    ]);
+  };
   const removeLine = (key: string) =>
     setLines((prev) => {
       const index = prev.findIndex((l) => l.key === key);
@@ -465,6 +504,8 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
       walletUse: walletAmount,
       applyStampReward: rewardAmount > 0,
       customerGstin: gst === "tax" && customerGstin.trim() ? customerGstin.trim() : null,
+      packageSales: lines.filter((l) => l.packageSale).map((l) => l.packageSale as string),
+      packageUses: lines.filter((l) => l.packageUse).map((l) => ({ customerPackageId: l.packageUse!.customerPackageId, serviceName: l.packageUse!.serviceName, quantity: l.quantity })),
     };
     // No internet (or a customer added offline): keep the bill on this phone; it's sent when the internet is back.
     const saveOnPhone = () => {
@@ -523,6 +564,7 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
     const seconds = billSeconds(startedAtRef.current, Date.now());
     if (seconds) void recordCounterTiming(r.bill.id, mode === "guest" ? "guest" : kindRef.current, seconds);
     setSaved({ bill: r.bill, customerName: mode === "customer" ? card?.customer.name ?? null : null, invoice: r.invoice });
+    if (r.packageWarning) setError(r.packageWarning);
     // The slower follow-ups (GST invoice, this customer's prediction) run now, without holding up the screen.
     const gstin = gst === "tax" && customerGstin.trim() ? customerGstin.trim() : null;
     if (gst) setInvoicePending(true);
@@ -1028,6 +1070,59 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
               </ul>
             </details>
           )}
+          {(card.packages?.length ?? 0) > 0 && (
+            <div className="space-y-2 rounded-xl border border-violet-200 bg-violet-50/60 p-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-violet-800">Packages / पैकेज</p>
+              {card.packages!.map((p) => (
+                <div key={p.id} className="space-y-1.5">
+                  <p className="text-sm">
+                    <span className="font-semibold">{p.name}</span>{" "}
+                    <span className="text-xs text-muted-foreground">
+                      · valid till {new Date(p.expiresAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}
+                    </span>
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {p.items
+                      .filter((i) => i.remaining > 0)
+                      .map((i) => {
+                        const left = i.remaining - usedOnBill(p.id, i.serviceName);
+                        return (
+                          <button
+                            key={i.serviceName}
+                            type="button"
+                            disabled={left <= 0}
+                            onClick={() => takePackageSession(p, i.serviceName)}
+                            className="min-h-11 rounded-full bg-violet-600 px-3 text-sm font-medium text-white disabled:opacity-40"
+                          >
+                            Use 1 {i.serviceName} · {left} left
+                          </button>
+                        );
+                      })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          {sellable.length > 0 && !practice && !card.customer.id.startsWith(OFFLINE_NEW_CUSTOMER_PREFIX) && (
+            <div>
+              <button type="button" onClick={() => setShowPackages((v) => !v)} className="min-h-11 text-sm font-medium text-violet-700 underline">
+                {showPackages ? "Hide packages" : "Sell a package"}
+              </button>
+              {showPackages && (
+                <div className="mt-2 grid gap-2">
+                  {sellable.map((p) => (
+                    <button key={p.id} type="button" onClick={() => sellPackage(p)} className="flex min-h-12 items-center justify-between gap-2 rounded-xl border border-violet-200 bg-white px-3 py-2 text-left text-sm active:bg-violet-50">
+                      <span>
+                        <span className="block font-medium">{p.name}</span>
+                        <span className="block text-xs text-muted-foreground">{p.contents}</span>
+                      </span>
+                      <span className="shrink-0 font-semibold">{formatINR(p.price)}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
           {lines.length === 0 && repeatLines.length > 0 && (
             <button
               onClick={repeatLastVisit}
@@ -1131,6 +1226,7 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
                   aria-label={`Price for ${l.name}`}
                   inputMode="decimal"
                   className="h-11 w-24 text-right"
+                  readOnly={Boolean(l.packageSale || l.packageUse)}
                   value={String(l.unitPrice)}
                   onChange={(e) => updateLine(l.key, { unitPrice: Number(e.target.value.replace(/[^\d.]/g, "")) || 0 })}
                 />
@@ -1144,7 +1240,12 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
                     <Minus className="h-4 w-4" />
                   </button>
                   <span className="w-6 text-center text-sm">{l.quantity}</span>
-                  <button aria-label="More" className="flex h-11 w-11 items-center justify-center" onClick={() => updateLine(l.key, { quantity: Math.min(50, l.quantity + 1) })}>
+                  <button
+                    aria-label="More"
+                    className="flex h-11 w-11 items-center justify-center disabled:opacity-30"
+                    disabled={Boolean(l.packageSale) || (Boolean(l.packageUse) && packageLeft(l) <= 0)}
+                    onClick={() => updateLine(l.key, { quantity: Math.min(50, l.quantity + 1) })}
+                  >
                     <Plus className="h-4 w-4" />
                   </button>
                 </div>

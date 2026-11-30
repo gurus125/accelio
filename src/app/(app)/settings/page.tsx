@@ -1,7 +1,7 @@
 import { DemoSalonCard } from "@/components/settings/demo-salon-card";
 import { ScreenLanguageCard } from "@/components/settings/screen-language-card";
 import { isScreenLanguage } from "@/lib/i18n/ui-labels";
-import { FileText, Gift, Landmark, QrCode, Star, Store as StoreIcon, ScanLine, Scissors, Store, MessageCircle, Database, Bell, CreditCard, Server, UserCircle, Wrench, Globe, Zap, CalendarClock } from "lucide-react";
+import { FileText, Gift, Landmark, QrCode, Star, Package as PackageIcon, Store as StoreIcon, ScanLine, Scissors, Store, MessageCircle, Database, Bell, CreditCard, Server, UserCircle, Wrench, Globe, Zap, CalendarClock } from "lucide-react";
 import { headers } from "next/headers";
 import { TopBar } from "@/components/layout/topbar";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -23,6 +23,8 @@ import { GstCard } from "@/components/settings/gst-card";
 import { UpiCard } from "@/components/settings/upi-card";
 import { FeedbackCard } from "@/components/settings/feedback-card";
 import { BillingModeCard } from "@/components/settings/billing-mode-card";
+import { PackagesCard } from "@/components/settings/packages-card";
+import { listPackages } from "@/lib/packages/queries";
 import { joinLink } from "@/lib/marketing-mode/visits";
 import { qrSvg } from "@/lib/help/qr";
 import { getBillingSnapshotForBusiness } from "@/lib/billing/subscription";
@@ -91,6 +93,7 @@ export default async function SettingsPage() {
       : 0,
     live ? getBillingSnapshotForBusiness(id).catch(() => null) : null,
   ]);
+  const packages = live ? await listPackages(id, true) : [];
   const activeAutomationCount = automations.filter((a) => a.status === "active").length;
   const isDemo = Boolean(business?.is_demo);
   const gstAllowed = live ? planAllowsGst(billingSnapshot) : false;
@@ -359,6 +362,23 @@ export default async function SettingsPage() {
                 }}
                 services={services.filter((s) => s.active).map((s) => ({ id: s.id, name: s.name, gst_rate: s.gst_rate ?? null, sac_code: s.sac_code ?? null, default_sac: defaultSac(s.name) }))}
               />
+            </CardContent>
+          </Card>
+        )}
+
+        {isSupabaseConfigured && business && (
+          <Card id="packages">
+            <CardHeader className="flex-row items-center gap-3 space-y-0">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-violet-50 text-violet-600">
+                <PackageIcon className="h-4 w-4" />
+              </div>
+              <div>
+                <CardTitle>Packages</CardTitle>
+                <CardDescription>Prepaid bundles like &ldquo;5 facials for ₹2,500&rdquo;: money upfront, and customers come back to use them.</CardDescription>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <PackagesCard packages={packages} services={services.filter((s) => s.active).map((s) => ({ id: s.id, name: s.name, price: Number(s.price) }))} />
             </CardContent>
           </Card>
         )}

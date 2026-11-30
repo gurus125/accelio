@@ -46,6 +46,10 @@ export function practiceCard(services: Pick<ServiceRow, "id" | "name" | "price">
     stampCount: 2,
     history: [],
     rhythm: null,
+    // A sample package so staff can practise "Use 1 session" (nothing is saved).
+    packages: services[0]
+      ? [{ id: "practice-package", name: `5 × ${services[0].name} (practice)`, expiresAt: new Date(now.getTime() + 120 * 86_400_000).toISOString(), items: [{ serviceName: services[0].name, remaining: 3, total: 5 }] }]
+      : [],
   };
 }
 

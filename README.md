@@ -247,6 +247,13 @@ exact text that will go out, and why.
 - **Keep it**: Billing shows the results with "Keep it: Starter" and Growth buttons (normal Razorpay checkout).
 - **When it ends unpaid**: the salon is on Free automatically (the billing snapshot treats an ended free month as Free at once; the scheduler also writes it). Billing and every customer stay; reminders stop; nothing is deleted.
 
+## Packages / prepaid membership
+
+- **Settings → Packages** (owner): name, services and sessions ("5 × Facial", or "3 × Haircut + 3 × Beard trim"), price, valid for 1/3/6/12 months. Shows how much the customer saves against the price list. "Stop selling" keeps existing customers' sessions. Migration `0042`.
+- **Counter**: on the customer's card, **Sell a package** adds a line at the package price; the customer's **Packages** box shows sessions left with **Use 1 Facial · 3 left** buttons, which add the service at ₹0. Sessions are checked before the bill saves; then `apply_bill_packages()` creates the package or uses the sessions (safe to repeat, e.g. an offline retry). Fixing (cancelling) the bill gives the sessions back or cancels the package sold (trigger on `bills.voided_at`). The practice customer has a sample package to try.
+- **Expiry**: a week before a package expires with sessions left, the customer gets the approved "offer" template ("your 5 facials package still has 2 sessions left. Use them before 28 Jan"), once, in business hours, if they agreed to WhatsApp. Expired packages are marked on the next scheduler tick.
+- Logic in `src/lib/packages/packages.ts` (tested in `scripts/packages-tests.ts`).
+
 ## Salons with their own billing software (marketing mode) and the QR to join
 
 - **Settings → How you bill → "I keep my own billing software"** (`businesses.billing_mode = 'external'`, migration `0041`). The counter page then points to:
