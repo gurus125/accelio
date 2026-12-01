@@ -452,7 +452,8 @@ export interface OwnerNotificationRow {
   business_id: string;
   kind: "morning_digest" | "evening_summary";
   local_date: string;
-  status: "sent" | "skipped" | "failed";
+  /** "sending": claimed by a cron tick that is sending it right now (0043). */
+  status: "sending" | "sent" | "skipped" | "failed";
   detail: string | null;
   provider_message_id: string | null;
   customer_ids: string[];
