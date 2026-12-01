@@ -34,6 +34,7 @@ import {
   countStaffSeatsUsed,
 } from "./usage";
 import type { SubscriptionRow } from "@/types/database";
+import { checkPaidSubscription } from "./checkout-check";
 
 function razorpayPlanIdFor(planId: PlanId): string {
   if (planId === "starter") return razorpayEnv.planIdStarter;
@@ -149,36 +150,65 @@ export async function verifyCheckoutPayment(input: VerifyCheckoutInput): Promise
     return { error: "We couldn't verify that payment. If you were charged, contact support." };
   }
 
-  // Pull the real period dates from Razorpay itself rather than trusting
-  // anything computed client-side.
+  // What was actually bought comes from Razorpay's own copy of the
+  // subscription: its plan, its status, and the business it was created for
+  // (notes.business_id, set by the server in startCheckout). The plan the
+  // browser sends is only used to show a clearer message.
   const fetched = await fetchRazorpaySubscription(input.razorpaySubscriptionId);
+  const check = checkPaidSubscription(fetched.ok ? fetched.data : null, {
+    subscriptionId: input.razorpaySubscriptionId,
+    businessId: membership.business.id,
+    razorpayPlanIds: { starter: razorpayEnv.planIdStarter, growth: razorpayEnv.planIdGrowth },
+  });
+  if (!check.ok) {
+    console.error("[billing/actions] Checkout not applied.", { businessId: membership.business.id, reason: check.reason });
+    return { error: "We couldn't confirm that payment with Razorpay yet. If you were charged, your plan will update within a few minutes, or contact support." };
+  }
+  if (check.planId !== input.planId) {
+    console.warn("[billing/actions] Checkout plan differs from the browser's plan; using Razorpay's.", { businessId: membership.business.id });
+  }
 
+  // Each payment is applied once. Claim it first; a repeat (a double
+  // callback, or someone replaying an old success) changes nothing.
   const admin = createAdminClient();
+  const providerEventId = `checkout:${input.razorpaySubscriptionId}:${input.razorpayPaymentId}`;
+  const { error: claimError } = await admin.from("billing_events").insert({
+    business_id: membership.business.id,
+    provider_event_id: providerEventId,
+    event_type: "checkout.verified",
+    payload: { planId: check.planId, razorpaySubscriptionId: input.razorpaySubscriptionId },
+  });
+  if (claimError) {
+    if (claimError.code === "23505") return {};
+    return { error: "Payment was verified, but we couldn't update your account. Please contact support." };
+  }
+
+  const sub = fetched.ok ? fetched.data : null;
   const { error } = await admin
     .from("subscriptions")
     .update({
-      plan_id: input.planId,
+      plan_id: check.planId,
       provider: "razorpay",
       provider_subscription_id: input.razorpaySubscriptionId,
       status: "active",
       cancel_at_period_end: false,
       cancelled_at: null,
-      current_period_start:
-        fetched.ok && fetched.data.current_start ? new Date(fetched.data.current_start * 1000).toISOString() : null,
-      current_period_end:
-        fetched.ok && fetched.data.current_end ? new Date(fetched.data.current_end * 1000).toISOString() : null,
+      current_period_start: sub?.current_start ? new Date(sub.current_start * 1000).toISOString() : null,
+      current_period_end: sub?.current_end ? new Date(sub.current_end * 1000).toISOString() : null,
     })
     .eq("business_id", membership.business.id);
 
-  if (error) return { error: "Payment was verified, but we couldn't update your account. Please contact support." };
+  if (error) {
+    // Let a retry try again.
+    await admin.from("billing_events").delete().eq("provider", "razorpay").eq("provider_event_id", providerEventId);
+    return { error: "Payment was verified, but we couldn't update your account. Please contact support." };
+  }
 
-  await admin.from("billing_events").insert({
-    business_id: membership.business.id,
-    provider_event_id: `checkout:${input.razorpaySubscriptionId}:${input.razorpayPaymentId}`,
-    event_type: "checkout.verified",
-    payload: { planId: input.planId, razorpaySubscriptionId: input.razorpaySubscriptionId },
-    processed_at: new Date().toISOString(),
-  });
+  await admin
+    .from("billing_events")
+    .update({ processed_at: new Date().toISOString() })
+    .eq("provider", "razorpay")
+    .eq("provider_event_id", providerEventId);
 
   revalidatePath("/billing");
   revalidatePath("/dashboard");
