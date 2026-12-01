@@ -9,7 +9,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { normalizeIndianMobile } from "@/lib/phone";
-import { parseOptKeyword } from "@/lib/consent";
+import { optInIsNewer, parseOptKeyword } from "@/lib/consent";
 import { handleFeedbackReply } from "@/lib/feedback/jobs";
 import { handleJoinMessage } from "@/lib/marketing-mode/server";
 import { isJoinMessage } from "@/lib/marketing-mode/visits";
@@ -199,28 +199,27 @@ export async function handleInboundMessages(
     }
 
     // Milestone 1 — STOP / UNSUBSCRIBE opts the sender out of every future
-    // message from this business; START opts them back in. Applied even
-    // when Meta re-delivers a message we already stored (idempotent).
+    // message from this business; START opts them back in.
+    // A STOP is applied even when Meta re-delivers a message we already
+    // stored (it's the safe direction and idempotent). A yes (START or the
+    // "Yes" button) only counts the first time we see the message, and only
+    // if it was sent after their last STOP (deliveries can arrive out of order).
+    const isNewMessage = !insertError && Boolean(inserted);
     const buttonText = messageType === "button" && typeof raw.button?.text === "string" ? raw.button.text : null;
 
     // Milestone 4 — "Get reminders and offers? Yes / No" on the WhatsApp
     // bill. Yes is an explicit opt-in (also undoes an earlier STOP); No
     // withdraws marketing consent (bills still arrive).
     const consentChoice = messageType === "button" ? parseConsentButton(typeof raw.button?.payload === "string" ? raw.button.payload : null) : null;
-    if (consentChoice && customerId) {
-      const { error: consentError } = await admin
-        .from("customers")
-        .update(
-          consentChoice === "yes"
-            ? { whatsapp_consent: true, consent_source: "billing", consent_at: receivedAt, opted_out_at: null }
-            : { whatsapp_consent: false }
-        )
-        .eq("business_id", businessId)
-        .eq("id", customerId);
+    if (consentChoice === "no" && customerId) {
+      const { error: consentError } = await admin.from("customers").update({ whatsapp_consent: false }).eq("business_id", businessId).eq("id", customerId);
       if (consentError) console.error("[whatsapp/webhooks] Failed to record bill consent button.", consentError.message);
     }
+    if (consentChoice === "yes" && customerId && isNewMessage) {
+      await optInCustomer(admin, businessId, customerId, receivedAt, "billing");
+    }
     const keyword = parseOptKeyword(content) ?? parseOptKeyword(buttonText);
-    if (keyword) {
+    if (keyword && (keyword === "opt_out" || isNewMessage)) {
       // A number can be both a customer and an old lead — opt out both.
       const optLeadId = leadId ?? (await findLead(normalizedFrom))?.id ?? null;
       await applyOptKeyword(admin, businessId, keyword, { customerId, leadId: optLeadId }, receivedAt);
@@ -256,6 +255,18 @@ export async function handleInboundMessages(
   }
 }
 
+/** A yes from the customer, unless they sent STOP after it. */
+async function optInCustomer(admin: SupabaseClient, businessId: string, customerId: string, receivedAt: string, source: "billing" | "whatsapp"): Promise<void> {
+  const { data: current } = await admin.from("customers").select("opted_out_at").eq("business_id", businessId).eq("id", customerId).maybeSingle();
+  if (!current || !optInIsNewer((current as { opted_out_at: string | null }).opted_out_at, receivedAt)) return;
+  const { error } = await admin
+    .from("customers")
+    .update({ whatsapp_consent: true, consent_source: source, consent_at: receivedAt, opted_out_at: null })
+    .eq("business_id", businessId)
+    .eq("id", customerId);
+  if (error) console.error("[whatsapp/webhooks] Failed to record customer opt-in.", error.message);
+}
+
 /** Records an opt-out (STOP) or opt-in (START) from an inbound message. */
 async function applyOptKeyword(
   admin: SupabaseClient,
@@ -265,22 +276,29 @@ async function applyOptKeyword(
   receivedAt: string
 ): Promise<void> {
   if (sender.customerId) {
-    const update =
-      keyword === "opt_out"
-        ? { opted_out_at: receivedAt }
-        : { opted_out_at: null, whatsapp_consent: true, consent_source: "whatsapp", consent_at: receivedAt };
-    let query = admin.from("customers").update(update).eq("business_id", businessId).eq("id", sender.customerId);
-    // Never let an older re-delivered START undo a newer STOP (or vice versa).
-    if (keyword === "opt_out") query = query.is("opted_out_at", null);
-    const { error } = await query;
-    if (error) console.error("[whatsapp/webhooks] Failed to record customer opt-out/in.", error.message);
+    if (keyword === "opt_in") {
+      await optInCustomer(admin, businessId, sender.customerId, receivedAt, "whatsapp");
+    } else {
+      // Keep the first STOP's time (a re-delivered STOP changes nothing).
+      const { error } = await admin
+        .from("customers")
+        .update({ opted_out_at: receivedAt })
+        .eq("business_id", businessId)
+        .eq("id", sender.customerId)
+        .is("opted_out_at", null);
+      if (error) console.error("[whatsapp/webhooks] Failed to record customer opt-out.", error.message);
+    }
   }
   if (sender.leadId) {
-    const { error } = await admin
-      .from("leads")
-      .update({ opted_out_at: keyword === "opt_out" ? receivedAt : null })
-      .eq("business_id", businessId)
-      .eq("id", sender.leadId);
-    if (error) console.error("[whatsapp/webhooks] Failed to record lead opt-out/in.", error.message);
+    if (keyword === "opt_out") {
+      const { error } = await admin.from("leads").update({ opted_out_at: receivedAt }).eq("business_id", businessId).eq("id", sender.leadId).is("opted_out_at", null);
+      if (error) console.error("[whatsapp/webhooks] Failed to record lead opt-out.", error.message);
+    } else {
+      const { data: lead } = await admin.from("leads").select("opted_out_at").eq("business_id", businessId).eq("id", sender.leadId).maybeSingle();
+      if (lead && optInIsNewer((lead as { opted_out_at: string | null }).opted_out_at, receivedAt)) {
+        const { error } = await admin.from("leads").update({ opted_out_at: null }).eq("business_id", businessId).eq("id", sender.leadId);
+        if (error) console.error("[whatsapp/webhooks] Failed to record lead opt-in.", error.message);
+      }
+    }
   }
 }
