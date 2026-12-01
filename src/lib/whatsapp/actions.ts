@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { requireBusinessForCurrentUser } from "@/lib/business/queries";
 import { requireOwner } from "@/lib/auth/access";
 import { verifyPhoneNumberId } from "./client";
@@ -35,7 +36,10 @@ export async function connectWhatsApp(input: ConnectWhatsAppInput): Promise<{ er
   }
 
   const verification = await verifyPhoneNumberId(phoneNumberId);
-  const supabase = createClient();
+  // Connections are written only here, by the server, after Meta has checked
+  // the number (owners can't write the table directly — migration 0043).
+  // business_id always comes from requireOwner(), never from the browser.
+  const supabase = createAdminClient();
 
   if (!verification.ok) {
     // Record the attempt as errored rather than silently doing nothing —
@@ -99,7 +103,7 @@ export async function disconnectWhatsApp(): Promise<{ error?: string }> {
     return { error: err instanceof Error ? err.message : "You don't have permission to do that." };
   }
 
-  const supabase = createClient();
+  const supabase = createAdminClient();
   const { error } = await supabase
     .from("whatsapp_connections")
     .update({ connection_status: "not_connected" })
