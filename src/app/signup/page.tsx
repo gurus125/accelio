@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { safeNextPath } from "@/lib/safe-redirect";
 import { Sparkles, ArrowRight, Loader2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -62,7 +63,7 @@ function SignupForm() {
             business_name: businessName.trim(),
             owner_name: ownerName.trim(),
           },
-          emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(next && next.startsWith("/") ? next : "/onboarding")}`,
+          emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeNextPath(next, "/onboarding"))}`,
         },
       });
 
@@ -80,7 +81,7 @@ function SignupForm() {
         return;
       }
 
-      router.push(next && next.startsWith("/") ? next : "/onboarding");
+      router.push(safeNextPath(next, "/onboarding"));
       router.refresh();
     } catch (err) {
       setError(getAuthErrorMessage(err));

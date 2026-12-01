@@ -164,3 +164,18 @@ export function welcomeText(lang: Lang, businessName: string): string {
       return `Welcome to ${businessName}! 🙏 You'll get reminders and offers here. Reply STOP any time to stop.`;
   }
 }
+
+/* ------------------------- JOIN safety limits ------------------------ */
+
+/** At most this many JOIN welcomes per salon per hour (a QR shared online can't run up the bill). */
+export const JOIN_WELCOME_HOURLY_CAP = 30;
+
+/**
+ * Whether to send the JOIN welcome: once per customer ever, and within the
+ * salon's hourly cap. (Repeat JOINs still check in and record consent.)
+ */
+export function shouldSendJoinWelcome(input: { alreadyWelcomed: boolean; welcomesLastHour: number; cap?: number }): boolean {
+  if (input.alreadyWelcomed) return false;
+  return input.welcomesLastHour < (input.cap ?? JOIN_WELCOME_HOURLY_CAP);
+}
+

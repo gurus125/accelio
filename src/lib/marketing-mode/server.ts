@@ -8,7 +8,8 @@ import { businessDateKey, getBusinessTimeZone } from "@/lib/dates";
 import { businessTemplateLanguage, prepareWhatsAppSend } from "@/lib/templates/prepare";
 import { sendPlanned } from "@/lib/whatsapp/send-planned";
 import type { BusinessRow, CustomerRow } from "@/types/database";
-import { billingMode, visitDataIsStale, welcomeText } from "./visits";
+import { optInIsNewer } from "@/lib/consent";
+import { billingMode, shouldSendJoinWelcome, visitDataIsStale, welcomeText } from "./visits";
 
 /** When the newest visit (bill, upload, quick visit or check-in) was saved. */
 export async function lastVisitDataAt(supabase: SupabaseClient, businessId: string): Promise<string | null> {
@@ -49,7 +50,13 @@ export async function handleJoinMessage(
   const { data: existing } = await admin.from("customers").select("*").eq("business_id", business.id).eq("phone", phone).maybeSingle();
   let customer = existing as CustomerRow | null;
   if (customer) {
-    await admin.from("customers").update(consent).eq("id", customer.id);
+    // A JOIN is the customer's own yes, unless they sent STOP after it
+    // (messages can arrive out of order).
+    if (optInIsNewer(customer.opted_out_at, receivedAt)) {
+      await admin.from("customers").update(consent).eq("id", customer.id);
+    } else {
+      return customer.id;
+    }
   } else {
     const name = (profileName ?? "").trim().slice(0, 80) || `Customer ${phone.slice(-4)}`;
     const { data, error } = await admin.from("customers").insert({ business_id: business.id, phone, name, ...consent }).select("*").single();
@@ -69,6 +76,15 @@ export async function handleJoinMessage(
         { onConflict: "business_id,external_ref", ignoreDuplicates: true }
       );
   }
+
+  // Welcome once per customer, and at most JOIN_WELCOME_HOURLY_CAP an hour
+  // per salon (a QR code posted online can't run up the message bill).
+  const hourAgo = new Date(Date.parse(receivedAt) - 60 * 60 * 1000).toISOString();
+  const [{ count: welcomedBefore }, { count: welcomesLastHour }] = await Promise.all([
+    admin.from("messages").select("id", { count: "exact", head: true }).eq("business_id", business.id).eq("customer_id", customer.id).eq("opportunity_type", "join_welcome"),
+    admin.from("messages").select("id", { count: "exact", head: true }).eq("business_id", business.id).eq("opportunity_type", "join_welcome").gte("created_at", hourAgo),
+  ]);
+  if (!shouldSendJoinWelcome({ alreadyWelcomed: (welcomedBefore ?? 0) > 0, welcomesLastHour: welcomesLastHour ?? 0 })) return customer.id;
 
   // They just wrote to us, so a normal welcome message is allowed.
   const plan = await prepareWhatsAppSend({

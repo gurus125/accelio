@@ -120,14 +120,26 @@ export async function POST(request: Request) {
 
   if (insertError) {
     // 23505 = unique_violation on (provider, provider_event_id) — this
-    // exact event was already recorded (a retried delivery). Acknowledge
-    // without reprocessing so the subscription row is never updated twice
-    // for the same event.
+    // exact event was already recorded (a retried delivery). If it was
+    // fully applied, acknowledge without reprocessing. If an earlier
+    // attempt recorded it but failed before finishing (processed_at still
+    // empty), apply it now: that's exactly what Razorpay's retry is for.
+    // (Applying an event sets the subscription to Razorpay's state, so
+    // running it again is harmless.)
     if (insertError.code === "23505") {
-      return NextResponse.json({ ok: true, deduped: true });
+      const { data: earlier } = await admin
+        .from("billing_events")
+        .select("processed_at")
+        .eq("provider", "razorpay")
+        .eq("provider_event_id", eventId)
+        .maybeSingle();
+      if (!earlier || (earlier as { processed_at: string | null }).processed_at) {
+        return NextResponse.json({ ok: true, deduped: true });
+      }
+    } else {
+      console.error("[webhook/razorpay] Failed to record billing event.", insertError.message);
+      return NextResponse.json({ ok: false }, { status: 500 });
     }
-    console.error("[webhook/razorpay] Failed to record billing event.", insertError.message);
-    return NextResponse.json({ ok: false }, { status: 500 });
   }
 
   try {

@@ -11,7 +11,7 @@ import { formatINR } from "@/lib/utils";
 import { T } from "@/components/i18n/screen-language";
 
 export interface TodaysDigest {
-  status: "sent" | "skipped" | "failed";
+  status: "sending" | "sent" | "skipped" | "failed";
   dueCount: number;
   estimated: number;
   approvedAt: string | null;
@@ -48,6 +48,8 @@ export function OwnerDigestCard({ digest }: { digest: TodaysDigest | null }) {
         <p className="text-sm text-muted-foreground">
           Your morning WhatsApp digest arrives between 9 and 11am with the customers due today.
         </p>
+      ) : digest.status === "sending" ? (
+        <p className="text-sm text-muted-foreground">Today&apos;s digest is being sent to your WhatsApp now.</p>
       ) : digest.status !== "sent" ? (
         <p className="text-sm text-muted-foreground">{digest.detail ?? "No digest today."}</p>
       ) : (

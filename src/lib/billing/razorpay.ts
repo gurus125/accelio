@@ -72,6 +72,7 @@ export interface RazorpaySubscription {
   start_at: number | null;
   ended_at: number | null;
   customer_id?: string;
+  notes?: Record<string, unknown> | null;
 }
 
 /**

@@ -77,3 +77,16 @@ export function parseOptKeyword(text: string | null | undefined): "opt_out" | "o
   if (OPT_IN_KEYWORDS.has(cleaned)) return "opt_in";
   return null;
 }
+
+/**
+ * A yes (JOIN, START, a "Yes" button) only counts if it is newer than the
+ * customer's STOP. WhatsApp can deliver messages out of order, and a late
+ * "yes" must never undo a STOP sent after it.
+ */
+export function optInIsNewer(optedOutAt: string | null | undefined, receivedAt: string): boolean {
+  if (!optedOutAt) return true;
+  const stop = Date.parse(optedOutAt);
+  const yes = Date.parse(receivedAt);
+  if (!Number.isFinite(stop) || !Number.isFinite(yes)) return false;
+  return yes > stop;
+}

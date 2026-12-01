@@ -154,7 +154,15 @@ export async function handleFeedbackReply(
     .maybeSingle();
   if (!open) return "ignored";
   const feedbackId = (open as { id: string }).id;
-  await admin.from("customer_feedback").update({ rating: parsed.rating, comment: parsed.comment, rated_at: receivedAt }).eq("id", feedbackId);
+  // Claim the request: only the reply that fills an empty rating goes on to
+  // thank / alert (two quick replies, or a retried delivery, send nothing twice).
+  const { data: claimed } = await admin
+    .from("customer_feedback")
+    .update({ rating: parsed.rating, comment: parsed.comment, rated_at: receivedAt })
+    .eq("id", feedbackId)
+    .is("rating", null)
+    .select("id");
+  if (!claimed || claimed.length === 0) return "ignored";
 
   const { data: c } = await admin.from("customers").select("*").eq("id", customerId).maybeSingle();
   const customer = c as CustomerRow | null;

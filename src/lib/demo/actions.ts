@@ -10,6 +10,7 @@
 import { revalidatePath } from "next/cache";
 import { requireOwner } from "@/lib/auth/access";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { getBusinessTimeZone } from "@/lib/dates";
 import { DEMO_STAFF, generateDemoSalon } from "./generate";
 import { planDemoBills } from "./plan";
@@ -96,8 +97,12 @@ export async function seedDemoSalon(): Promise<{ error?: string; customers?: num
     // Bills, bill lines and the visit events the engine reads.
     const bills = planDemoBills(data, timeZone).filter((b) => customerIds.has(b.customerKey));
     const billIds = new Map<number, string>();
+    // Bills can't be inserted directly by signed-in users (only through
+    // create_bill(), migration 0043), so the demo writes them with the server
+    // key. business_id is always the owner's own business from requireOwner().
+    const admin = createAdminClient();
     for (const batch of chunks(bills)) {
-      const { data: inserted, error } = await supabase
+      const { data: inserted, error } = await admin
         .from("bills")
         .insert(
           batch.map((b) => ({
@@ -132,7 +137,7 @@ export async function seedDemoSalon(): Promise<{ error?: string; customers?: num
       }))
     );
     for (const batch of chunks(items)) {
-      const { error } = await supabase.from("bill_items").insert(batch);
+      const { error } = await admin.from("bill_items").insert(batch);
       if (error) throw new Error(error.message);
     }
     const events = bills.flatMap((b) =>

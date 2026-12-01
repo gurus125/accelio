@@ -95,6 +95,16 @@ export async function sendWhatsAppBill(
   });
   if (!plan.ok) return { status: "skipped", message: plan.error };
 
+  // One WhatsApp bill per bill: a second tap (or a retry minutes later)
+  // doesn't send or charge again. A failed send can be retried.
+  const { count: alreadySent } = await supabase
+    .from("messages")
+    .select("id", { count: "exact", head: true })
+    .eq("business_id", business.id)
+    .eq("opportunity_type", `bill:${bill.id}`)
+    .in("status", ["sending", "sent", "delivered", "read"]);
+  if ((alreadySent ?? 0) > 0) return { status: "sent", message: "WhatsApp bill already sent." };
+
   const reservationContext = await getWhatsAppReservationContext(business.id, supabase);
   if (!reservationContext) return { status: "failed", message: "Your business's billing couldn't be verified." };
   const { messageType, templateName } = messageRecordFields(plan);

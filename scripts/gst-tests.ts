@@ -146,5 +146,15 @@ test("monthly report: by rate, SAC, B2B, credit notes and CSV", () => {
   assert.ok(csv.includes("CN/26-27/0001"));
 });
 
+test("CSV: names and reasons that look like formulas are made plain text", () => {
+  const b = buildInvoice({ ...base, customerGstin: SAMPLE, customerName: "=HYPERLINK(\"http://x\",\"click\")" });
+  const invoices: ReportInvoice[] = [{ ...b, number: "INV/26-27/0009", issued_at: "2026-11-30T10:00:00Z", status: "cancelled" }];
+  const cn = { number: "CN/26-27/0009", issued_at: "2026-11-30T11:00:00Z", invoice_number: "INV/26-27/0009", reason: "@SUM(1+1)", taxable_total: b.taxable_total, cgst_total: 0, sgst_total: 0, igst_total: b.igst_total, grand_total: b.grand_total };
+  const csv = gstReportCsv(buildGstReport(invoices, [cn]), "2026-11", invoices);
+  assert.ok(csv.includes(`"'=HYPERLINK(""http://x"",""click"")"`), "customer name neutralised");
+  assert.ok(csv.includes("'@SUM(1+1)"), "credit note reason neutralised");
+  assert.ok(!/(^|,)=HYPERLINK/m.test(csv), "no live formula left");
+});
+
 console.log(`gst-tests: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

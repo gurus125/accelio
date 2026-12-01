@@ -4,6 +4,7 @@
  */
 
 import type { InvoiceLine } from "./tax";
+import { neutralizeFormulaInjection } from "@/lib/csv-safe";
 
 export interface ReportInvoice {
   number: string;
@@ -149,8 +150,8 @@ export function buildGstReport(invoices: ReportInvoice[], creditNotes: ReportCre
 }
 
 function csvCell(v: string | number | null | undefined): string {
-  const s = v == null ? "" : String(v);
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  const s = v == null ? "" : typeof v === "number" ? String(v) : neutralizeFormulaInjection(v);
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
 function csv(rows: (string | number | null)[][]): string {

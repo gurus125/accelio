@@ -150,6 +150,28 @@ async function recordNotification(
   if (error && error.code !== "23505") console.error("[owner] Couldn't record notification.", error.message);
 }
 
+/**
+ * Claims today's digest / summary before sending, so two overlapping cron
+ * ticks can't both send it. Returns the row id, or null if another tick
+ * already has it.
+ */
+async function claimNotification(
+  supabase: SupabaseClient,
+  row: Pick<OwnerNotificationRow, "business_id" | "kind" | "local_date"> & Partial<OwnerNotificationRow>
+): Promise<string | null> {
+  const { data, error } = await supabase.from("owner_notifications").insert({ ...row, status: "sending" }).select("id").maybeSingle();
+  if (error) {
+    if (error.code !== "23505") console.error("[owner] Couldn't claim notification.", error.message);
+    return null;
+  }
+  return (data as { id: string } | null)?.id ?? null;
+}
+
+async function finishNotification(supabase: SupabaseClient, id: string, fields: Partial<OwnerNotificationRow>): Promise<void> {
+  const { error } = await supabase.from("owner_notifications").update(fields).eq("id", id);
+  if (error) console.error("[owner] Couldn't update notification.", error.message);
+}
+
 async function alreadyHandled(supabase: SupabaseClient, businessId: string, kind: string, day: string): Promise<boolean> {
   const { data } = await supabase.from("owner_notifications").select("id").eq("business_id", businessId).eq("kind", kind).eq("local_date", day).maybeSingle();
   return Boolean(data);
@@ -168,16 +190,19 @@ async function runMorningDigest(business: BusinessRow, supabase: SupabaseClient,
     return;
   }
   const estimated = sumEstimated(due);
-  const result = await sendToOwner(business, supabase, "owner_daily_digest", { due_count: String(due.length), estimated_amount: formatAmount(estimated) }, now);
-  await recordNotification(supabase, {
+  const claimId = await claimNotification(supabase, {
     business_id: business.id,
     kind: "morning_digest",
     local_date: day,
+    customer_ids: due.map((d) => d.customerId),
+    estimated_amount: estimated,
+  });
+  if (!claimId) return; // another tick is sending it
+  const result = await sendToOwner(business, supabase, "owner_daily_digest", { due_count: String(due.length), estimated_amount: formatAmount(estimated) }, now);
+  await finishNotification(supabase, claimId, {
     status: result.ok ? "sent" : "failed",
     detail: result.ok ? null : result.error,
     provider_message_id: result.ok ? result.providerMessageId : null,
-    customer_ids: due.map((d) => d.customerId),
-    estimated_amount: estimated,
   });
   if (result.ok) summary.digestsSent++;
   else summary.failed++;
@@ -202,6 +227,8 @@ async function runEveningSummary(business: BusinessRow, supabase: SupabaseClient
     summary.skipped++;
     return;
   }
+  const claimId = await claimNotification(supabase, { business_id: business.id, kind: "evening_summary", local_date: day });
+  if (!claimId) return; // another tick is sending it
   const result = await sendToOwner(
     business,
     supabase,
@@ -214,10 +241,7 @@ async function runEveningSummary(business: BusinessRow, supabase: SupabaseClient
     },
     now
   );
-  await recordNotification(supabase, {
-    business_id: business.id,
-    kind: "evening_summary",
-    local_date: day,
+  await finishNotification(supabase, claimId, {
     status: result.ok ? "sent" : "failed",
     detail: result.ok ? JSON.stringify(s) : result.error,
     provider_message_id: result.ok ? result.providerMessageId : null,
