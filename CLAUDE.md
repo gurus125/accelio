@@ -167,5 +167,9 @@ Step 3: easiest
 - [x] QR join at the counter + marketing mode for salons that keep their own billing software (repeat upload, quick visit, stale-data guard).
 - [x] Packages / prepaid membership (sell, use a session at the counter, balance on the customer card, expiry reminder).
 
+### Security review (founder, 1 Dec 2026: "build")
+- [x] Migration 0043: invoices/credit notes closed to anonymous users and checked against the bill; reports never anonymous; packages need a paid line; no cashback above the bill; bills only via create_bill/void_bill; customer stamps/STOP guarded; events/messages tied to their customer's business; WhatsApp connection written only by the server.
+- [x] Paid plan taken from Razorpay's subscription, one-time use; failed Razorpay events retried; JOIN welcome limits; STOP ordering; safe sign-in redirect; CSV formula guard; no double WhatsApp bill / owner digest / feedback reply.
+
 ### Later (do not start without founder approval)
 Register photo import (AI vision), referrals, birthdays, season campaigns, booking link, direct billing-software integrations.

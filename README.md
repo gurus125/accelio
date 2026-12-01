@@ -368,6 +368,26 @@ The public homepage (`src/app/page.tsx`, sections in `src/components/marketing/h
 - **Company details**: fill in `src/lib/site-config.ts` (legal name, address, email, phone, WhatsApp, Grievance Officer). The About, Contact, Privacy and Terms pages read from it, and empty fields are hidden. Set `legalReviewed: true` once a lawyer has checked the Privacy Policy and Terms (that removes the draft banner).
 - **Customer export**: Customers → "Export CSV" (owners) downloads the salon's customer list.
 
+## Security rules (migration 0043)
+
+What the database and server now enforce, whatever a browser sends:
+
+| Area | Rule |
+|---|---|
+| GST invoices | Only signed-in members (or the server) can issue one; never anonymous. The invoice must match a real, un-cancelled bill of the same salon, the same customer and the bill total (₹1 rounding). Credit notes: owner only. |
+| Reports | Day-end, owner day summary and money-back reports can't be called without signing in. |
+| Bills | Saved only through the counter (`create_bill`) and fixed only through `void_bill`. A cancelled bill can't be restored or moved to another salon. Cashback is never more than the bill (no cashback on ₹0 bills). |
+| Packages | A package is only given when the bill charges its price ("Package: name" line), only on a new bill (up to a day old, for offline bills), one bill at a time. |
+| Customers | Staff/owner edits can't change stamps, can't clear a STOP (only the customer's own START or "Yes" can) and can't move a customer to another salon. |
+| WhatsApp connect | Only the server writes the connection, after Meta has verified the number. |
+| Messages | A message can't be charged to one salon while going to another salon's customer. |
+| Paid plans | After checkout the plan is taken from Razorpay's own record (plan, status, and the salon it was created for). Each payment is applied once. A Razorpay event that failed half-way is processed again on Razorpay's retry. |
+| QR JOIN | Welcome message once per customer and at most 30 an hour per salon. |
+| STOP order | A "yes" (START, JOIN, the bill's Yes button) only counts if it was sent after the customer's last STOP. |
+| Sign-in | After login/sign-up the app only goes to a page on this site (no `//other-site` redirects). |
+| CSV for the CA | Text that looks like a spreadsheet formula is made plain text. |
+| Double sends | The WhatsApp bill goes once per bill; the owner's morning digest and evening summary are claimed before sending; a feedback reply is handled once. |
+
 ## Environment variables
 
 `NEXT_PUBLIC_APP_URL` (optional): your public address (e.g. `https://accelio.in`) for links inside WhatsApp messages.
