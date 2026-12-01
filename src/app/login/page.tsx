@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { PasswordField } from "@/components/auth/password-field";
 import { AuthError } from "@/components/auth/auth-error";
 import { createClient } from "@/lib/supabase/client";
+import { safeNextPath } from "@/lib/safe-redirect";
 import { getAuthErrorMessage } from "@/lib/auth/errors";
 
 function LoginForm() {
@@ -44,7 +45,7 @@ function LoginForm() {
         return;
       }
 
-      router.push(next && next.startsWith("/") ? next : "/dashboard");
+      router.push(safeNextPath(next, "/dashboard"));
       router.refresh();
     } catch (err) {
       setError(getAuthErrorMessage(err));

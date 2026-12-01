@@ -9,9 +9,8 @@
  * typed as "=1+1", etc.). Prefixing a leading apostrophe neutralizes it —
  * every spreadsheet app treats a leading `'` as "force this cell to
  * plain text" and never shows the apostrophe itself. */
-function neutralizeFormulaInjection(str: string): string {
-  return /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
-}
+
+import { neutralizeFormulaInjection } from "@/lib/csv-safe";
 
 function escapeCsvCell(value: string | number): string {
   const str = neutralizeFormulaInjection(String(value));

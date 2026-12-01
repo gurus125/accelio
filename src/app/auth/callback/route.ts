@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { safeNextPath } from "@/lib/safe-redirect";
 
 /**
  * Landing point for links Supabase Auth emails out (signup confirmation,
@@ -9,7 +10,7 @@ import { createClient } from "@/lib/supabase/server";
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
-  const next = searchParams.get("next") ?? "/onboarding";
+  const next = safeNextPath(searchParams.get("next"), "/onboarding");
 
   if (code) {
     const supabase = createClient();
