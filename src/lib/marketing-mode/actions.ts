@@ -70,7 +70,7 @@ export async function importVisitBatch(rows: UploadedVisit[]): Promise<Result<{ 
   const phones = Array.from(new Set(clean.map((r) => r.phone)));
   const idByPhone = new Map<string, string>();
   for (const part of chunk(phones, 100)) {
-    const { data, error } = await supabase.from("customers").select("id, phone").eq("business_id", business.id).in("phone", part);
+    const { data, error } = await supabase.from("customers").select("id, phone").eq("business_id", business.id).is("family_of", null).in("phone", part);
     if (error) return { error: "Couldn't read your customers. Please try again." };
     for (const c of (data ?? []) as { id: string; phone: string }[]) idByPhone.set(c.phone, c.id);
   }
@@ -81,7 +81,7 @@ export async function importVisitBatch(rows: UploadedVisit[]): Promise<Result<{ 
     const { data, error } = await supabase.from("customers").insert(insert).select("id, phone");
     if (error) {
       // A number added by someone else at the same moment: read it back.
-      const { data: again } = await supabase.from("customers").select("id, phone").eq("business_id", business.id).in("phone", part);
+      const { data: again } = await supabase.from("customers").select("id, phone").eq("business_id", business.id).is("family_of", null).in("phone", part);
       for (const c of (again ?? []) as { id: string; phone: string }[]) idByPhone.set(c.phone, c.id);
       continue;
     }
@@ -144,7 +144,7 @@ export async function logQuickVisit(input: QuickVisitInput): Promise<Result<{ cu
   const phone = normalizeIndianMobile(input.phone);
   if (!phone) return { error: INVALID_PHONE_MESSAGE };
   const supabase = createClient();
-  const { data: existing } = await supabase.from("customers").select("id").eq("business_id", business.id).eq("phone", phone).maybeSingle();
+  const { data: existing } = await supabase.from("customers").select("id").eq("business_id", business.id).eq("phone", phone).is("family_of", null).maybeSingle();
   let customerId = (existing as { id: string } | null)?.id ?? null;
   const isNew = !customerId;
   if (!customerId) {

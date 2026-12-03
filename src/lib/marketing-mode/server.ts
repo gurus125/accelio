@@ -47,7 +47,7 @@ export async function handleJoinMessage(
   receivedAt: string
 ): Promise<string | null> {
   const consent = { whatsapp_consent: true, consent_source: "whatsapp", consent_at: receivedAt, opted_out_at: null };
-  const { data: existing } = await admin.from("customers").select("*").eq("business_id", business.id).eq("phone", phone).maybeSingle();
+  const { data: existing } = await admin.from("customers").select("*").eq("business_id", business.id).eq("phone", phone).is("family_of", null).maybeSingle();
   let customer = existing as CustomerRow | null;
   if (customer) {
     // A JOIN is the customer's own yes, unless they sent STOP after it

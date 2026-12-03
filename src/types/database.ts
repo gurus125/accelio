@@ -91,6 +91,8 @@ export interface CustomerRow {
   business_id: string;
   name: string;
   phone: string;
+  /** 0045: the main customer on this number (null = this is the main one). */
+  family_of?: string | null;
   /** Deprecated (Milestone 1): the old manual status. No longer written or
    * shown — use the engine-derived status (src/lib/customers/status.ts). */
   status: CustomerStatus;

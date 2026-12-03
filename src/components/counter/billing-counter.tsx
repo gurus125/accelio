@@ -19,6 +19,7 @@ import { CloudOff, RefreshCw } from "lucide-react";
 import dynamic from "next/dynamic";
 import { parseCounterQuery } from "@/lib/counter/search";
 import { requiresGender, type SalonType } from "@/lib/counter/presets";
+import { FamilyRow } from "@/components/counter/family-row";
 import {
   counterCustomerCard,
   counterExpectedToday,
@@ -983,6 +984,18 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
               Change
             </button>
           </div>
+          {!practice && !card.customer.id.startsWith(OFFLINE_NEW_CUSTOMER_PREFIX) && card.family && (
+            <FamilyRow
+              customerId={card.customer.id}
+              family={card.family}
+              needsGender={needsGender}
+              onPick={(id) => void pickCustomer(id)}
+              onAdded={(c) => {
+                local.upsert({ i: c.id, n: c.name, p: c.phone, u: c.updated_at });
+                void pickCustomer(c.id);
+              }}
+            />
+          )}
           <dl className="grid grid-cols-2 gap-2 text-sm">
             <div>
               <dt className="text-xs text-muted-foreground"><T>Last visit</T></dt>

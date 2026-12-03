@@ -85,6 +85,7 @@ export async function handleInboundMessages(
       .select("id")
       .eq("business_id", businessId)
       .eq("phone", phone)
+      .is("family_of", null) // the number's main customer (family members share it)
       .limit(1)
       .maybeSingle();
     if (error) {

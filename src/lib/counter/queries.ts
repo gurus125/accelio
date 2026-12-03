@@ -4,6 +4,7 @@
  * explicitly limited (search, card history), or aggregated in SQL (report).
  */
 
+import { familyOf, type FamilyPerson } from "@/lib/customers/family";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { parseCounterQuery } from "./search";
@@ -75,6 +76,8 @@ export interface CounterCustomerCard extends CustomerCardSummary {
   rhythm: CounterRhythm | null;
   /** 0042: packages they can still use, with sessions left. */
   packages?: HeldPackage[];
+  /** 0045: others on the same number (main customer first). */
+  family?: { id: string; name: string; isMain: boolean }[];
 }
 
 export interface CounterCardContext {
@@ -97,6 +100,13 @@ export async function getCounterCustomerCard(
   if (error) throw new Error(error.message);
   if (!customer) return null;
 
+  const familyPromise = supabase
+    .from("customers")
+    .select("id, name, family_of")
+    .eq("business_id", businessId)
+    .eq("phone", (customer as { phone: string }).phone)
+    .limit(20)
+    .then((r) => (r.error ? [] : ((r.data ?? []) as FamilyPerson[])));
   const [eventsResult, billsResult, servicesResult, learned] = await Promise.all([
     supabase
       .from("customer_events")
@@ -178,6 +188,7 @@ export async function getCounterCustomerCard(
     stampCount: Number(row.stamp_count ?? 0),
     history,
     packages,
+    family: familyOf(row, await familyPromise).map((p) => ({ id: p.id, name: p.name, isMain: p.isMain })),
   };
 }
 
