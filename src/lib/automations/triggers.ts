@@ -144,7 +144,8 @@ async function findIntelligentReminderCandidates(
   const { send } = pickReminders(insight.customers, { now, timeZone, outreach, minGain: allowance && Number.isFinite(allowance.minGain) ? allowance.minGain : 0 });
   // Each customer at their best time (only when the scheduler runs through the day; see SEND_AT_BEST_TIME).
   const atBestTime = process.env.SEND_AT_BEST_TIME === "true";
-  const matching = send.filter((p) => p.opportunityType === opportunityType && (!atBestTime || isSendHourReached(p.sendHour, now, timeZone)));
+  // Automations send only the first, friendly reminder; win-back offers (steps 2–3) go in the owner's digest.
+  const matching = send.filter((p) => p.ladderStep === 1 && p.opportunityType === opportunityType && (!atBestTime || isSendHourReached(p.sendHour, now, timeZone)));
   const groups = await assignDueGroups(
     business,
     matching.map((p) => ({ customerId: p.customerId, lastVisitAt: p.lastVisitAt, opportunityType: p.opportunityType, segment: p.segment })),

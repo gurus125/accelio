@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { CalendarClock, FileBarChart, Flame, Target, Wallet } from "lucide-react";
+import { CalendarClock, FileBarChart, Flame, RotateCcw, Target, Wallet } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { T } from "@/components/i18n/screen-language";
 import { Why } from "@/components/insights/owner-cards";
 import { busyLevel, hourLabel, WEEKDAY_LONG, WEEKDAY_SHORT, type BusyHours } from "@/lib/intelligence/busy-hours";
 import type { MoneyLeaks } from "@/lib/intelligence/money-leaks";
 import type { TargetPace } from "@/lib/intelligence/monthly";
+import type { WinBackSummary } from "@/lib/intelligence/win-back";
 import { formatINR } from "@/lib/utils";
 
 const pct = (x: number | null | undefined) => (x == null ? "—" : `${Math.round(x * 100)}%`);
@@ -241,5 +242,42 @@ export function MonthlyReportLinkCard({ month, label }: { month: string; label: 
         </CardContent>
       </Card>
     </Link>
+  );
+}
+
+/* ------------------------------- Win-back ------------------------------- */
+
+export function WinBackCard({ summary }: { summary: WinBackSummary | null }) {
+  if (!summary || summary.inProgress + summary.cameBack + summary.stopped === 0) return null;
+  const items: [string, number, string][] = [
+    ["Being won back", summary.inProgress, "1 or 2 tries sent, waiting for the next"],
+    ["Came back after an offer", summary.cameBack, "visited after a win-back offer"],
+    ["Stopped (3 tries)", summary.stopped, "no more messages until they visit"],
+  ];
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <CardTitle className="flex items-center gap-2 text-base">
+          <RotateCcw className="h-4 w-4 text-brand-600" /> <T>Win-back</T>
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3 text-sm">
+        <div className="grid grid-cols-3 gap-2 text-center">
+          {items.map(([label, n, hint]) => (
+            <div key={label} className="rounded-lg border border-border p-2" title={hint}>
+              <p className="text-xl font-semibold tabular-nums">{n}</p>
+              <p className="text-xs text-muted-foreground">{label}</p>
+            </div>
+          ))}
+        </div>
+        <Why>
+          <p>
+            A regular who stops coming gets up to 3 tries: a friendly reminder, then 14+ days later a small offer, then 21+ days later a last offer. After
+            that Accelio stops until they visit again. Offers go out only when you tap &ldquo;Send reminders&rdquo; on the morning WhatsApp.
+          </p>
+          <p>Last 120 days. {summary.offersSent} offers sent. The money-back report compares this with customers held back on purpose.</p>
+        </Why>
+      </CardContent>
+    </Card>
   );
 }

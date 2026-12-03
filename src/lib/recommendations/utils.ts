@@ -10,12 +10,14 @@ import { createClient } from "@/lib/supabase/server";
 import type { TimelineEntry } from "@/lib/whatsapp/types";
 import type { OutreachContext } from "./filters";
 import { fetchAllPages } from "@/lib/supabase/paginate";
+import { LADDER_MESSAGE_TYPES } from "@/lib/intelligence/win-back";
 
 const QUALIFYING_STATUSES = new Set(["sent", "delivered", "read"]);
 
 interface OutboundRow {
   customer_id: string;
   sent_at: string;
+  opportunity_type: string | null;
 }
 
 interface InboundRow {
@@ -38,7 +40,7 @@ export async function getOutreachContextForBusiness(
     fetchAllPages<OutboundRow>((from, to) =>
       supabase
         .from("messages")
-        .select("customer_id, sent_at")
+        .select("customer_id, sent_at, opportunity_type")
         .eq("business_id", businessId)
         .in("status", ["sent", "delivered", "read"])
         .not("sent_at", "is", null)
@@ -57,9 +59,17 @@ export async function getOutreachContextForBusiness(
   ]);
 
   const lastOutboundByCustomer = new Map<string, string>();
+  // Win-back ladder: when each customer got a reminder / win-back try (last 400 days).
+  const ladderCutoff = new Date(Date.now() - 400 * 86_400_000).toISOString();
+  const reminderTimes = new Map<string, string[]>();
   for (const row of outboundRows) {
     const current = lastOutboundByCustomer.get(row.customer_id);
     if (!current || row.sent_at > current) lastOutboundByCustomer.set(row.customer_id, row.sent_at);
+    if (row.opportunity_type && (LADDER_MESSAGE_TYPES as readonly string[]).includes(row.opportunity_type) && row.sent_at >= ladderCutoff) {
+      const list = reminderTimes.get(row.customer_id) ?? [];
+      list.push(row.sent_at);
+      reminderTimes.set(row.customer_id, list);
+    }
   }
 
   const lastInboundByCustomer = new Map<string, string>();
@@ -75,7 +85,7 @@ export async function getOutreachContextForBusiness(
     const lastOutboundAt = lastOutboundByCustomer.get(customerId) ?? null;
     const lastInboundAt = lastInboundByCustomer.get(customerId) ?? null;
     const hasUnansweredReply = lastInboundAt !== null && (lastOutboundAt === null || lastInboundAt > lastOutboundAt);
-    context.set(customerId, { lastQualifyingMessageAt: lastOutboundAt, hasUnansweredReply });
+    context.set(customerId, { lastQualifyingMessageAt: lastOutboundAt, hasUnansweredReply, reminderSentAt: reminderTimes.get(customerId) ?? [] });
   }
 
   return context;

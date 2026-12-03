@@ -23,10 +23,31 @@ import { normalizePhoneForWhatsApp } from "@/lib/whatsapp/phone";
 import { RECOMMENDATION_CONTACT_COOLDOWN_DAYS } from "@/lib/recommendations/constants";
 import { bestReminderWeekday, type CustomerInsight } from "./engine";
 import { REMINDER_TIMING_FACTOR, returnStatus, stillWithUs, type ReturnStatus } from "./models";
+import { ladderState, WIN_BACK_MAX_DAYS_AWAY, WIN_BACK_MIN_VISITS, type LadderStep } from "./win-back";
+import { onePerPhone } from "@/lib/customers/family";
+
+/**
+ * Family members share a phone (0045): the latest message to anyone on a
+ * number counts for everyone on it, so the 7-day gap is per phone.
+ */
+function lastMessageByPhone(insights: CustomerInsight[], outreach?: Map<string, ReminderOutreach>): Map<string, string> {
+  const out = new Map<string, string>();
+  if (!outreach) return out;
+  for (const i of insights) {
+    const at = outreach.get(i.customer.id)?.lastQualifyingMessageAt;
+    const phone = normalizePhoneForWhatsApp(i.customer.phone);
+    if (!at || !phone) continue;
+    const cur = out.get(phone);
+    if (!cur || at > cur) out.set(phone, at);
+  }
+  return out;
+}
 
 export interface ReminderOutreach {
   lastQualifyingMessageAt: string | null;
   hasUnansweredReply: boolean;
+  /** Send times of reminder / win-back messages (for the win-back ladder). */
+  reminderSentAt?: string[];
 }
 
 export interface ReminderPick {
@@ -48,6 +69,8 @@ export interface ReminderPick {
   segment: string | null;
   /** Local hour to send from (their best time), if known. */
   sendHour: number | null;
+  /** Win-back ladder: 1 = reminder, 2 = small offer, 3 = last offer. */
+  ladderStep: LadderStep;
 }
 
 export interface DeferredPick extends ReminderPick {
@@ -74,6 +97,7 @@ export function pickReminders(insights: CustomerInsight[], options: PickReminder
   const today = getZonedParts(now, timeZone).weekday;
   const send: ReminderPick[] = [];
   const deferred: DeferredPick[] = [];
+  const phoneLast = lastMessageByPhone(insights, outreach);
 
   for (const insight of insights) {
     const focus = insight.focus;
@@ -83,18 +107,23 @@ export function pickReminders(insights: CustomerInsight[], options: PickReminder
 
     const ctx = outreach?.get(insight.customer.id);
     if (ctx?.hasUnansweredReply) continue;
-    if (ctx?.lastQualifyingMessageAt) {
-      const days = (now.getTime() - new Date(ctx.lastQualifyingMessageAt).getTime()) / DAY_MS;
+    const lastOnPhone = phoneLast.get(normalizePhoneForWhatsApp(insight.customer.phone) ?? "") ?? ctx?.lastQualifyingMessageAt ?? null;
+    if (lastOnPhone) {
+      const days = (now.getTime() - new Date(lastOnPhone).getTime()) / DAY_MS;
       if (days < RECOMMENDATION_CONTACT_COOLDOWN_DAYS) continue;
     }
-    if (insight.reminderGain <= 0) continue;
-    if (insight.reminderGain < minGain) continue;
+    // Win-back ladder: at most 3 tries per absence, spaced out; then stop until they visit.
+    const ladder = ladderState(ctx?.reminderSentAt ?? [], insight.lastVisitAt, now);
+    if (!ladder.nextStep || !ladder.ready) continue;
+    const lostRegular = focus.status === "lost" && insight.occasions >= WIN_BACK_MIN_VISITS && focus.daysSince <= WIN_BACK_MAX_DAYS_AWAY;
+    if (insight.reminderGain <= 0 && !lostRegular) continue;
+    if (insight.reminderGain < minGain && !lostRegular) continue;
 
     const best = bestReminderWeekday(insight);
     const isBestDay = best !== null && best === today;
     // A first-timer inside their second-visit window is worth a nudge even before they're "due".
     const firstTimerNudge = insight.occasions === 1 && Boolean(insight.secondVisit) && insight.canRemindNow;
-    if (!SENDABLE.includes(focus.status) && !(focus.status === "due_soon" && isBestDay) && !firstTimerNudge) continue;
+    if (!SENDABLE.includes(focus.status) && !(focus.status === "due_soon" && isBestDay) && !firstTimerNudge && !lostRegular) continue;
 
     const pick: ReminderPick = {
       customerId: insight.customer.id,
@@ -109,6 +138,7 @@ export function pickReminders(insights: CustomerInsight[], options: PickReminder
       estimatedValue: Math.max(0, Math.round(insight.averageTicket ?? focus.averageAmount ?? 0)),
       segment: insight.segment ?? null,
       sendHour: insight.sendHour ?? null,
+      ladderStep: ladder.nextStep,
     };
 
     // Just due (not late): wait for the day before their usual day, if soon
@@ -123,9 +153,11 @@ export function pickReminders(insights: CustomerInsight[], options: PickReminder
     send.push(pick);
   }
 
-  send.sort((a, b) => b.gain - a.gain);
-  deferred.sort((a, b) => b.gain - a.gain);
-  return { send: send.slice(0, limit), deferred };
+  // One message per phone a day (family members share a number): the best pick wins.
+  const sendOne = onePerPhone(send, normalizePhoneForWhatsApp);
+  const sentPhones = new Set(sendOne.map((p) => normalizePhoneForWhatsApp(p.phone)));
+  const deferredOne = onePerPhone(deferred, normalizePhoneForWhatsApp).filter((p) => !sentPhones.has(normalizePhoneForWhatsApp(p.phone)));
+  return { send: sendOne.slice(0, limit), deferred: deferredOne };
 }
 
 export interface DayPick extends ReminderPick {
@@ -147,12 +179,17 @@ export function pickForDay(
   const ahead = Math.max(0, daysBetweenKeys(todayKey, targetDate));
   const targetWeekday = new Date(`${targetDate}T12:00:00Z`).getUTCDay();
   const picks: DayPick[] = [];
+  const phoneLast = lastMessageByPhone(insights, outreach);
 
   for (const insight of insights) {
     if (!insight.customer.canMessage || !normalizePhoneForWhatsApp(insight.customer.phone)) continue;
     const ctx = outreach?.get(insight.customer.id);
     if (ctx?.hasUnansweredReply) continue;
-    if (ctx?.lastQualifyingMessageAt && (now.getTime() - new Date(ctx.lastQualifyingMessageAt).getTime()) / DAY_MS < RECOMMENDATION_CONTACT_COOLDOWN_DAYS) continue;
+    const lastOnPhone = phoneLast.get(normalizePhoneForWhatsApp(insight.customer.phone) ?? "") ?? ctx?.lastQualifyingMessageAt ?? null;
+    if (lastOnPhone && (now.getTime() - new Date(lastOnPhone).getTime()) / DAY_MS < RECOMMENDATION_CONTACT_COOLDOWN_DAYS) continue;
+    // Someone who already got all three win-back tries is left alone until they visit.
+    const ladder = ladderState(ctx?.reminderSentAt ?? [], insight.lastVisitAt, now);
+    if (!ladder.nextStep) continue;
 
     const usualDay = insight.usualWeekday === targetWeekday;
     let best: { score: number; status: ReturnStatus; key: string; label: string } | null = null;
@@ -179,10 +216,11 @@ export function pickForDay(
       estimatedValue: Math.max(0, Math.round(insight.averageTicket ?? 0)),
       segment: insight.segment ?? null,
       sendHour: insight.sendHour ?? null,
+      ladderStep: 1,
       usualDay,
     });
   }
-  return picks.sort((a, b) => b.gain - a.gain).slice(0, limit);
+  return onePerPhone(picks, normalizePhoneForWhatsApp).slice(0, limit);
 }
 
 function businessDateKeyOf(now: Date, timeZone: string): string {

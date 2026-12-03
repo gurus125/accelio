@@ -39,6 +39,8 @@ import { assignDueGroups, markReminderSent } from "@/lib/proof/assignments";
 import { MAX_REMINDERS_PER_DIGEST, formatAmount, ownerFirstName, ownerSlotAt, sumEstimated, type DueCustomer } from "./digest";
 import { loadBusinessInsight } from "@/lib/intelligence/queries";
 import { pickForDay, pickReminders } from "@/lib/intelligence/reminders";
+import { ladderOpportunityType, ladderState, winBackOfferText } from "@/lib/intelligence/win-back";
+import { getBusinessInsight } from "@/lib/intelligence/queries";
 import { eveningInsightLine, leakAlertLine, unusualAlertLine } from "@/lib/intelligence/owner-lines";
 import { loadMoneyLeaks, loadMonthlyReport, loadTargetPace } from "@/lib/intelligence/smart-owner-queries";
 import { addMonths, monthName, monthOf, recoveredText, targetLine } from "@/lib/intelligence/monthly";
@@ -253,6 +255,28 @@ async function runEveningSummary(business: BusinessRow, supabase: SupabaseClient
   if (result.ok) await sendEveningInsight(business, supabase, now, day);
 }
 
+/** Each customer's latest visit (for the win-back ladder). */
+async function loadLastVisits(supabase: SupabaseClient, businessId: string, customerIds: string[]): Promise<Map<string, string | null>> {
+  const out = new Map<string, string | null>();
+  if (!customerIds.length) return out;
+  const rows = await fetchAllPages<{ customer_id: string; occurred_at: string }>((from, to) =>
+    supabase
+      .from("customer_events")
+      .select("customer_id, occurred_at")
+      .eq("business_id", businessId)
+      .eq("event_type", "visit")
+      .in("customer_id", customerIds)
+      .gte("occurred_at", new Date(Date.now() - 800 * 86_400_000).toISOString())
+      .order("id")
+      .range(from, to)
+  ).catch(() => []);
+  for (const r of rows) {
+    const cur = out.get(r.customer_id);
+    if (!cur || r.occurred_at > cur) out.set(r.customer_id, r.occurred_at);
+  }
+  return out;
+}
+
 /** The monthly proof report on the owner's WhatsApp (utility template). */
 async function runMonthlyReport(business: BusinessRow, supabase: SupabaseClient, now: Date, month: string, summary: OwnerRunSummary) {
   const report = await loadMonthlyReport(business, month, null, supabase, now);
@@ -351,6 +375,11 @@ export async function processApprovedDigest(
     return result;
   }
 
+  // Win-back ladder: where each customer is (reminder, small offer, last offer).
+  const lastVisits = await loadLastVisits(supabase, business.id, digest.customer_ids);
+  const language = businessTemplateLanguage(business);
+  let offerPercent: number | null = null;
+
   for (const customerId of digest.customer_ids) {
     const { data } = await supabase.from("customers").select("*").eq("business_id", business.id).eq("id", customerId).maybeSingle();
     const customer = data as CustomerRow | null;
@@ -364,7 +393,28 @@ export async function processApprovedDigest(
       result.skipped++;
       continue;
     }
-    const plan = await prepareWhatsAppSend({ business, recipient: { customerId, name: customer.name }, purpose: "return_reminder", templates, supabase, now });
+    const ladder = ladderState(ctx?.reminderSentAt ?? [], lastVisits.get(customerId) ?? null, now);
+    if (!ladder.nextStep || !ladder.ready) {
+      result.skipped++; // all three tries used, or too soon for the next one
+      continue;
+    }
+    const step = ladder.nextStep;
+    if (step > 1 && offerPercent === null) {
+      const insight = await getBusinessInsight(business, { supabase, now }).catch(() => null);
+      offerPercent = insight?.learning?.offer?.suggestedPercent ?? 10;
+    }
+    const plan =
+      step === 1
+        ? await prepareWhatsAppSend({ business, recipient: { customerId, name: customer.name }, purpose: "return_reminder", templates, supabase, now })
+        : await prepareWhatsAppSend({
+            business,
+            recipient: { customerId, name: customer.name },
+            purpose: "offer",
+            templates,
+            supabase,
+            now,
+            extraValues: { offer_text: winBackOfferText(step, offerPercent ?? 10, language) },
+          });
     if (!plan.ok) {
       result.skipped++;
       continue;
@@ -374,7 +424,7 @@ export async function processApprovedDigest(
       {
         businessId: business.id,
         customerId,
-        opportunityType: "due_to_return",
+        opportunityType: ladderOpportunityType(step, "due_to_return"),
         messageType,
         templateName,
         content: planText(plan),

@@ -21,6 +21,8 @@ export interface OutreachContext {
   /** True when the customer's latest communication is an inbound reply
    * that nothing has been sent after yet. */
   hasUnansweredReply: boolean;
+  /** Send times of reminder / win-back messages (win-back ladder). */
+  reminderSentAt?: string[];
 }
 
 /**
