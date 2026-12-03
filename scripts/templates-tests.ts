@@ -29,7 +29,7 @@ for (const language of TEMPLATE_LANGUAGES) {
   const discreet = DEFAULT_TEMPLATES.find((t) => t.key === "return_reminder" && t.language === language && t.variant === "discreet");
   eq(discreet !== undefined && !discreet.variables.includes("service"), true, `discreet return reminder (${language}) never has a service slot`);
 }
-eq(DEFAULT_TEMPLATES.length, 32, "7 templates x 4 languages + 4 discreet");
+eq(DEFAULT_TEMPLATES.length, 36, "8 templates x 4 languages + 4 discreet");
 
 // Meta's body rules, checked for every template.
 for (const t of DEFAULT_TEMPLATES) {

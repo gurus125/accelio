@@ -368,6 +368,17 @@ The public homepage (`src/app/page.tsx`, sections in `src/components/marketing/h
 - **Company details**: fill in `src/lib/site-config.ts` (legal name, address, email, phone, WhatsApp, Grievance Officer). The About, Contact, Privacy and Terms pages read from it, and empty fields are hidden. Set `legalReviewed: true` once a lawyer has checked the Privacy Policy and Terms (that removes the draft banner).
 - **Customer export**: Customers → "Export CSV" (owners) downloads the salon's customer list.
 
+## Smart owner (migration 0044)
+
+| Feature | Where | How it works |
+|---|---|---|
+| **Monthly report** | Insights → Monthly report (`/reports/month?m=YYYY-MM`), printable; WhatsApp on the 1st–3rd, morning window | Sales, bills, customers, new vs returning, average bill (each vs last month), ₹ brought back by reminders (**estimated**, from the hold-back comparison), staff, top services, regulars at risk, next 30 days. WhatsApp uses the new utility template `owner_monthly_report` (submit it to Meta from Settings → WhatsApp templates). One per month (`owner_notifications.kind = 'monthly_report'`, `local_date` = first day of the month reported). |
+| **Busy hours** | Insights → Busy hours | Bills per weekday and hour over the last 8 weeks, business time zone (`bill_hour_counts`). Shows the quiet 3-hour slots (at least 50% emptier than the busiest hours) with a link to "Fill my slow day", and the quietest day (a good staff day off). Needs 3 weeks and 80 bills. Uploaded visits have no time, so only counter bills count. |
+| **Money leaks** (owner only) | Insights → Money leaks; evening WhatsApp on Mondays | Per staff member, last 7 days vs their own 8 weeks before (`staff_day_money`): discount share (flag at ≥ 2× usual, ≥ 8% and ≥ ₹300), fixed bills (≥ 3 and ≥ 2× usual + 1), bills with 30%+ off (≥ 3 and a fifth of their bills). New staff are compared with the team. Every alert says why. |
+| **Monthly target** | Settings → Monthly target; home screen, Insights, evening WhatsApp | `businesses.monthly_target`. Shows ₹ done, % of target, ₹ needed per day for the days left (today included), and ahead / on pace / behind against a steady pace. Suggests last month + 10%. Accepts "200000", "2,00,000", "2 lakh", "80k". |
+
+All numbers are aggregated in SQL (`period_summary`, `bill_hour_counts`, `staff_day_money`), so a busy salon never hits the 1,000-row limit. `period_summary` and `staff_day_money` are owner only; none of them can be called without signing in.
+
 ## Security rules (migration 0043)
 
 What the database and server now enforce, whatever a browser sends:

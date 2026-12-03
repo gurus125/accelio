@@ -27,6 +27,7 @@ export const TEMPLATE_KEYS = [
   "owner_daily_digest",
   "wallet_expiry",
   "owner_evening_summary",
+  "owner_monthly_report",
 ] as const;
 export type TemplateKey = (typeof TEMPLATE_KEYS)[number];
 
@@ -74,6 +75,9 @@ export const TEMPLATE_VARIABLES = [
   "sales_amount",
   "returned_count",
   "returned_amount",
+  "month_name",
+  "new_count",
+  "recovered_text",
 ] as const;
 export type TemplateVariable = (typeof TEMPLATE_VARIABLES)[number];
 
@@ -96,6 +100,9 @@ export const VARIABLE_EXAMPLES: Record<TemplateVariable, string> = {
   sales_amount: "7,450",
   returned_count: "4",
   returned_amount: "1,900",
+  month_name: "November",
+  new_count: "23",
+  recovered_text: "about ₹4,200 brought back (estimated)",
 };
 
 /** Quick-reply buttons on a template. `payload` comes back to our webhook
@@ -336,6 +343,25 @@ const OWNER_EVENING_SUMMARY: Bodies = {
   },
 };
 
+const OWNER_MONTHLY_REPORT: Bodies = {
+  en: {
+    body: "Hi {{1}}, {{2}} at {{3}} in short: ₹{{4}} in sales and {{5}} new customers. Reminders: {{6}}. See the full monthly report in Accelio.",
+    variables: ["owner_first_name", "month_name", "business_name", "sales_amount", "new_count", "recovered_text"],
+  },
+  hi: {
+    body: "नमस्ते {{1}}, {{2}} का {{3}} का हिसाब: ₹{{4}} की बिक्री और {{5}} नए ग्राहक। रिमाइंडर: {{6}}। पूरी मासिक रिपोर्ट Accelio में देखें।",
+    variables: ["owner_first_name", "business_name", "month_name", "sales_amount", "new_count", "recovered_text"],
+  },
+  hinglish: {
+    body: "Hi {{1}}, {{2}} ka {{3}} ka hisaab: ₹{{4}} ki sale aur {{5}} naye customers. Reminders: {{6}}. Poori monthly report Accelio mein dekhiye.",
+    variables: ["owner_first_name", "business_name", "month_name", "sales_amount", "new_count", "recovered_text"],
+  },
+  bn: {
+    body: "নমস্কার {{1}}, {{2}}-এর {{3}} মাসের হিসাব: ₹{{4}} বিক্রি আর {{5}} জন নতুন গ্রাহক। রিমাইন্ডার: {{6}}। পুরো মাসিক রিপোর্ট Accelio-তে দেখুন।",
+    variables: ["owner_first_name", "business_name", "month_name", "sales_amount", "new_count", "recovered_text"],
+  },
+};
+
 const GROUPS: { key: TemplateKey; variant: TemplateVariant; category: TemplateCategory; bodies: Bodies; version?: number }[] = [
   { key: "return_reminder", variant: "standard", category: "marketing", bodies: RETURN_REMINDER },
   { key: "return_reminder", variant: "discreet", category: "marketing", bodies: RETURN_REMINDER_DISCREET },
@@ -345,6 +371,7 @@ const GROUPS: { key: TemplateKey; variant: TemplateVariant; category: TemplateCa
   { key: "owner_daily_digest", variant: "standard", category: "utility", bodies: OWNER_DAILY_DIGEST, version: 2 },
   { key: "wallet_expiry", variant: "standard", category: "marketing", bodies: WALLET_EXPIRY },
   { key: "owner_evening_summary", variant: "standard", category: "utility", bodies: OWNER_EVENING_SUMMARY },
+  { key: "owner_monthly_report", variant: "standard", category: "utility", bodies: OWNER_MONTHLY_REPORT },
 ];
 
 export const DEFAULT_TEMPLATES: TemplateDefinition[] = GROUPS.flatMap((group) =>
@@ -368,4 +395,5 @@ export const TEMPLATE_KEY_LABELS: Record<TemplateKey, string> = {
   owner_daily_digest: "Owner daily digest",
   wallet_expiry: "Wallet cashback expiry",
   owner_evening_summary: "Owner evening summary",
+  owner_monthly_report: "Owner monthly report",
 };

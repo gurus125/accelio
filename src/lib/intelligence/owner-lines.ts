@@ -57,3 +57,32 @@ export function unusualAlertLine(alert: { kind: "low_cash" | "high_discount" | "
   if (language === "hinglish") return `⚠️ Dhyan dein: ${what.hinglish}. Details app mein (Insights).`;
   return `⚠️ Worth a look: ${alert.text}`;
 }
+
+/** The evening line for a money-leak alert (owner only). */
+export function leakAlertLine(alert: { staff: string; kind: "high_discount" | "many_fixes" | "big_discounts" }, language: OwnerLanguage): string {
+  const s = alert.staff;
+  const what = {
+    high_discount: {
+      en: `${s} gave much more discount than usual this week`,
+      hi: `${s} ने इस हफ़्ते आम से बहुत ज़्यादा छूट दी`,
+      bn: `${s} এই সপ্তাহে সাধারণের চেয়ে অনেক বেশি ছাড় দিয়েছেন`,
+      hinglish: `${s} ne is hafte aam se bahut zyada discount diya`,
+    },
+    many_fixes: {
+      en: `several of ${s}'s bills were fixed (cancelled) this week`,
+      hi: `इस हफ़्ते ${s} के कई बिल बदले (रद्द) गए`,
+      bn: `এই সপ্তাহে ${s}-এর কয়েকটা বিল বাতিল করা হয়েছে`,
+      hinglish: `is hafte ${s} ke kai bill cancel kiye gaye`,
+    },
+    big_discounts: {
+      en: `many of ${s}'s bills had 30% or more off this week`,
+      hi: `इस हफ़्ते ${s} के कई बिलों पर 30% या ज़्यादा छूट थी`,
+      bn: `এই সপ্তাহে ${s}-এর অনেক বিলে 30% বা তার বেশি ছাড় ছিল`,
+      hinglish: `is hafte ${s} ke kai bills par 30% ya zyada discount tha`,
+    },
+  }[alert.kind];
+  if (language === "hi") return `⚠️ ध्यान दें: ${what.hi}। विवरण ऐप में (Insights)।`;
+  if (language === "bn") return `⚠️ খেয়াল করুন: ${what.bn}। বিস্তারিত অ্যাপে (Insights)।`;
+  if (language === "hinglish") return `⚠️ Dhyan dein: ${what.hinglish}. Details app mein (Insights).`;
+  return `⚠️ Worth a look: ${what.en}. Details in the app (Insights).`;
+}

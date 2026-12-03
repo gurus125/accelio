@@ -171,5 +171,14 @@ Step 3: easiest
 - [x] Migration 0043: invoices/credit notes closed to anonymous users and checked against the bill; reports never anonymous; packages need a paid line; no cashback above the bill; bills only via create_bill/void_bill; customer stamps/STOP guarded; events/messages tied to their customer's business; WhatsApp connection written only by the server.
 - [x] Paid plan taken from Razorpay's subscription, one-time use; failed Razorpay events retried; JOIN welcome limits; STOP ordering; safe sign-in redirect; CSV formula guard; no double WhatsApp bill / owner digest / feedback reply.
 
+### Smart business and customer intelligence (founder, 3 Dec 2026: "build all seven")
+- [x] Monthly proof report: page (printable, any month) + WhatsApp on the 1st (new utility template `owner_monthly_report`).
+- [ ] Win-back ladder for lost regulars (3 tries, then stop; measured against the hold-back group).
+- [x] Busy-hours map: quiet slots to fill, quietest day for staff off.
+- [x] Money leaks per staff (owner only): discounts, fixed bills, 30%+ off bills vs their usual.
+- [ ] Family on one number: several people on one phone, each with their own history and reminders.
+- [x] Monthly target: Settings, home screen, Insights, evening WhatsApp.
+- [ ] Why customers are unhappy: low-rating comments grouped into reasons (en/hi/bn keywords, no AI chatbot).
+
 ### Later (do not start without founder approval)
 Register photo import (AI vision), referrals, birthdays, season campaigns, booking link, direct billing-software integrations.

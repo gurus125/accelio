@@ -127,6 +127,10 @@ export const UI_TRANSLATIONS: Record<string, Pair> = {
   "Staff scorecard": { hi: "स्टाफ रिपोर्ट", bn: "স্টাফ রিপোর্ট" },
   "Your services": { hi: "आपकी सर्विस", bn: "আপনার সার্ভিস" },
   "Worth a look": { hi: "ध्यान दें", bn: "খেয়াল করুন" },
+  "Busy hours": { hi: "भीड़ के घंटे", bn: "ভিড়ের সময়" },
+  "Money leaks": { hi: "पैसे का रिसाव", bn: "টাকার ফাঁক" },
+  "Monthly target": { hi: "महीने का टारगेट", bn: "মাসের টার্গেট" },
+  "Monthly report": { hi: "मासिक रिपोर्ट", bn: "মাসিক রিপোর্ট" },
   "Ask Accelio": { hi: "Accelio से पूछें", bn: "Accelio-কে জিজ্ঞেস করুন" },
 
   Help: { hi: "मदद", bn: "সাহায্য" },

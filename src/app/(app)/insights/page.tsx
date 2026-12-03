@@ -22,6 +22,12 @@ import type { BusinessInsight } from "@/lib/intelligence/business";
 import { ComingUpCard } from "@/components/insights/coming-up-card";
 import { upcomingMoments } from "@/lib/intelligence/seasons";
 import { businessDateKey, getBusinessTimeZone } from "@/lib/dates";
+import { BusyHoursCard, MoneyLeaksCard, MonthlyReportLinkCard, TargetCard } from "@/components/insights/smart-owner-cards";
+import { loadBusyHours, loadMoneyLeaks, loadTargetPace } from "@/lib/intelligence/smart-owner-queries";
+import { addMonths, monthLabel, monthOf } from "@/lib/intelligence/monthly";
+import type { BusyHours } from "@/lib/intelligence/busy-hours";
+import type { MoneyLeaks } from "@/lib/intelligence/money-leaks";
+import type { TargetPace } from "@/lib/intelligence/monthly";
 
 export const dynamic = "force-dynamic";
 
@@ -45,9 +51,18 @@ export default async function InsightsPage() {
   let history: InsightSnapshotRow[] = [];
   let allowance: AllowancePlan | null = null;
   let alerts: UnusualAlert[] = [];
+  let busy: BusyHours | null = null;
+  let leaks: MoneyLeaks | null = null;
+  let pace: TargetPace | null = null;
   try {
-    insight = await getBusinessInsight(membership.business);
-    alerts = await loadUnusualAlerts(membership.business).catch(() => []);
+    const business = membership.business;
+    [insight, alerts, busy, leaks, pace] = await Promise.all([
+      getBusinessInsight(business),
+      loadUnusualAlerts(business).catch(() => []),
+      loadBusyHours(business).catch(() => null),
+      loadMoneyLeaks(business).catch(() => null),
+      loadTargetPace(business).catch(() => null),
+    ]);
     const remaining = await getRemainingWhatsAppMessageQuota(membership.business.id).catch(() => null);
     if (remaining != null && Number.isFinite(remaining)) {
       const todayKey = businessDateKey(new Date(), getBusinessTimeZone(membership.business));
@@ -68,6 +83,8 @@ export default async function InsightsPage() {
   }
 
   const today = businessDateKey(new Date(), getBusinessTimeZone(membership.business));
+  // Early in the month, the report people want is last month's.
+  const reportMonth = Number(today.slice(8, 10)) <= 5 ? addMonths(monthOf(today), -1) : monthOf(today);
   const moments = upcomingMoments(today, membership.business.salon_type ?? null, 60);
 
   return (
@@ -84,6 +101,9 @@ export default async function InsightsPage() {
         ) : (
           <>
             <UnusualAlertsCard alerts={alerts} />
+            <MoneyLeaksCard leaks={leaks} />
+            <TargetCard pace={pace} />
+            <MonthlyReportLinkCard month={reportMonth} label={monthLabel(reportMonth)} />
             <HealthCard
               health={weeklyHealth({
                 daily: insight.daily,
@@ -94,6 +114,7 @@ export default async function InsightsPage() {
             />
             <AskBox />
             <ForecastCard forecast={forecast({ customers: insight.customers, daily: insight.daily, today, perStaff: insight.perStaff })} />
+            {busy && <BusyHoursCard busy={busy} />}
             <InsightsBody insight={insight} />
             <StaffScorecard staff={insight.staff} />
             <ServiceInsightsCard trends={insight.serviceTrends} />

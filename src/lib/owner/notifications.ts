@@ -39,7 +39,9 @@ import { assignDueGroups, markReminderSent } from "@/lib/proof/assignments";
 import { MAX_REMINDERS_PER_DIGEST, formatAmount, ownerFirstName, ownerSlotAt, sumEstimated, type DueCustomer } from "./digest";
 import { loadBusinessInsight } from "@/lib/intelligence/queries";
 import { pickForDay, pickReminders } from "@/lib/intelligence/reminders";
-import { eveningInsightLine, unusualAlertLine } from "@/lib/intelligence/owner-lines";
+import { eveningInsightLine, leakAlertLine, unusualAlertLine } from "@/lib/intelligence/owner-lines";
+import { loadMoneyLeaks, loadMonthlyReport, loadTargetPace } from "@/lib/intelligence/smart-owner-queries";
+import { addMonths, monthName, monthOf, recoveredText, targetLine } from "@/lib/intelligence/monthly";
 import { loadUnusualAlerts } from "@/lib/intelligence/owner-queries";
 import type { BusinessRow, CustomerRow, OwnerNotificationRow } from "@/types/database";
 import { remindersPausedForStaleData } from "@/lib/marketing-mode/server";
@@ -251,6 +253,39 @@ async function runEveningSummary(business: BusinessRow, supabase: SupabaseClient
   if (result.ok) await sendEveningInsight(business, supabase, now, day);
 }
 
+/** The monthly proof report on the owner's WhatsApp (utility template). */
+async function runMonthlyReport(business: BusinessRow, supabase: SupabaseClient, now: Date, month: string, summary: OwnerRunSummary) {
+  const report = await loadMonthlyReport(business, month, null, supabase, now);
+  const localDate = `${month}-01`;
+  if (!report || report.bills.value === 0) {
+    await recordNotification(supabase, { business_id: business.id, kind: "monthly_report", local_date: localDate, status: "skipped", detail: "No bills last month." });
+    summary.skipped++;
+    return;
+  }
+  const claimId = await claimNotification(supabase, { business_id: business.id, kind: "monthly_report", local_date: localDate });
+  if (!claimId) return;
+  const language = businessTemplateLanguage(business);
+  const result = await sendToOwner(
+    business,
+    supabase,
+    "owner_monthly_report",
+    {
+      month_name: monthName(month, language),
+      sales_amount: formatAmount(report.sales.value),
+      new_count: String(report.newCustomers.value),
+      recovered_text: recoveredText(report.recovered.amount, report.recovered.confidence, language),
+    },
+    now
+  );
+  await finishNotification(supabase, claimId, {
+    status: result.ok ? "sent" : "failed",
+    detail: result.ok ? JSON.stringify({ sales: report.sales.value, recovered: report.recovered.amount }) : result.error,
+    provider_message_id: result.ok ? result.providerMessageId : null,
+  });
+  if (result.ok) summary.summariesSent++;
+  else summary.failed++;
+}
+
 /**
  * Accelio Intelligence: one useful line after the evening summary
  * ("3 regulars are slipping away: Ananya, Rohit…"). Free text, so WhatsApp
@@ -267,7 +302,18 @@ async function sendEveningInsight(business: BusinessRow, supabase: SupabaseClien
     const line = eveningInsightLine(insight, language, tomorrow);
     // Owner-only: today's unusual cash / discounts, compared with the same weekday.
     const alerts = (await loadUnusualAlerts(business, supabase, now).catch(() => [])).filter((a) => a.date === day);
-    const body = [line, ...alerts.slice(0, 2).map((a) => unusualAlertLine(a, language))].filter(Boolean).join("\n");
+    // Monthly target pace, every evening when a target is set.
+    const pace = await loadTargetPace(business, supabase, now).catch(() => null);
+    // Money leaks per staff: once a week (Monday evening), so it doesn't repeat daily.
+    const leaks = tomorrow === 2 ? await loadMoneyLeaks(business, supabase, now).catch(() => null) : null;
+    const body = [
+      line,
+      pace ? targetLine(pace, language) : null,
+      ...alerts.slice(0, 2).map((a) => unusualAlertLine(a, language)),
+      ...(leaks?.alerts ?? []).slice(0, 2).map((a) => leakAlertLine(a, language)),
+    ]
+      .filter(Boolean)
+      .join("\n");
     const connection = await getActiveWhatsAppConnection(business.id, supabase);
     const ownerTo = business.phone ? normalizePhoneForWhatsApp(business.phone) : null;
     if (body && connection && ownerTo && isWhatsAppEnvConfigured) {
@@ -437,6 +483,16 @@ export async function runOwnerNotifications(admin: SupabaseClient, now: Date = n
       }
       if (slot === "evening_summary" && business.owner_summary_enabled !== false && !(await alreadyHandled(admin, business.id, slot, day))) {
         await runEveningSummary(business, admin, now, day, summary);
+      }
+      // 3. Monthly report: last month's, in the morning window of the 1st–3rd.
+      const reportMonth = addMonths(monthOf(day), -1);
+      if (
+        slot === "morning_digest" &&
+        Number(day.slice(8, 10)) <= 3 &&
+        business.owner_summary_enabled !== false &&
+        !(await alreadyHandled(admin, business.id, "monthly_report", `${reportMonth}-01`))
+      ) {
+        await runMonthlyReport(business, admin, now, reportMonth, summary);
       }
     } catch (err) {
       summary.failed++;
