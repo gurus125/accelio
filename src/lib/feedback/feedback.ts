@@ -10,6 +10,8 @@
  *    3 → a simple thank you.
  */
 
+import { reasonWords } from "./reasons";
+
 export const FEEDBACK_COOLDOWN_DAYS = 30;
 /** A rating reply counts if it arrives within this many days of the request. */
 export const FEEDBACK_REPLY_DAYS = 7;
@@ -89,7 +91,8 @@ export function thanksText(lang: Lang): string {
 
 /** To the owner, in English (they read the app in English or set otherwise). */
 export function lowRatingAlertText(customerName: string, phone: string, rating: number, comment: string | null): string {
-  return `⚠️ ${customerName} rated their visit ${rating}/5${comment ? `: "${comment.slice(0, 200)}"` : ""}. A quick call today can save this customer: ${phone}`;
+  const about = reasonWords(comment);
+  return `⚠️ ${customerName} rated their visit ${rating}/5${comment ? `: "${comment.slice(0, 200)}"` : ""}.${about ? ` About: ${about}.` : ""} A quick call today can save this customer: ${phone}`;
 }
 
 export interface FeedbackRowLite {
