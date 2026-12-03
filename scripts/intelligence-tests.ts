@@ -369,9 +369,16 @@ test("counter pairs respect who the customer is and the price list", () => {
 // NOW is Sunday 29 Nov 2026. 32, 60, 88, 116 days ago were Wednesdays.
 const WEDNESDAYS = [32, 60, 88, 116];
 
+/** A distinct, valid mobile per test customer (people on one number are one family). */
+function phoneFor(id: string): string {
+  let h = 7;
+  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) % 100000000;
+  return `+9198${String(h).padStart(8, "0")}`;
+}
+
 function insightFor(id: string, agos: number[], amount: number, extra: Partial<IntelCustomer> = {}) {
   return analyzeCustomer({
-    customer: customer(id, { phone: "+919830012345", ...extra }),
+    customer: customer(id, { phone: phoneFor(id), ...extra }),
     visits: agos.map((a) => visit(id, a, "Haircut", amount)),
     ctx,
     learned: new Map(),

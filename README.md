@@ -379,6 +379,14 @@ The public homepage (`src/app/page.tsx`, sections in `src/components/marketing/h
 
 All numbers are aggregated in SQL (`period_summary`, `bill_hour_counts`, `staff_day_money`), so a busy salon never hits the 1,000-row limit. `period_summary` and `staff_day_money` are owner only; none of them can be called without signing in.
 
+## Smart customers (migration 0045)
+
+| Feature | Where | How it works |
+|---|---|---|
+| **Win-back ladder** | Morning digest (owner approves); Insights → Win-back; a line on each customer's page | Each absence (time since the last visit) gets at most 3 tries: the normal reminder, then 14+ days later a small offer (the learned smallest discount, default 10%), then 21+ days later a last offer that says it's the last. Then no more reminders or slow-day offers until they visit again. Regulars (3+ visits) who look "lost" (up to a year away) get the ladder too. Automations only ever send step 1; offers go out only from the owner's digest. Recorded as `win_back_offer` / `win_back_last`; the hold-back group still applies, so the money-back report measures it. No migration needed. |
+| **Family on one number** | Counter (customer card → family names, "+ Family member"); customer page | `customers.family_of` points to the number's main customer. Each person has their own visits, rhythm, reminders, wallet, stamps and packages; phone and WhatsApp consent / STOP always follow the main customer (database triggers). Phone lookups (WhatsApp replies, JOIN, imports, uploads, leads, new customer at the counter) match the main customer only. At most one reminder per phone a day, and the 7-day gap and feedback questions are per phone. A feedback reply from the number counts for whoever was asked. The duplicate-phone report ignores families. A main customer with family can't be deleted until the family members are. |
+| **Why customers are unhappy** | Reports → Feedback; owner's low-rating WhatsApp | Comments on ratings of 3 or lower are grouped into waiting time, price, staff behaviour, result, cleanliness or something else, by keywords in English, Hinglish, Hindi and Bengali (no AI). Shows counts, the latest comments behind each, and what helps. The low-rating alert to the owner adds "About: waiting time". |
+
 ## Security rules (migration 0043)
 
 What the database and server now enforce, whatever a browser sends:
