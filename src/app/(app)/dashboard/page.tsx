@@ -12,6 +12,8 @@ import { isSupabaseConfigured } from "@/lib/config";
 import { getBusinessForCurrentUser, getCurrentRole } from "@/lib/business/queries";
 import { createClient } from "@/lib/supabase/server";
 import { OwnerDigestCard, type TodaysDigest } from "@/components/owner/owner-digest-card";
+import { TargetCard } from "@/components/insights/smart-owner-cards";
+import { loadTargetPace } from "@/lib/intelligence/smart-owner-queries";
 import type { OwnerNotificationRow } from "@/types/database";
 import { opportunityFromInsight } from "@/lib/opportunities/calculate";
 import { getDailyRecommendations } from "@/lib/recommendations/dailyRecommendations";
@@ -94,6 +96,7 @@ export default async function DashboardPage() {
           .maybeSingle()
           .then((r) => r.data as OwnerNotificationRow | null)
       : Promise.resolve(null),
+    isOwnerRole ? loadTargetPace(business).catch(() => null) : Promise.resolve(null),
   ]);
   const insight = await getBusinessInsight(business).catch(() => null);
   const [dailyRecommendations, leads, automationsSummary, todayReport] = await Promise.all([
@@ -125,7 +128,7 @@ export default async function DashboardPage() {
 
   // Milestone 5 — today's morning digest (owners only).
   let todaysDigest: TodaysDigest | null = null;
-  const [alerts, freeMonth, setupState, digestRow] = await ownerExtras;
+  const [alerts, freeMonth, setupState, digestRow, targetPace] = await ownerExtras;
   const lastVisitAt = await visitDataAt;
   const setupSteps = setupState ? gettingStartedSteps(setupState) : [];
   if (role === "owner") {
@@ -187,6 +190,7 @@ export default async function DashboardPage() {
           }}
         />
         {role === "owner" && <OwnerDigestCard digest={todaysDigest} />}
+        {role === "owner" && targetPace && <TargetCard pace={targetPace} compact />}
         {/* Phase 12 — the dashboard's primary action area: "here's what
             you should do today," ranked from the same Phase 6 opportunity
             engine the rest of the app already uses, filtered down to what's

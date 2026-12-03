@@ -1,7 +1,7 @@
 import { DemoSalonCard } from "@/components/settings/demo-salon-card";
 import { ScreenLanguageCard } from "@/components/settings/screen-language-card";
 import { isScreenLanguage } from "@/lib/i18n/ui-labels";
-import { FileText, Gift, Landmark, QrCode, Star, Package as PackageIcon, Store as StoreIcon, ScanLine, Scissors, Store, MessageCircle, Database, Bell, CreditCard, Server, UserCircle, Wrench, Globe, Zap, CalendarClock } from "lucide-react";
+import { FileText, Gift, Landmark, QrCode, Star, Package as PackageIcon, Store as StoreIcon, ScanLine, Scissors, Store, MessageCircle, Database, Bell, CreditCard, Server, UserCircle, Wrench, Globe, Zap, CalendarClock, Target } from "lucide-react";
 import { headers } from "next/headers";
 import { TopBar } from "@/components/layout/topbar";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -21,6 +21,9 @@ import { listServices, listStaff } from "@/lib/counter/queries";
 import { ServicesCard } from "@/components/settings/services-card";
 import { GstCard } from "@/components/settings/gst-card";
 import { UpiCard } from "@/components/settings/upi-card";
+import { TargetSettingCard } from "@/components/settings/target-card";
+import { loadLastMonthSales, monthlyTarget } from "@/lib/intelligence/smart-owner-queries";
+import { suggestedTarget } from "@/lib/intelligence/monthly";
 import { FeedbackCard } from "@/components/settings/feedback-card";
 import { BillingModeCard } from "@/components/settings/billing-mode-card";
 import { PackagesCard } from "@/components/settings/packages-card";
@@ -74,6 +77,7 @@ export default async function SettingsPage() {
     staff,
     customerCount,
     billingSnapshot,
+    lastMonthSales,
   ] = await Promise.all([
     live ? getWhatsAppConnection(id) : null,
     live ? ensureWidgetForBusiness(id) : null,
@@ -92,6 +96,7 @@ export default async function SettingsPage() {
           .then((r) => r.count ?? 0)
       : 0,
     live ? getBillingSnapshotForBusiness(id).catch(() => null) : null,
+    live && business ? loadLastMonthSales(business).catch(() => null) : null,
   ]);
   const packages = live ? await listPackages(id, true) : [];
   const activeAutomationCount = automations.filter((a) => a.status === "active").length;
@@ -315,6 +320,23 @@ export default async function SettingsPage() {
                   minRating: Number(business.review_min_rating ?? 4),
                 }}
               />
+            </CardContent>
+          </Card>
+        )}
+
+        {isSupabaseConfigured && business && (
+          <Card id="target">
+            <CardHeader className="flex-row items-center gap-3 space-y-0">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
+                <Target className="h-4 w-4" />
+              </div>
+              <div>
+                <CardTitle>Monthly target</CardTitle>
+                <CardDescription>Set a sales goal and see each day what it takes to reach it.</CardDescription>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <TargetSettingCard initial={monthlyTarget(business)} suggested={suggestedTarget(lastMonthSales)} />
             </CardContent>
           </Card>
         )}
