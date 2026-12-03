@@ -125,6 +125,9 @@ const VARIABLE_LABELS: Record<TemplateVariable, string> = {
   sales_amount: "sales amount",
   returned_count: "returned customers",
   returned_amount: "returned amount",
+  month_name: "month",
+  new_count: "new customers",
+  recovered_text: "₹ brought back",
 };
 
 export function planWhatsAppSend(input: PlanInput): SendPlan {

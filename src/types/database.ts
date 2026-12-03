@@ -80,6 +80,8 @@ export interface BusinessRow {
   review_min_rating?: number;
   /** 0041: "accelio" (bills in Accelio) or "external" (own billing software; marketing mode). */
   billing_mode?: string | null;
+  /** 0044 — owner's monthly sales target in ₹ (optional). */
+  monthly_target?: number | string | null;
   created_at: string;
   updated_at: string;
 }
@@ -450,7 +452,7 @@ export interface BillItemRow {
 export interface OwnerNotificationRow {
   id: string;
   business_id: string;
-  kind: "morning_digest" | "evening_summary";
+  kind: "morning_digest" | "evening_summary" | "monthly_report";
   local_date: string;
   /** "sending": claimed by a cron tick that is sending it right now (0043). */
   status: "sending" | "sent" | "skipped" | "failed";

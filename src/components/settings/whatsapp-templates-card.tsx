@@ -42,6 +42,9 @@ const VARIABLE_LABELS: Record<TemplateVariable, string> = {
   sales_amount: "sales ₹",
   returned_count: "customers who returned",
   returned_amount: "₹ from returned customers",
+  month_name: "Month",
+  new_count: "New customers",
+  recovered_text: "₹ brought back by reminders",
 };
 
 const STATUS_BADGE: Record<TemplateStatus, { label: string; variant: "success" | "warning" | "danger" | "muted" }> = {
