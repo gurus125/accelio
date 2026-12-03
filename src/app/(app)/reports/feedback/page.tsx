@@ -7,6 +7,8 @@ import { getCurrentMembership } from "@/lib/business/queries";
 import { createClient } from "@/lib/supabase/server";
 import { fetchAllPages } from "@/lib/supabase/paginate";
 import { LOW_RATING, summarizeFeedback } from "@/lib/feedback/feedback";
+import { summarizeReasons } from "@/lib/feedback/reasons";
+import { T } from "@/components/i18n/screen-language";
 import { formatPhone } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -48,6 +50,7 @@ export default async function FeedbackReportPage() {
       .then((r) => ({ data: r.data as Row[] | null, error: r.error }))
   ).catch(() => [] as Row[]);
   const s = summarizeFeedback(rows);
+  const reasons = summarizeReasons(rows);
   const person = (r: Row) => (Array.isArray(r.customers) ? r.customers[0] : r.customers) ?? { name: "Customer", phone: "" };
   const rated = rows.filter((r) => r.rating != null).slice(0, 60);
   const maxBar = Math.max(1, ...s.distribution);
@@ -95,6 +98,52 @@ export default async function FeedbackReportPage() {
                   <span className="w-8 shrink-0 text-right text-muted-foreground">{s.distribution[n - 1]}</span>
                 </div>
               ))}
+            </CardContent>
+          </Card>
+        )}
+
+        {reasons.unhappy > 0 && (
+          <Card id="reasons">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">
+                <T>Why customers are unhappy</T>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3 text-sm">
+              {reasons.headline && <p className="font-medium">{reasons.headline}</p>}
+              {reasons.groups.length === 0 ? (
+                <p className="text-muted-foreground">
+                  {reasons.unhappy} rated 3 or lower but didn&apos;t write why. A quick call usually tells you.
+                </p>
+              ) : (
+                <ul className="space-y-3">
+                  {reasons.groups.map((g) => (
+                    <li key={g.reason} className="rounded-lg border border-border p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="font-semibold">{g.label}</p>
+                        <p className="shrink-0 text-muted-foreground">
+                          {g.count} · {g.share}%
+                        </p>
+                      </div>
+                      <div className="mt-1 h-2 rounded-full bg-muted">
+                        <div className="h-2 rounded-full bg-danger-500" style={{ width: `${g.share}%` }} />
+                      </div>
+                      {g.examples.map((e) => (
+                        <p key={e} className="mt-1.5 text-muted-foreground">
+                          &ldquo;{e}&rdquo;
+                        </p>
+                      ))}
+                      <p className="mt-2 text-xs text-brand-700">What helps: {g.tip}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <details className="text-xs text-muted-foreground">
+                <summary className="cursor-pointer font-medium text-brand-700">Why?</summary>
+                <p className="mt-1">
+                  Comments on ratings of 3 or lower ({reasons.withComment} of {reasons.unhappy} wrote one) are grouped by words in English, Hindi, Hinglish and Bengali (e.g. &ldquo;wait&rdquo;, &ldquo;mehenga&rdquo;, &ldquo;देर&rdquo;, &ldquo;নোংরা&rdquo;). A comment can count for more than one reason. No AI: you can read every comment behind each number.
+                </p>
+              </details>
             </CardContent>
           </Card>
         )}

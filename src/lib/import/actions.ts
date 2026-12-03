@@ -117,6 +117,7 @@ export async function importCustomerBatch(
       .from("customers")
       .select("phone")
       .eq("business_id", business.id)
+      .is("family_of", null)
       .in("phone", phoneChunk);
     if (existingError) {
       return { error: existingError.message, insertedCount: 0, failed: [] };

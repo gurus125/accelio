@@ -87,6 +87,8 @@ export async function runFeedbackRequests(admin: SupabaseClient, now: Date = new
       if (!lastAsked.has(r.customer_id) || lastAsked.get(r.customer_id)! < r.requested_at) lastAsked.set(r.customer_id, r.requested_at);
     }
 
+    // Family members share a number (0045): one feedback question per phone per run.
+    const phonesAsked = new Set<string>();
     for (const bill of bills) {
       if (billsAsked.has(bill.id) || askedRecently(lastAsked.get(bill.customer_id), now)) {
         summary.skipped++;
@@ -94,7 +96,7 @@ export async function runFeedbackRequests(admin: SupabaseClient, now: Date = new
       }
       const { data: c } = await admin.from("customers").select("*").eq("id", bill.customer_id).maybeSingle();
       const customer = c as CustomerRow | null;
-      if (!customer || !canMessageCustomer(customer)) {
+      if (!customer || !canMessageCustomer(customer) || phonesAsked.has(customer.phone)) {
         summary.skipped++;
         continue;
       }
@@ -109,6 +111,7 @@ export async function runFeedbackRequests(admin: SupabaseClient, now: Date = new
         continue;
       }
       lastAsked.set(customer.id, now.toISOString());
+      phonesAsked.add(customer.phone);
       const plan = await prepareWhatsAppSend({
         business,
         recipient: { customerId: customer.id, name: customer.name },
@@ -142,11 +145,15 @@ export async function handleFeedbackReply(
   const parsed = parseFeedbackReply(text);
   if (!parsed) return "ignored";
   const since = new Date(new Date(receivedAt).getTime() - FEEDBACK_REPLY_DAYS * 86_400_000).toISOString();
+  // The reply comes from the number's main customer; the request may have
+  // been for a family member on the same number (0045).
+  const { data: familyRows } = await admin.from("customers").select("id").eq("business_id", business.id).eq("family_of", customerId).limit(20);
+  const familyIds = [customerId, ...((familyRows ?? []) as { id: string }[]).map((r) => r.id)];
   const { data: open } = await admin
     .from("customer_feedback")
-    .select("id")
+    .select("id, customer_id")
     .eq("business_id", business.id)
-    .eq("customer_id", customerId)
+    .in("customer_id", familyIds)
     .is("rating", null)
     .gte("requested_at", since)
     .order("requested_at", { ascending: false })
@@ -164,7 +171,8 @@ export async function handleFeedbackReply(
     .select("id");
   if (!claimed || claimed.length === 0) return "ignored";
 
-  const { data: c } = await admin.from("customers").select("*").eq("id", customerId).maybeSingle();
+  const ratedCustomerId = (open as { customer_id: string }).customer_id ?? customerId;
+  const { data: c } = await admin.from("customers").select("*").eq("id", ratedCustomerId).maybeSingle();
   const customer = c as CustomerRow | null;
   if (!customer) return "stored";
   const reviewUrl = isValidReviewUrl(business.google_review_url) ? (business.google_review_url as string) : null;

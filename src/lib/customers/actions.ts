@@ -147,7 +147,11 @@ export async function deleteCustomer(customerId: string): Promise<{ error?: stri
     .eq("id", customerId)
     .eq("business_id", business.id);
 
-  if (error) return { error: error.message };
+  if (error) {
+    // 0045: the main customer on a number can't go while family members still use it.
+    if (error.code === "23503" && error.message.includes("family_of")) return { error: "Family members still use this number. Delete them first (open each one from this customer's page)." };
+    return { error: error.message };
+  }
 
   revalidatePath("/customers");
   revalidatePath("/dashboard");

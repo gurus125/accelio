@@ -32,6 +32,11 @@ import { getCustomerAnalyticsSummary } from "@/lib/analytics/customers";
 import { REACTIVATION_ATTRIBUTION_DAYS } from "@/lib/analytics/reactivation";
 import { isEligibleToday } from "@/lib/recommendations/filters";
 import { deriveOutreachContextFromTimeline } from "@/lib/recommendations/utils";
+import { LADDER_MESSAGE_TYPES, ladderLabel, ladderState } from "@/lib/intelligence/win-back";
+import { CustomerFamily } from "@/components/customers/customer-family";
+import { familyOf, type FamilyPerson } from "@/lib/customers/family";
+import { requiresGender } from "@/lib/counter/presets";
+import { createClient } from "@/lib/supabase/server";
 import { listCampaignActivityForCustomer } from "@/lib/campaigns/queries";
 import type { CampaignRecipientStatus } from "@/lib/campaigns/types";
 import { normalizePhoneForWhatsApp } from "@/lib/whatsapp/phone";
@@ -112,6 +117,22 @@ export default async function CustomerProfilePage({ params }: { params: { id: st
     listBillsForCustomer(business.id, customer.id),
   ]);
   const stats = computeCustomerStats(events);
+  // 0045: others on the same number.
+  const { data: sameNumber } = await createClient()
+    .from("customers")
+    .select("id, name, family_of")
+    .eq("business_id", business.id)
+    .eq("phone", customer.phone)
+    .limit(20);
+  const family = familyOf({ id: customer.id, name: customer.name, family_of: customer.family_of ?? null }, (sameNumber ?? []) as FamilyPerson[]);
+  // Win-back ladder: reminder / offer tries since their last visit.
+  const winBack = ladderState(
+    timeline
+      .filter((e) => e.direction === "outbound" && (LADDER_MESSAGE_TYPES as readonly string[]).includes(e.message.opportunity_type ?? "") && ["sent", "delivered", "read"].includes(e.message.status) && e.message.sent_at)
+      .map((e) => (e.direction === "outbound" ? (e.message.sent_at as string) : "")),
+    stats.lastVisitAt ?? null,
+    new Date()
+  );
   const opportunity = customerInsight ? opportunityFromInsight(customerInsight) : null;
   // Phase 12 — "Recommended today" indicator, reusing the exact same
   // eligibility rule `lib/recommendations` applies on the dashboard (no
@@ -171,9 +192,19 @@ export default async function CustomerProfilePage({ params }: { params: { id: st
                     <Badge variant="warning">WhatsApp: no consent yet</Badge>
                   )}
                 </div>
-                <p className="mt-0.5 text-sm text-muted-foreground">{formatPhone(customer.phone)}</p>
+                <p className="mt-0.5 text-sm text-muted-foreground">
+                  {formatPhone(customer.phone)}
+                  {customer.family_of ? " · shares this number" : ""}
+                </p>
               </div>
             </div>
+          </div>
+          <div className="mt-3">
+            <CustomerFamily
+              customerId={customer.id}
+              family={family.map((p) => ({ id: p.id, name: p.name, isMain: p.isMain }))}
+              needsGender={requiresGender(business.salon_type)}
+            />
           </div>
 
           <div className="mt-5 grid grid-cols-1 gap-3 border-t border-border pt-5 sm:grid-cols-3">
@@ -201,6 +232,12 @@ export default async function CustomerProfilePage({ params }: { params: { id: st
           </div>
           {customer.notes && (
             <p className="mt-4 border-t border-border pt-4 text-sm text-muted-foreground">{customer.notes}</p>
+          )}
+          {winBack && winBack.sent > 0 && (
+            <p className="mt-4 border-t border-border pt-4 text-sm">
+              <span className="font-medium">Win-back: </span>
+              {ladderLabel(winBack, (iso) => new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short" }))}
+            </p>
           )}
         </Card>
 

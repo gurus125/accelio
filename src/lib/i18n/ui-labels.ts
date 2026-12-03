@@ -131,6 +131,9 @@ export const UI_TRANSLATIONS: Record<string, Pair> = {
   "Money leaks": { hi: "पैसे का रिसाव", bn: "টাকার ফাঁক" },
   "Monthly target": { hi: "महीने का टारगेट", bn: "মাসের টার্গেট" },
   "Monthly report": { hi: "मासिक रिपोर्ट", bn: "মাসিক রিপোর্ট" },
+  "Why customers are unhappy": { hi: "ग्राहक नाराज़ क्यों हैं", bn: "গ্রাহকরা কেন অখুশি" },
+  "Win-back": { hi: "ग्राहक वापसी", bn: "গ্রাহক ফেরানো" },
+  "Family": { hi: "परिवार", bn: "পরিবার" },
   "Ask Accelio": { hi: "Accelio से पूछें", bn: "Accelio-কে জিজ্ঞেস করুন" },
 
   Help: { hi: "मदद", bn: "সাহায্য" },

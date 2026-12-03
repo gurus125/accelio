@@ -92,6 +92,7 @@ export async function convertLeadToCustomer(leadId: string): Promise<{ error?: s
     .select("id")
     .eq("business_id", business.id)
     .eq("phone", normalizedLeadPhone)
+    .is("family_of", null)
     .maybeSingle();
   if (customersError) return { error: customersError.message };
 

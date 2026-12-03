@@ -228,7 +228,7 @@ export async function createCounterCustomer(input: CounterNewCustomerInput): Pro
   if (requiresGender(business.salon_type) && !input.gender) return { error: "Choose the customer's gender." };
 
   const supabase = createClient();
-  const { data: existing } = await supabase.from("customers").select("id").eq("business_id", business.id).eq("phone", phone).maybeSingle();
+  const { data: existing } = await supabase.from("customers").select("id").eq("business_id", business.id).eq("phone", phone).is("family_of", null).maybeSingle();
   if (existing) return { customerId: existing.id as string, existed: true };
 
   try {

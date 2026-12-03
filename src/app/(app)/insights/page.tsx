@@ -22,7 +22,9 @@ import type { BusinessInsight } from "@/lib/intelligence/business";
 import { ComingUpCard } from "@/components/insights/coming-up-card";
 import { upcomingMoments } from "@/lib/intelligence/seasons";
 import { businessDateKey, getBusinessTimeZone } from "@/lib/dates";
-import { BusyHoursCard, MoneyLeaksCard, MonthlyReportLinkCard, TargetCard } from "@/components/insights/smart-owner-cards";
+import { BusyHoursCard, MoneyLeaksCard, MonthlyReportLinkCard, TargetCard, WinBackCard } from "@/components/insights/smart-owner-cards";
+import { loadWinBackSummary } from "@/lib/intelligence/win-back-queries";
+import type { WinBackSummary } from "@/lib/intelligence/win-back";
 import { loadBusyHours, loadMoneyLeaks, loadTargetPace } from "@/lib/intelligence/smart-owner-queries";
 import { addMonths, monthLabel, monthOf } from "@/lib/intelligence/monthly";
 import type { BusyHours } from "@/lib/intelligence/busy-hours";
@@ -54,6 +56,7 @@ export default async function InsightsPage() {
   let busy: BusyHours | null = null;
   let leaks: MoneyLeaks | null = null;
   let pace: TargetPace | null = null;
+  let winBack: WinBackSummary | null = null;
   try {
     const business = membership.business;
     [insight, alerts, busy, leaks, pace] = await Promise.all([
@@ -63,6 +66,7 @@ export default async function InsightsPage() {
       loadMoneyLeaks(business).catch(() => null),
       loadTargetPace(business).catch(() => null),
     ]);
+    winBack = insight ? await loadWinBackSummary(business.id, insight).catch(() => null) : null;
     const remaining = await getRemainingWhatsAppMessageQuota(membership.business.id).catch(() => null);
     if (remaining != null && Number.isFinite(remaining)) {
       const todayKey = businessDateKey(new Date(), getBusinessTimeZone(membership.business));
@@ -116,6 +120,7 @@ export default async function InsightsPage() {
             <ForecastCard forecast={forecast({ customers: insight.customers, daily: insight.daily, today, perStaff: insight.perStaff })} />
             {busy && <BusyHoursCard busy={busy} />}
             <InsightsBody insight={insight} />
+            <WinBackCard summary={winBack} />
             <StaffScorecard staff={insight.staff} />
             <ServiceInsightsCard trends={insight.serviceTrends} />
             <SignalsCards insight={insight} timeZone={getBusinessTimeZone(membership.business)} />
