@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { isSupabaseConfigured } from "@/lib/config";
-import { getBusinessForCurrentUser } from "@/lib/business/queries";
+import { getCurrentMembership } from "@/lib/business/queries";
 import { getCampaign } from "@/lib/campaigns/queries";
 import { sendCampaignMessages } from "@/lib/campaigns/send";
 
@@ -26,10 +26,15 @@ export async function POST(_request: Request, { params }: { params: { id: string
       return NextResponse.json({ ok: false, error: "This feature isn't available yet." }, { status: 503 });
     }
 
-    const business = await getBusinessForCurrentUser();
-    if (!business) {
+    const membership = await getCurrentMembership();
+    if (!membership) {
       return NextResponse.json({ ok: false, error: "Set up your business profile first." }, { status: 403 });
     }
+    // Offers go out only from the owner or a manager (0046), never counter staff.
+    if (membership.role !== "owner" && membership.role !== "manager") {
+      return NextResponse.json({ ok: false, error: "Only the owner or a manager can send offers." }, { status: 403 });
+    }
+    const business = membership.business;
 
     const campaign = await getCampaign(business.id, params.id);
     if (!campaign) {

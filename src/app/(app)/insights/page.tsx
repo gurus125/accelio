@@ -30,11 +30,13 @@ import { addMonths, monthLabel, monthOf } from "@/lib/intelligence/monthly";
 import type { BusyHours } from "@/lib/intelligence/busy-hours";
 import type { MoneyLeaks } from "@/lib/intelligence/money-leaks";
 import type { TargetPace } from "@/lib/intelligence/monthly";
+import { guardPage } from "@/lib/auth/page-guard";
 
 export const dynamic = "force-dynamic";
 
 /** Accelio Intelligence for the owner: who to remind, who is slipping, what the salon's data says. */
 export default async function InsightsPage() {
+  await guardPage("/insights");
   if (!isSupabaseConfigured) {
     return (
       <>
@@ -126,6 +128,23 @@ export default async function InsightsPage() {
             <SignalsCards insight={insight} timeZone={getBusinessTimeZone(membership.business)} />
             <LearningCard learning={insight.learning} allowance={allowance} />
             <EngineHealthCard snapshot={snapshot} history={history} />
+            <Card>
+              <CardContent className="flex flex-wrap items-center gap-x-6 gap-y-2 p-4 text-sm">
+                <span className="text-muted-foreground">More detail:</span>
+                <Link href="/analytics" className="inline-flex min-h-11 items-center font-semibold text-brand-700 hover:underline">
+                  Analytics
+                </Link>
+                <Link href="/activity" className="inline-flex min-h-11 items-center font-semibold text-brand-700 hover:underline">
+                  Message activity
+                </Link>
+                <Link href="/insights/data-check" className="inline-flex min-h-11 items-center font-semibold text-brand-700 hover:underline">
+                  Data check
+                </Link>
+                <Link href="/reports/gst" className="inline-flex min-h-11 items-center font-semibold text-brand-700 hover:underline">
+                  GST report
+                </Link>
+              </CardContent>
+            </Card>
           </>
         )}
       </div>

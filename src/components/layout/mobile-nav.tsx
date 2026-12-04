@@ -6,28 +6,24 @@ import { usePathname } from "next/navigation";
 import { MoreHorizontal, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { T } from "@/components/i18n/screen-language";
-import { NAV_ITEMS, SETTINGS_ITEM, TEAM_ITEM, BILLING_ITEM, simpleStaffItems } from "./nav-items";
+import { phoneNav } from "./nav-items";
 import type { BusinessMemberRole } from "@/types/database";
 
 interface MobileNavProps {
-  /** Phase 15 — hides owner-only items (e.g. Automations, Settings) for staff. */
+  /** owner / manager / staff: decides the tabs and the "More" sheet. */
   role?: BusinessMemberRole;
-  /** Staff with the simple menu on: Bill, Customers, Day report, Help as four big tabs, no "More". */
-  simpleMenu?: boolean;
+  /** Leads only show once the salon has some. */
+  hasLeads?: boolean;
 }
 
 /**
- * Phase 20 UX audit finding: the bottom nav only ever showed its first 4-5
- * items, with no way to reach the rest — on a phone there was previously no
- * path at all to Campaigns, Automations, Activity, Analytics, Team, or
- * Billing short of typing the URL. Fixed by keeping the same first 4
- * primary tabs and adding a "More" tab that opens a simple menu with
- * everything else, filtered by role the same way the desktop sidebar
- * already does.
+ * Phone menu: the person's main pages as bottom tabs (counter staff get
+ * three: Bill, Day report, Help, and no "More"), everything else in a
+ * "More" sheet grouped by department. Same pages as the desktop menu
+ * (src/lib/auth/page-access.ts).
  */
-export function MobileNav({ role, simpleMenu = false }: MobileNavProps) {
+export function MobileNav({ role, hasLeads = false }: MobileNavProps) {
   const pathname = usePathname();
-  const isOwner = role !== "staff";
   const [moreOpen, setMoreOpen] = React.useState(false);
 
   // The "More" sheet closes when a page opens, on Escape, and doesn't let the page scroll behind it.
@@ -43,14 +39,9 @@ export function MobileNav({ role, simpleMenu = false }: MobileNavProps) {
     };
   }, [moreOpen]);
 
-  const base = simpleMenu ? simpleStaffItems() : NAV_ITEMS.filter((item) => !("ownerOnly" in item && item.ownerOnly) || isOwner);
-  const primaryTabs = simpleMenu ? base : base.slice(0, 4);
-  const overflowNavItems = simpleMenu ? [] : base.slice(4);
-
-  const overflowItems = simpleMenu
-    ? []
-    : [...overflowNavItems, ...(role ? [TEAM_ITEM] : []), ...(isOwner ? [BILLING_ITEM, SETTINGS_ITEM] : [])];
-  const overflowHasActiveItem = overflowItems.some((item) => pathname.startsWith(item.href));
+  const { tabs: primaryTabs, more } = phoneNav(role, hasLeads);
+  const hasMore = more.length > 0;
+  const overflowHasActiveItem = more.some((g) => g.items.some((item) => pathname.startsWith(item.href)));
 
   return (
     <>
@@ -74,11 +65,11 @@ export function MobileNav({ role, simpleMenu = false }: MobileNavProps) {
               )}
             >
               <Icon className={cn("h-5 w-5 transition-transform duration-200", active && "scale-110")} />
-              {item.label}
+              <T>{item.label}</T>
             </Link>
           );
         })}
-        {!simpleMenu && (
+        {hasMore && (
         <button
           type="button"
           onClick={() => setMoreOpen((o) => !o)}
@@ -119,27 +110,36 @@ export function MobileNav({ role, simpleMenu = false }: MobileNavProps) {
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <div className="grid grid-cols-3 gap-3">
-              {overflowItems.map((item) => {
-                const active = pathname.startsWith(item.href);
-                const Icon = item.icon;
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={() => setMoreOpen(false)}
-                    className={cn(
-                      "flex min-h-[4.5rem] flex-col items-center justify-center gap-1.5 rounded-xl border p-3 text-center text-xs font-medium transition-all duration-150 active:scale-95",
-                      active ? "border-brand-500 bg-brand-50 text-brand-700" : "border-border text-muted-foreground hover:bg-muted hover:text-foreground"
-                    )}
-                  >
-                    <Icon className="h-5 w-5" />
-                    <span>
-                      <T>{item.label}</T>
-                    </span>
-                  </Link>
-                );
-              })}
+            <div className="space-y-4">
+              {more.map((group) => (
+                <div key={group.section}>
+                  <p className="pb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    <T>{group.label}</T>
+                  </p>
+                  <div className="grid grid-cols-3 gap-3">
+                    {group.items.map((item) => {
+                      const active = pathname.startsWith(item.href);
+                      const Icon = item.icon;
+                      return (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          onClick={() => setMoreOpen(false)}
+                          className={cn(
+                            "flex min-h-[4.5rem] flex-col items-center justify-center gap-1.5 rounded-xl border p-3 text-center text-xs font-medium transition-all duration-150 active:scale-95",
+                            active ? "border-brand-500 bg-brand-50 text-brand-700" : "border-border text-muted-foreground hover:bg-muted hover:text-foreground"
+                          )}
+                        >
+                          <Icon className="h-5 w-5" />
+                          <span>
+                            <T>{item.label}</T>
+                          </span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         </>

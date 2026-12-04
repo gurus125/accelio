@@ -4,6 +4,7 @@ import { MobileNav } from "@/components/layout/mobile-nav";
 import { isSupabaseConfigured } from "@/lib/config";
 import { BUSINESS } from "@/lib/mock-data";
 import { getAuthUser, getCurrentMembership } from "@/lib/business/queries";
+import { createClient } from "@/lib/supabase/server";
 import { BillingStatusBanner } from "@/components/billing/billing-status-banner";
 import type { BusinessMemberRole } from "@/types/database";
 import { ScreenLanguageProvider } from "@/components/i18n/screen-language";
@@ -25,7 +26,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   let businessId: string | undefined;
   let screenLanguage: ScreenLanguage = "en";
   let localFirst = false;
-  let staffSimpleMenu = true;
+  let hasLeads = false;
 
   if (isSupabaseConfigured) {
     const user = await getAuthUser();
@@ -46,7 +47,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       businessId = membership.business.id;
       if (isScreenLanguage(membership.business.screen_language)) screenLanguage = membership.business.screen_language;
       localFirst = membership.business.screen_language_first === true;
-      staffSimpleMenu = membership.business.staff_simple_menu !== false;
+      // Leads show in the menu only once the salon has some (the website widget).
+      if (membership.role !== "staff") hasLeads = await businessHasLeads(membership.business.id);
     } else if (typeof user.user_metadata?.business_name === "string" && user.user_metadata.business_name) {
       businessName = user.user_metadata.business_name;
     }
@@ -55,15 +57,20 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <ScreenLanguageProvider language={screenLanguage} localFirst={localFirst}>
     <div className="flex min-h-screen bg-muted/20 print:bg-white">
-      <Sidebar businessName={businessName ?? BUSINESS.name} email={email} role={role} simpleMenu={role === "staff" && staffSimpleMenu} />
+      <Sidebar businessName={businessName ?? BUSINESS.name} email={email} role={role} hasLeads={hasLeads} />
       <div className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0 print:pb-0">
         {businessId && role && <BillingStatusBanner businessId={businessId} isOwner={role === "owner"} />}
         {children}
       </div>
-      <MobileNav role={role} simpleMenu={role === "staff" && staffSimpleMenu} />
+      <MobileNav role={role} hasLeads={hasLeads} />
       <WhatsAppUs />
       <ServiceWorkerRegister />
     </div>
     </ScreenLanguageProvider>
   );
+}
+
+async function businessHasLeads(businessId: string): Promise<boolean> {
+  const { count } = await createClient().from("leads").select("id", { count: "exact", head: true }).eq("business_id", businessId).limit(1);
+  return (count ?? 0) > 0;
 }

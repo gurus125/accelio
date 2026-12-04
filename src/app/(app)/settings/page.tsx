@@ -49,8 +49,10 @@ import { redirect } from "next/navigation";
 import { getAuthUser, getBusinessForCurrentUser, getCurrentMembership } from "@/lib/business/queries";
 import { getWhatsAppConnection } from "@/lib/whatsapp/queries";
 import { isWhatsAppEnvConfigured } from "@/lib/whatsapp/config";
+import { guardPage } from "@/lib/auth/page-guard";
 
 export default async function SettingsPage() {
+  await guardPage("/settings");
   let email: string | undefined;
 
   if (isSupabaseConfigured) {

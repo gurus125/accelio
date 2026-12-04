@@ -13,6 +13,7 @@ import {
   listUnknownSendersForBusiness,
 } from "@/lib/whatsapp/queries";
 import { AddUnknownSenderButton } from "@/components/activity/add-unknown-sender-button";
+import { guardPage } from "@/lib/auth/page-guard";
 
 const STATUS_ICON: Record<CommunicationStatus, typeof Send> = {
   sent: Send,
@@ -33,6 +34,7 @@ function isSameDay(a: Date, b: Date) {
 }
 
 export default async function ActivityPage() {
+  await guardPage("/activity");
   if (isSupabaseConfigured) {
     return <RealActivityPage />;
   }

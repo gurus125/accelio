@@ -11,6 +11,7 @@ import { REACTIVATION_ATTRIBUTION_DAYS } from "@/lib/analytics/reactivation";
 import { estimateMoneyBack, type MoneyBackCounts } from "@/lib/proof/money-back";
 import { clampHoldoutPercent } from "@/lib/proof/holdout";
 import { cn, formatINR } from "@/lib/utils";
+import { guardPage } from "@/lib/auth/page-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +25,7 @@ const pct = (r: number | null) => (r === null ? "—" : `${Math.round(r * 100)}%
 
 /** Milestone 6 — money-back report (owner only). */
 export default async function MoneyBackPage({ searchParams }: { searchParams: { range?: string } }) {
+  await guardPage("/reports/money-back");
   if (!isSupabaseConfigured) {
     return (
       <>

@@ -41,6 +41,8 @@ async function logTeamEvent(input: {
 export interface InviteStaffInput {
   email: string;
   name?: string;
+  /** 0046: "staff" (counter only, the default) or "manager". */
+  role?: "staff" | "manager";
 }
 
 export interface InviteStaffResult {
@@ -63,6 +65,7 @@ export async function inviteStaffMember(input: InviteStaffInput): Promise<Invite
 
   const email = input.email.trim().toLowerCase();
   const name = input.name?.trim() || null;
+  const role = input.role === "manager" ? "manager" : "staff";
 
   if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return { error: "Enter a valid email address." };
@@ -105,7 +108,7 @@ export async function inviteStaffMember(input: InviteStaffInput): Promise<Invite
       business_id: membership.business.id,
       email,
       name,
-      role: "staff",
+      role,
       invited_by: currentUser.id,
       expires_at: new Date(Date.now() + INVITATION_EXPIRY_DAYS * 24 * 60 * 60 * 1000).toISOString(),
     })
@@ -283,6 +286,50 @@ export async function removeStaffMember(memberId: string): Promise<{ error?: str
     targetEmail: member.email,
   });
 
+  revalidatePath("/team");
+  return {};
+}
+
+/**
+ * 0046 — the owner moves a team member between counter staff and manager.
+ * The owner row never changes here.
+ */
+export async function changeMemberRole(memberId: string, role: "staff" | "manager"): Promise<{ error?: string }> {
+  let membership;
+  try {
+    membership = await requireOwner();
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "You don't have permission to do that." };
+  }
+  if (role !== "staff" && role !== "manager") return { error: "Choose counter staff or manager." };
+
+  const supabase = createClient();
+  const { data: member, error: fetchError } = await supabase
+    .from("business_members")
+    .select("id, role, email")
+    .eq("id", memberId)
+    .eq("business_id", membership.business.id)
+    .maybeSingle();
+  if (fetchError) return { error: fetchError.message };
+  if (!member) return { error: "Team member not found." };
+  if (member.role === "owner") return { error: "The owner's role can't be changed here." };
+  if (member.role === role) return {};
+
+  const { error } = await supabase
+    .from("business_members")
+    .update({ role, updated_at: new Date().toISOString() })
+    .eq("id", memberId)
+    .eq("business_id", membership.business.id);
+  if (error) return { error: error.message.includes("check") ? "Couldn't change the role (is migration 0046 applied?)." : error.message };
+
+  const currentUser = await getCurrentUser();
+  await logTeamEvent({
+    businessId: membership.business.id,
+    actorId: currentUser?.id ?? null,
+    eventType: "role_changed",
+    metadata: { role },
+    targetEmail: member.email as string,
+  });
   revalidatePath("/team");
   return {};
 }

@@ -3,8 +3,10 @@ import { TopBar } from "@/components/layout/topbar";
 import { isSupabaseConfigured } from "@/lib/config";
 import { getBusinessForCurrentUser, getCurrentMembership } from "@/lib/business/queries";
 import { NewAutomationWizard } from "@/components/automations/new-automation-wizard";
+import { guardPage } from "@/lib/auth/page-guard";
 
 export default async function NewAutomationPage() {
+  await guardPage("/automations");
   if (!isSupabaseConfigured) {
     notFound();
   }

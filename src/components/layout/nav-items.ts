@@ -1,47 +1,74 @@
-import { IndianRupee, CalendarCheck, Sparkles, Receipt, Home, Target, Users, Megaphone, Activity, BarChart3, Settings, Globe, Zap, UserCog, CreditCard, LifeBuoy, FileText, Star } from "lucide-react";
+import {
+  IndianRupee,
+  CalendarCheck,
+  Sparkles,
+  Receipt,
+  Home,
+  Target,
+  Users,
+  Megaphone,
+  Settings,
+  Globe,
+  Zap,
+  UserCog,
+  CreditCard,
+  LifeBuoy,
+  FileText,
+  Star,
+  CalendarRange,
+  FileBarChart,
+  type LucideIcon,
+} from "lucide-react";
+import { menuFor, phoneTabs, type AppRole, type MenuEntry, type MenuSection } from "@/lib/auth/page-access";
 
-export const NAV_ITEMS = [
-  { href: "/dashboard", label: "Home", icon: Home },
-  // Milestone 3 — the billing counter is the core daily screen.
-  { href: "/counter", label: "Bill", icon: Receipt },
-  // Accelio Intelligence — owner-only: who to remind, who is slipping.
-  { href: "/insights", label: "Insights", icon: Sparkles, ownerOnly: true },
-  { href: "/opportunities", label: "Opportunities", icon: Target },
-  { href: "/customers", label: "Customers", icon: Users },
-  { href: "/leads", label: "Leads", icon: Globe },
-  { href: "/campaigns", label: "Campaigns", icon: Megaphone },
-  // Owner-only — filtered out for staff in Sidebar/MobileNav below.
-  { href: "/automations", label: "Automations", icon: Zap, ownerOnly: true },
-  { href: "/activity", label: "Activity", icon: Activity },
-  { href: "/reports/day", label: "Day report", icon: CalendarCheck },
-  // GST invoices (paid plans).
-  { href: "/invoices", label: "Invoices", icon: FileText },
-  // Milestone 6 — owner-only proof of ₹ recovered.
-  { href: "/reports/money-back", label: "Money back", icon: IndianRupee, ownerOnly: true },
-  // Ratings after each visit, and Google review links sent.
-  { href: "/reports/feedback", label: "Feedback", icon: Star, ownerOnly: true },
-  { href: "/analytics", label: "Analytics", icon: BarChart3 },
-  { href: "/help", label: "Help", icon: LifeBuoy },
-] as const;
+/** One icon per menu page (the pages and who sees them: src/lib/auth/page-access.ts). */
+export const MENU_ICONS: Record<string, LucideIcon> = {
+  "/dashboard": Home,
+  "/counter": Receipt,
+  "/reports/day": CalendarCheck,
+  "/customers": Users,
+  "/invoices": FileText,
+  "/opportunities": Target,
+  "/campaigns": Megaphone,
+  "/fill-slow-day": CalendarRange,
+  "/automations": Zap,
+  "/reports/feedback": Star,
+  "/leads": Globe,
+  "/insights": Sparkles,
+  "/reports/money-back": IndianRupee,
+  "/reports/month": FileBarChart,
+  "/team": UserCog,
+  "/billing": CreditCard,
+  "/settings": Settings,
+  "/help": LifeBuoy,
+};
 
-export const SETTINGS_ITEM = { href: "/settings", label: "Settings", icon: Settings, ownerOnly: true } as const;
-
-/** Phase 15 — Team management, owner-only. Shown as its own sidebar entry
- * (not folded into Settings) since staff can still see a read-only version
- * of it ("You / Staff"), unlike Settings which is fully hidden from them. */
-export const TEAM_ITEM = { href: "/team", label: "Team", icon: UserCog } as const;
-
-/** Phase 16 — Billing, owner-only management (staff who navigate here
- * directly see a friendly "your business owner manages this" page instead
- * of a crash or a silent redirect — see `/billing`'s page component). Kept
- * out of the owner-only-filtered `NAV_ITEMS` array and placed next to
- * `SETTINGS_ITEM` in the sidebar instead, matching how rarely-touched,
- * owner-only administrative pages are already grouped there. */
-export const BILLING_ITEM = { href: "/billing", label: "Billing", icon: CreditCard, ownerOnly: true } as const;
-
-/** Simple staff menu (Settings -> Screen language): just what the counter needs. */
-export const SIMPLE_STAFF_HREFS = ["/counter", "/customers", "/reports/day", "/help"] as const;
-
-export function simpleStaffItems() {
-  return SIMPLE_STAFF_HREFS.map((href) => NAV_ITEMS.find((i) => i.href === href)).filter((i): i is (typeof NAV_ITEMS)[number] => Boolean(i));
+export interface NavItem extends MenuEntry {
+  icon: LucideIcon;
 }
+
+export interface NavGroup {
+  section: MenuSection;
+  label: string;
+  items: NavItem[];
+}
+
+const withIcon = (m: MenuEntry): NavItem => ({ ...m, icon: MENU_ICONS[m.href] ?? Home });
+
+/** The grouped menu for this person. Before the role is known (no Supabase yet), the owner's menu. */
+export function navGroups(role: AppRole | undefined, hasLeads = false): NavGroup[] {
+  return menuFor({ role: role ?? "owner", hasLeads }).map((g) => ({ ...g, items: g.items.map(withIcon) }));
+}
+
+/** Phone bottom tabs (in order) and the rest for the "More" sheet. */
+export function phoneNav(role: AppRole | undefined, hasLeads = false): { tabs: NavItem[]; more: NavGroup[] } {
+  const groups = navGroups(role, hasLeads);
+  const all = groups.flatMap((g) => g.items);
+  const tabHrefs = phoneTabs(role ?? "owner");
+  const tabs = tabHrefs.map((h) => all.find((i) => i.href === h)).filter((i): i is NavItem => Boolean(i));
+  const more = groups.map((g) => ({ ...g, items: g.items.filter((i) => !tabHrefs.includes(i.href)) })).filter((g) => g.items.length > 0);
+  return { tabs, more };
+}
+
+/** Every page that is a bottom tab for some role (no back arrow on those). */
+export const ALL_TAB_HREFS: string[] = Array.from(new Set([...phoneTabs("owner"), ...phoneTabs("manager"), ...phoneTabs("staff")]));

@@ -39,3 +39,12 @@ export async function requireOwner(): Promise<CurrentMembership> {
   }
   return membership;
 }
+
+/** Owner or manager (0046): customer follow-up such as offers. */
+export async function requireManagerOrOwner(): Promise<CurrentMembership> {
+  const membership = await requireStaffOrOwner();
+  if (membership.role !== "owner" && membership.role !== "manager") {
+    throw new Error("Only the owner or a manager can do that.");
+  }
+  return membership;
+}

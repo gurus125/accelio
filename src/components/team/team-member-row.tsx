@@ -6,7 +6,8 @@ import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { InlineError } from "@/components/inline-error";
-import { removeStaffMember } from "@/lib/team/actions";
+import { changeMemberRole, removeStaffMember } from "@/lib/team/actions";
+import { ROLE_LABELS, isAppRole } from "@/lib/auth/page-access";
 import type { BusinessMemberRow } from "@/types/database";
 
 interface TeamMemberRowProps {
@@ -24,6 +25,16 @@ export function TeamMemberRow({ member, isOwnerView }: TeamMemberRowProps) {
   const [confirming, setConfirming] = React.useState(false);
 
   const displayName = member.name?.trim() || member.email;
+
+  const [changing, setChanging] = React.useState(false);
+  const handleRole = async (role: "staff" | "manager") => {
+    setChanging(true);
+    setError(null);
+    const result = await changeMemberRole(member.id, role);
+    setChanging(false);
+    if (result.error) setError(result.error);
+    else router.refresh();
+  };
 
   const handleRemove = async () => {
     setRemoving(true);
@@ -49,9 +60,20 @@ export function TeamMemberRow({ member, isOwnerView }: TeamMemberRowProps) {
       </div>
 
       <div className="flex shrink-0 items-center gap-2 pl-11 sm:pl-0">
-        <Badge variant={member.role === "owner" ? "default" : "muted"} className="capitalize">
-          {member.role}
-        </Badge>
+        {isOwnerView && member.role !== "owner" ? (
+          <select
+            aria-label={`Role for ${displayName}`}
+            value={member.role}
+            disabled={changing}
+            onChange={(e) => handleRole(e.target.value === "manager" ? "manager" : "staff")}
+            className="h-10 rounded-lg border border-border bg-white px-2 text-sm"
+          >
+            <option value="staff">{ROLE_LABELS.staff}</option>
+            <option value="manager">{ROLE_LABELS.manager}</option>
+          </select>
+        ) : (
+          <Badge variant={member.role === "owner" ? "default" : "muted"}>{isAppRole(member.role) ? ROLE_LABELS[member.role] : member.role}</Badge>
+        )}
         <Badge variant="success">Active</Badge>
 
         {isOwnerView && member.role !== "owner" && (

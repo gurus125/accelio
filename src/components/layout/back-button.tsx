@@ -3,10 +3,10 @@
 import { usePathname, useRouter } from "next/navigation";
 import { ChevronLeft, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { NAV_ITEMS, simpleStaffItems } from "./nav-items";
+import { ALL_TAB_HREFS } from "./nav-items";
 
 /** The bottom-bar tabs on a phone: these pages are "home" level, no back arrow. */
-const TAB_HREFS = new Set<string>([...NAV_ITEMS.slice(0, 4).map((i) => i.href), ...simpleStaffItems().map((i) => i.href)]);
+const TAB_HREFS = new Set<string>(ALL_TAB_HREFS);
 /** List pages a detail page goes back to (e.g. /customers/123 → /customers). */
 const LIST_PAGES = new Set(["/customers", "/invoices", "/campaigns", "/leads", "/opportunities", "/insights", "/help", "/settings", "/automations", "/team", "/billing"]);
 

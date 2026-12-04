@@ -4,16 +4,23 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { InlineError } from "@/components/inline-error";
 import { inviteStaffMember } from "@/lib/team/actions";
+
+const ROLE_CHOICES: { value: "staff" | "manager"; label: string; hint: string }[] = [
+  { value: "staff", label: "Counter staff", hint: "Bill, day report, help" },
+  { value: "manager", label: "Manager", hint: "Also customers, offers, feedback" },
+];
 
 export function InviteStaffDialog({ seatsRemaining }: { seatsRemaining: number }) {
   const router = useRouter();
   const [open, setOpen] = React.useState(false);
   const [name, setName] = React.useState("");
   const [email, setEmail] = React.useState("");
+  const [role, setRole] = React.useState<"staff" | "manager">("staff");
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [result, setResult] = React.useState<{ inviteLink: string; emailSent: boolean } | null>(null);
@@ -37,7 +44,7 @@ export function InviteStaffDialog({ seatsRemaining }: { seatsRemaining: number }
     setError(null);
     setLoading(true);
 
-    const outcome = await inviteStaffMember({ email, name: name.trim() || undefined });
+    const outcome = await inviteStaffMember({ email, name: name.trim() || undefined, role });
     setLoading(false);
 
     if (outcome.error) {
@@ -118,6 +125,24 @@ export function InviteStaffDialog({ seatsRemaining }: { seatsRemaining: number }
                 onChange={(e) => setEmail(e.target.value)}
               />
             </div>
+            <fieldset className="space-y-1.5">
+              <legend className="text-sm font-medium">Role</legend>
+              <div className="grid grid-cols-2 gap-2">
+                {ROLE_CHOICES.map((r) => (
+                  <label
+                    key={r.value}
+                    className={cn(
+                      "flex min-h-14 cursor-pointer flex-col justify-center rounded-xl border px-3 py-2 text-sm",
+                      role === r.value ? "border-brand-500 bg-brand-50" : "border-border"
+                    )}
+                  >
+                    <input type="radio" name="invite-role" value={r.value} checked={role === r.value} onChange={() => setRole(r.value)} className="sr-only" />
+                    <span className="font-medium">{r.label}</span>
+                    <span className="text-xs text-muted-foreground">{r.hint}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
             <Button type="submit" className="w-full" disabled={loading}>
               {loading ? "Sending invitation..." : "Send invitation"}
             </Button>

@@ -9,11 +9,13 @@ import { gstSetupProblem, listInvoices, monthBounds, planAllowsGst } from "@/lib
 import { addMonths, isMonthKey, monthLabel } from "@/lib/gst/report";
 import { businessDateKey, getBusinessTimeZone } from "@/lib/dates";
 import { formatINR } from "@/lib/utils";
+import { guardPage } from "@/lib/auth/page-guard";
 
 export const dynamic = "force-dynamic";
 
 /** GST invoices issued in a month, newest first. */
 export default async function InvoicesPage({ searchParams }: { searchParams: { month?: string } }) {
+  await guardPage("/invoices");
   const membership = isSupabaseConfigured ? await getCurrentMembership() : null;
   if (!membership) {
     return (

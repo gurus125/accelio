@@ -7,8 +7,10 @@ import { isSupabaseConfigured } from "@/lib/config";
 import { getBusinessForCurrentUser } from "@/lib/business/queries";
 import { opportunitiesFromInsights } from "@/lib/opportunities/calculate";
 import { getBusinessInsight } from "@/lib/intelligence/queries";
+import { guardPage } from "@/lib/auth/page-guard";
 
 export default async function OpportunitiesPage() {
+  await guardPage("/opportunities");
   if (!isSupabaseConfigured) {
     return (
       <>

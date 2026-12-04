@@ -10,6 +10,7 @@ import { LOW_RATING, summarizeFeedback } from "@/lib/feedback/feedback";
 import { summarizeReasons } from "@/lib/feedback/reasons";
 import { T } from "@/components/i18n/screen-language";
 import { formatPhone } from "@/lib/utils";
+import { guardPage } from "@/lib/auth/page-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -25,14 +26,15 @@ type Row = {
   customers: { name: string; phone: string } | { name: string; phone: string }[] | null;
 };
 
-/** Feedback from the last 30 days (owner only). */
+/** Feedback from the last 30 days (owner and manager). */
 export default async function FeedbackReportPage() {
+  await guardPage("/reports/feedback");
   const membership = isSupabaseConfigured ? await getCurrentMembership() : null;
-  if (!membership || membership.role !== "owner") {
+  if (!membership || membership.role === "staff") {
     return (
       <>
         <TopBar title="Feedback" />
-        <p className="p-4 text-sm text-muted-foreground sm:p-8">Only the business owner can see feedback.</p>
+        <p className="p-4 text-sm text-muted-foreground sm:p-8">Only the owner or a manager can see feedback.</p>
       </>
     );
   }

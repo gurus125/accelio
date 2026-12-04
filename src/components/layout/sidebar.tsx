@@ -5,7 +5,8 @@ import { usePathname } from "next/navigation";
 import { Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { T } from "@/components/i18n/screen-language";
-import { NAV_ITEMS, SETTINGS_ITEM, TEAM_ITEM, BILLING_ITEM, simpleStaffItems } from "./nav-items";
+import { navGroups } from "./nav-items";
+import { ROLE_LABELS } from "@/lib/auth/page-access";
 import { BUSINESS } from "@/lib/mock-data";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -18,18 +19,16 @@ interface SidebarProps {
   businessName?: string;
   /** The authenticated user's email, shown so it's clear which account is signed in. Undefined when Supabase isn't configured yet. */
   email?: string;
-  /** Phase 15 — "owner" | "staff" | undefined (not signed in / no business
-   * yet). Owner-only nav items (Automations, Settings) are hidden for staff. */
+  /** owner / manager / staff (undefined before sign-in): decides which departments and pages show. */
   role?: BusinessMemberRole;
-  /** Staff with the simple menu on see only Bill, Customers, Day report and Help. */
-  simpleMenu?: boolean;
+  /** Leads only show once the salon has some (the website widget). */
+  hasLeads?: boolean;
 }
 
-export function Sidebar({ businessName = BUSINESS.name, email, role, simpleMenu = false }: SidebarProps) {
+/** Desktop menu, grouped by department (src/lib/auth/page-access.ts). */
+export function Sidebar({ businessName = BUSINESS.name, email, role, hasLeads = false }: SidebarProps) {
   const pathname = usePathname();
-  const isOwner = role !== "staff"; // default to showing everything pre-role-resolution
-
-  const items = simpleMenu ? simpleStaffItems() : NAV_ITEMS.filter((item) => !("ownerOnly" in item && item.ownerOnly) || isOwner);
+  const groups = navGroups(role, hasLeads);
 
   return (
     <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-border bg-white md:flex print:!hidden">
@@ -40,83 +39,41 @@ export function Sidebar({ businessName = BUSINESS.name, email, role, simpleMenu 
         <span className="text-lg font-semibold tracking-tight">Accelio</span>
       </div>
 
-      <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-2">
-        {items.map((item) => {
-          const active = pathname === item.href || pathname.startsWith(item.href + "/");
-          const Icon = item.icon;
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              data-tour={`nav-${item.href.slice(1)}`}
-              aria-current={active ? "page" : undefined}
-              className={cn(
-                "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all duration-150 hover:translate-x-0.5",
-                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500",
-                active
-                  ? "bg-brand-50 text-brand-700"
-                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
-              )}
-            >
-              <Icon className="h-4 w-4" />
-              <span className="flex-1">
-                <T>{item.label}</T>
-              </span>
-            </Link>
-          );
-        })}
-        {role && !simpleMenu && (
-          <Link
-            href={TEAM_ITEM.href}
-            aria-current={pathname.startsWith(TEAM_ITEM.href) ? "page" : undefined}
-            className={cn(
-              "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all duration-150 hover:translate-x-0.5",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500",
-              pathname.startsWith(TEAM_ITEM.href)
-                ? "bg-brand-50 text-brand-700"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground"
+      <nav className="flex-1 space-y-4 overflow-y-auto px-3 py-2" aria-label="Main menu">
+        {groups.map((group) => (
+          <div key={group.section}>
+            {groups.length > 1 && (
+              <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                <T>{group.label}</T>
+              </p>
             )}
-          >
-            <TEAM_ITEM.icon className="h-4 w-4" />
-            {TEAM_ITEM.label}
-          </Link>
-        )}
+            <div className="space-y-0.5">
+              {group.items.map((item) => {
+                const active = pathname === item.href || pathname.startsWith(item.href + "/");
+                const Icon = item.icon;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    data-tour={`nav-${item.href.slice(1)}`}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all duration-150 hover:translate-x-0.5",
+                      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500",
+                      active ? "bg-brand-50 text-brand-700" : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                    )}
+                  >
+                    <Icon className="h-4 w-4" />
+                    <span className="flex-1">
+                      <T>{item.label}</T>
+                    </span>
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        ))}
       </nav>
-
-      <div className="space-y-1 px-3 pb-3">
-        {isOwner && (
-          <Link
-            href={BILLING_ITEM.href}
-            aria-current={pathname.startsWith(BILLING_ITEM.href) ? "page" : undefined}
-            className={cn(
-              "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all duration-150 hover:translate-x-0.5",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500",
-              pathname.startsWith(BILLING_ITEM.href)
-                ? "bg-brand-50 text-brand-700"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground"
-            )}
-          >
-            <BILLING_ITEM.icon className="h-4 w-4" />
-            {BILLING_ITEM.label}
-          </Link>
-        )}
-        {isOwner && (
-          <Link
-            href={SETTINGS_ITEM.href}
-            aria-current={pathname.startsWith(SETTINGS_ITEM.href) ? "page" : undefined}
-            className={cn(
-              "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all duration-150 hover:translate-x-0.5",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500",
-              pathname.startsWith(SETTINGS_ITEM.href)
-                ? "bg-brand-50 text-brand-700"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground"
-            )}
-          >
-            <SETTINGS_ITEM.icon className="h-4 w-4" />
-            {SETTINGS_ITEM.label}
-          </Link>
-        )}
-      </div>
 
       <div className="space-y-3 border-t border-border p-4">
         <div className="flex items-center gap-3">
@@ -125,8 +82,8 @@ export function Sidebar({ businessName = BUSINESS.name, email, role, simpleMenu 
             <div className="flex items-center gap-1.5">
               <p className="truncate text-sm font-medium">{businessName}</p>
               {role && (
-                <Badge variant={role === "owner" ? "default" : "muted"} className="shrink-0 text-[10px] capitalize">
-                  {role}
+                <Badge variant={role === "owner" ? "default" : "muted"} className="shrink-0 text-[10px]">
+                  {ROLE_LABELS[role]}
                 </Badge>
               )}
             </div>

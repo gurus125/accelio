@@ -5,7 +5,7 @@ import { chunk } from "@/lib/supabase/paginate";
 import { canMessageCustomer } from "@/lib/consent";
 import { createClient } from "@/lib/supabase/server";
 import { requireBusinessForCurrentUser } from "@/lib/business/queries";
-import { requireOwner } from "@/lib/auth/access";
+import { requireManagerOrOwner } from "@/lib/auth/access";
 import { assertCanCreateCampaign } from "@/lib/billing/limits";
 import { generateCampaignMessage } from "@/lib/ai/generate-campaign-message";
 import type { MessageLanguage, MessageTone } from "@/lib/ai/types";
@@ -31,7 +31,7 @@ export async function createCampaign(input: {
   // can still view status and results via getRecipientsPreview below.
   let business;
   try {
-    business = (await requireOwner()).business;
+    business = (await requireManagerOrOwner()).business;
   } catch (err) {
     return { error: err instanceof Error ? err.message : "You don't have permission to do that." };
   }
@@ -93,7 +93,7 @@ export async function addRecipients(campaignId: string, customerIds: string[]): 
   // can still view status and results via getRecipientsPreview below.
   let business;
   try {
-    business = (await requireOwner()).business;
+    business = (await requireManagerOrOwner()).business;
   } catch (err) {
     return { error: err instanceof Error ? err.message : "You don't have permission to do that." };
   }
@@ -148,7 +148,7 @@ export async function removeRecipient(campaignId: string, recipientId: string): 
   // can still view status and results via getRecipientsPreview below.
   let business;
   try {
-    business = (await requireOwner()).business;
+    business = (await requireManagerOrOwner()).business;
   } catch (err) {
     return { error: err instanceof Error ? err.message : "You don't have permission to do that." };
   }
@@ -181,7 +181,7 @@ export async function setCampaignMessage(
   // can still view status and results via getRecipientsPreview below.
   let business;
   try {
-    business = (await requireOwner()).business;
+    business = (await requireManagerOrOwner()).business;
   } catch (err) {
     return { error: err instanceof Error ? err.message : "You don't have permission to do that." };
   }
@@ -230,7 +230,7 @@ export async function generateCampaignAiMessage(
   // can still view status and results via getRecipientsPreview below.
   let business;
   try {
-    business = (await requireOwner()).business;
+    business = (await requireManagerOrOwner()).business;
   } catch (err) {
     return { error: err instanceof Error ? err.message : "You don't have permission to do that." };
   }
@@ -260,7 +260,7 @@ export async function approveCampaign(campaignId: string): Promise<{ error?: str
   // can still view status and results via getRecipientsPreview below.
   let business;
   try {
-    business = (await requireOwner()).business;
+    business = (await requireManagerOrOwner()).business;
   } catch (err) {
     return { error: err instanceof Error ? err.message : "You don't have permission to do that." };
   }
@@ -291,7 +291,7 @@ export async function cancelCampaign(campaignId: string): Promise<{ error?: stri
   // can still view status and results via getRecipientsPreview below.
   let business;
   try {
-    business = (await requireOwner()).business;
+    business = (await requireManagerOrOwner()).business;
   } catch (err) {
     return { error: err instanceof Error ? err.message : "You don't have permission to do that." };
   }

@@ -44,6 +44,7 @@ import { CommunicationHistory } from "@/components/customers/communication-histo
 import { CustomerRhythmCard } from "@/components/insights/customer-rhythm-card";
 import { describeRhythm } from "@/lib/intelligence/describe";
 import { T } from "@/components/i18n/screen-language";
+import { guardPage } from "@/lib/auth/page-guard";
 
 const CAMPAIGN_RECIPIENT_STATUS_LABEL: Record<CampaignRecipientStatus, string> = {
   selected: "Selected",
@@ -79,6 +80,7 @@ const STATUS_LABEL: Record<CommunicationStatus, string> = {
 };
 
 export default async function CustomerProfilePage({ params }: { params: { id: string } }) {
+  await guardPage("/customers");
   if (!isSupabaseConfigured) {
     return <MockCustomerProfile id={params.id} />;
   }

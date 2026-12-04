@@ -8,6 +8,7 @@ import { AutomationCard } from "@/components/automations/automation-card";
 import { isSupabaseConfigured } from "@/lib/config";
 import { getBusinessForCurrentUser, getCurrentMembership } from "@/lib/business/queries";
 import { listAutomationsForBusiness } from "@/lib/automations/queries";
+import { guardPage } from "@/lib/auth/page-guard";
 
 /**
  * /automations — Phase 14's list page. Deliberately a flat list of at most
@@ -18,6 +19,7 @@ import { listAutomationsForBusiness } from "@/lib/automations/queries";
  * automation.
  */
 export default async function AutomationsPage() {
+  await guardPage("/automations");
   // Phase 15 — automation management is owner-only (staff never see this
   // in the nav, but the server enforces it too, not just the UI).
   if (isSupabaseConfigured) {

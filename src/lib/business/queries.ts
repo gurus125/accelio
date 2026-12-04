@@ -84,7 +84,7 @@ export async function requireBusinessForCurrentUser(): Promise<BusinessRow> {
   return business;
 }
 
-/** The current user's role at their business ("owner" | "staff"), or null
+/** The current user's role at their business ("owner" | "manager" | "staff"), or null
  * if they have no active membership anywhere. */
 export async function getCurrentRole(): Promise<BusinessMemberRole | null> {
   const membership = await getCurrentMembership();

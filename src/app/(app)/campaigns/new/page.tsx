@@ -5,8 +5,10 @@ import { getBusinessForCurrentUser } from "@/lib/business/queries";
 import { listCustomers } from "@/lib/customers/queries";
 import { getAudienceCountsForBusiness } from "@/lib/campaigns/audience";
 import { NewCampaignWizard } from "@/components/campaigns/new-campaign-wizard";
+import { guardPage } from "@/lib/auth/page-guard";
 
 export default async function NewCampaignPage() {
+  await guardPage("/campaigns");
   if (!isSupabaseConfigured) {
     notFound();
   }

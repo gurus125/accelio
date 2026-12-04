@@ -10,6 +10,7 @@ import { getCampaign, listRecipientsWithCustomers, getCampaignResultCounts } fro
 import { CAMPAIGN_TYPE_LABELS } from "@/lib/campaigns/types";
 import type { CampaignRecipientStatus, CampaignStatus } from "@/lib/campaigns/types";
 import { CampaignActions } from "@/components/campaigns/campaign-actions";
+import { guardPage } from "@/lib/auth/page-guard";
 
 const STATUS_TONE: Record<CampaignStatus, "success" | "default" | "muted" | "outline" | "danger" | "warning"> = {
   draft: "muted",
@@ -54,6 +55,7 @@ const RECIPIENT_STATUS_TONE: Record<CampaignRecipientStatus, "success" | "defaul
 };
 
 export default async function CampaignDetailPage({ params }: { params: { id: string } }) {
+  await guardPage("/campaigns");
   if (!isSupabaseConfigured) notFound();
 
   const business = await getBusinessForCurrentUser();

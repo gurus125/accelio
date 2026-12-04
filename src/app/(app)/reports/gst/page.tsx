@@ -7,6 +7,7 @@ import { getCurrentMembership } from "@/lib/business/queries";
 import { listCreditNotes, listInvoices, monthBounds } from "@/lib/gst/queries";
 import { addMonths, buildGstReport, isMonthKey, monthLabel } from "@/lib/gst/report";
 import { businessDateKey, getBusinessTimeZone } from "@/lib/dates";
+import { guardPage } from "@/lib/auth/page-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,7 @@ const inr = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigi
 
 /** Monthly GST summary for the CA (owner only). */
 export default async function GstReportPage({ searchParams }: { searchParams: { month?: string } }) {
+  await guardPage("/reports/gst");
   const membership = isSupabaseConfigured ? await getCurrentMembership() : null;
   if (!membership || membership.role !== "owner") {
     return (

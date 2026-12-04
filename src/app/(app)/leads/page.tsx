@@ -9,6 +9,7 @@ import { describeLeadSource } from "@/lib/leads/labels";
 import { isSupabaseConfigured } from "@/lib/config";
 import { getBusinessForCurrentUser } from "@/lib/business/queries";
 import { listLeadsForBusiness, countLeadsByStatus } from "@/lib/leads/queries";
+import { guardPage } from "@/lib/auth/page-guard";
 
 function timeAgo(iso: string): string {
   const ms = Date.now() - new Date(iso).getTime();
@@ -27,6 +28,7 @@ function timeAgo(iso: string): string {
  * a plain list, not a drag-and-drop sales pipeline (Phase 13 spec step 14).
  */
 export default async function LeadsPage() {
+  await guardPage("/leads");
   if (!isSupabaseConfigured) {
     return (
       <>

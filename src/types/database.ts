@@ -203,7 +203,8 @@ export interface LeadWidgetRow {
  * (active/suspended). `name`/`email` are denormalized snapshots from
  * invite/accept time — there's no `profiles` table, so this is how the
  * Team page and audit trails show a person's name without extra API calls. */
-export type BusinessMemberRole = "owner" | "staff";
+/** 0046: "manager" runs the counter and customer follow-up, not money or settings (src/lib/auth/page-access.ts). */
+export type BusinessMemberRole = "owner" | "manager" | "staff";
 export type BusinessMemberStatus = "active" | "suspended";
 
 export interface BusinessMemberRow {
@@ -241,7 +242,8 @@ export type TeamAuditEventType =
   | "invitation_accepted"
   | "invitation_revoked"
   | "invitation_resent"
-  | "staff_removed";
+  | "staff_removed"
+  | "role_changed";
 
 export interface TeamAuditLogRow {
   id: string;

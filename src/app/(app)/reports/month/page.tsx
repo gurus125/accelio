@@ -11,6 +11,7 @@ import { loadMonthlyReport } from "@/lib/intelligence/smart-owner-queries";
 import { addMonths, isMonthKey, monthOf, type Change } from "@/lib/intelligence/monthly";
 import { businessDateKey, getBusinessTimeZone } from "@/lib/dates";
 import { formatINR } from "@/lib/utils";
+import { guardPage } from "@/lib/auth/page-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -37,6 +38,7 @@ function Stat({ label, value, children }: { label: string; value: string; childr
 
 /** The monthly proof report (owner only): printable, any month. */
 export default async function MonthlyReportPage({ searchParams }: { searchParams: { m?: string } }) {
+  await guardPage("/reports/month");
   if (!isSupabaseConfigured) {
     return (
       <>
