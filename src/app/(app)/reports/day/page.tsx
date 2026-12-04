@@ -3,7 +3,8 @@ import { ChevronLeft, ChevronRight, Timer } from "lucide-react";
 import { TopBar } from "@/components/layout/topbar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { isSupabaseConfigured } from "@/lib/config";
-import { getBusinessForCurrentUser } from "@/lib/business/queries";
+import { getBusinessForCurrentUser, getCurrentRole } from "@/lib/business/queries";
+import { seesStaffSales, type AppRole } from "@/lib/auth/page-access";
 import { getDayEndReport } from "@/lib/counter/queries";
 import { createClient } from "@/lib/supabase/server";
 import { BILL_TARGET_SECONDS, summarizeTimings, weeklyBillSpeed, type BillKind } from "@/lib/counter/easy";
@@ -30,6 +31,8 @@ export default async function DayReportPage({ searchParams }: { searchParams: { 
     );
   }
   const business = await getBusinessForCurrentUser();
+  // Counter staff see the day's totals, not each other's sales (0046).
+  const showStaffSales = seesStaffSales(((await getCurrentRole()) ?? "owner") as AppRole);
   if (!business) {
     return (
       <>
@@ -180,6 +183,7 @@ export default async function DayReportPage({ searchParams }: { searchParams: { 
               </CardContent>
             </Card>
 
+            {showStaffSales && (
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-base"><T>Sales per staff</T></CardTitle>
@@ -201,6 +205,7 @@ export default async function DayReportPage({ searchParams }: { searchParams: { 
                 )}
               </CardContent>
             </Card>
+            )}
 
             <Card>
               <CardHeader className="pb-2">

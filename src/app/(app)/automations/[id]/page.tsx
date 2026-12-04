@@ -16,6 +16,7 @@ import {
 } from "@/lib/automations/labels";
 import { AutomationActions } from "@/components/automations/automation-actions";
 import type { AutomationRow, AutomationRunStatus } from "@/lib/automations/types";
+import { guardPage } from "@/lib/auth/page-guard";
 
 const STATUS_TONE: Record<AutomationRow["status"], "success" | "muted" | "warning" | "outline"> = {
   active: "success",
@@ -32,6 +33,7 @@ const RUN_STATUS_TONE: Record<AutomationRunStatus, "success" | "default" | "mute
 };
 
 export default async function AutomationDetailPage({ params }: { params: { id: string } }) {
+  await guardPage("/automations");
   if (!isSupabaseConfigured) notFound();
 
   const membership = await getCurrentMembership();

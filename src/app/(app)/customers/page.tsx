@@ -11,8 +11,10 @@ import { opportunityFromInsight } from "@/lib/opportunities/calculate";
 import { getBusinessInsight } from "@/lib/intelligence/queries";
 import { deriveCustomerStatus } from "@/lib/customers/status";
 import type { RealCustomer } from "@/types/database";
+import { guardPage } from "@/lib/auth/page-guard";
 
 export default async function CustomersPage() {
+  await guardPage("/customers");
   if (!isSupabaseConfigured) {
     return (
       <>

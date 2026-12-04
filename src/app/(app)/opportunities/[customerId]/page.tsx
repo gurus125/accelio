@@ -17,6 +17,7 @@ import { isWhatsAppEnvConfigured } from "@/lib/whatsapp/config";
 import { normalizePhoneForWhatsApp, formatNormalizedPhoneForDisplay } from "@/lib/whatsapp/phone";
 import { getCommunicationTimelineForCustomer } from "@/lib/whatsapp/queries";
 import type { OpportunityType } from "@/lib/opportunities/types";
+import { guardPage } from "@/lib/auth/page-guard";
 
 const TYPE_TONE: Record<OpportunityType, "warning" | "danger" | "default" | "muted"> = {
   high_value_inactive: "danger",
@@ -27,6 +28,7 @@ const TYPE_TONE: Record<OpportunityType, "warning" | "danger" | "default" | "mut
 };
 
 export default async function OpportunityDetailPage({ params }: { params: { customerId: string } }) {
+  await guardPage("/opportunities");
   if (!isSupabaseConfigured) {
     notFound();
   }

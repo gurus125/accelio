@@ -4,8 +4,10 @@ import { TopBar } from "@/components/layout/topbar";
 import { CustomerImportWizard } from "@/components/import/customer-import-wizard";
 import { isSupabaseConfigured } from "@/lib/config";
 import { getBusinessForCurrentUser } from "@/lib/business/queries";
+import { guardPage } from "@/lib/auth/page-guard";
 
 export default async function CustomersImportPage() {
+  await guardPage("/customers");
   const backLink = (
     <Link href="/customers" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground">
       <ArrowLeft className="h-3.5 w-3.5" />

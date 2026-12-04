@@ -17,6 +17,7 @@ import { getCommunicationTimelineForLead } from "@/lib/whatsapp/queries";
 import { getWhatsAppConnection } from "@/lib/whatsapp/queries";
 import { isWhatsAppEnvConfigured } from "@/lib/whatsapp/config";
 import { normalizePhoneForWhatsApp, formatNormalizedPhoneForDisplay } from "@/lib/whatsapp/phone";
+import { guardPage } from "@/lib/auth/page-guard";
 
 function formatDateTime(iso: string): string {
   return new Date(iso).toLocaleString("en-IN", {
@@ -28,6 +29,7 @@ function formatDateTime(iso: string): string {
 }
 
 export default async function LeadDetailPage({ params }: { params: { id: string } }) {
+  await guardPage("/leads");
   if (!isSupabaseConfigured) notFound();
 
   const business = await getBusinessForCurrentUser();

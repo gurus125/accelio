@@ -6,11 +6,13 @@ import { getWhatsAppConnection } from "@/lib/whatsapp/queries";
 import { joinLink } from "@/lib/marketing-mode/visits";
 import { qrSvg } from "@/lib/help/qr";
 import { PrintButton } from "@/components/gst/print-button";
+import { guardPage } from "@/lib/auth/page-guard";
 
 export const dynamic = "force-dynamic";
 
 /** A sheet to stick at the counter: scan, tap Send, and the customer is in (with their yes to offers). */
 export default async function JoinQrPage() {
+  await guardPage("/settings");
   const membership = isSupabaseConfigured ? await getCurrentMembership() : null;
   if (!membership) return <p className="p-6 text-sm text-muted-foreground">Log in first.</p>;
   const { business } = membership;

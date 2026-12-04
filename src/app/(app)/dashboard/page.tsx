@@ -42,16 +42,16 @@ import { gettingStartedSteps } from "@/lib/help/getting-started";
 import { loadSetupState } from "@/lib/help/setup-queries";
 import { realNumber } from "@/lib/proof/real-number";
 import { expectedToday } from "@/lib/intelligence/expected";
+import { guardPage } from "@/lib/auth/page-guard";
 
 export default async function DashboardPage() {
+  await guardPage("/dashboard");
   if (!isSupabaseConfigured) {
     return <MockDashboard />;
   }
 
   const business = await getBusinessForCurrentUser();
 
-  // Staff on the simple menu start at the counter.
-  if (business && business.staff_simple_menu !== false && (await getCurrentRole()) === "staff") redirect("/counter");
 
   if (!business) {
     return (

@@ -27,6 +27,7 @@ import { FreeMonthCard } from "@/components/billing/free-month-card";
 import { loadFreeMonthView } from "@/lib/billing/free-month-server";
 import { TestModeCard } from "@/components/billing/test-mode-card";
 import { billingTestModeOn } from "@/lib/billing/test-mode-config";
+import { guardPage } from "@/lib/auth/page-guard";
 
 const STATUS_LABEL: Record<SubscriptionStatus, string> = {
   trial: "Free month",
@@ -45,6 +46,7 @@ const STATUS_BADGE_VARIANT: Record<SubscriptionStatus, "muted" | "success" | "wa
 };
 
 export default async function BillingPage() {
+  await guardPage("/billing");
   if (!isSupabaseConfigured) {
     return (
       <>

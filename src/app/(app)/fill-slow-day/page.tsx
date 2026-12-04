@@ -4,11 +4,13 @@ import { SlowDayForm } from "@/components/owner/slow-day-form";
 import { isSupabaseConfigured } from "@/lib/config";
 import { getCurrentMembership } from "@/lib/business/queries";
 import { addDaysToDateKey, businessDateKey, getBusinessTimeZone } from "@/lib/dates";
+import { guardPage } from "@/lib/auth/page-guard";
 
 export const dynamic = "force-dynamic";
 
 /** Milestone 5 — "Fill my slow day" (owner only). */
 export default async function FillSlowDayPage() {
+  await guardPage("/fill-slow-day");
   if (!isSupabaseConfigured) {
     return (
       <>

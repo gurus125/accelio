@@ -10,6 +10,7 @@ import { getBusinessForCurrentUser } from "@/lib/business/queries";
 import { listCampaignsForBusiness } from "@/lib/campaigns/queries";
 import type { CampaignStatus } from "@/lib/campaigns/types";
 import { getCampaignAnalytics } from "@/lib/analytics/campaigns";
+import { guardPage } from "@/lib/auth/page-guard";
 
 const STATUS_TONE: Record<CampaignStatus, "success" | "default" | "muted" | "outline" | "danger" | "warning"> = {
   draft: "muted",
@@ -32,6 +33,7 @@ const STATUS_LABEL: Record<CampaignStatus, string> = {
 };
 
 export default async function CampaignsPage() {
+  await guardPage("/campaigns");
   if (isSupabaseConfigured) {
     return <RealCampaignsPage />;
   }

@@ -9,8 +9,10 @@ import { getEffectiveStaffLimit } from "@/lib/billing/limits";
 import { TeamMemberRow } from "@/components/team/team-member-row";
 import { PendingInvitationRow } from "@/components/team/pending-invitation-row";
 import { InviteStaffDialog } from "@/components/team/invite-staff-dialog";
+import { guardPage } from "@/lib/auth/page-guard";
 
 export default async function TeamPage() {
+  await guardPage("/team");
   if (!isSupabaseConfigured) {
     return (
       <>
@@ -32,7 +34,7 @@ export default async function TeamPage() {
   ]);
 
   const activeMembers = members.filter((m) => m.status === "active");
-  const staffSeatsUsed = activeMembers.filter((m) => m.role === "staff").length + invitations.length;
+  const staffSeatsUsed = activeMembers.filter((m) => m.role !== "owner").length + invitations.length;
   // Phase 16 — the real ceiling is plan-driven now; see `lib/billing/limits.ts`.
   const staffSeatLimit = isOwner ? await getEffectiveStaffLimit(membership.business.id) : 0;
 
@@ -50,8 +52,25 @@ export default async function TeamPage() {
       <div className="mx-auto w-full max-w-2xl flex-1 space-y-4 p-4 sm:p-8">
         {!isOwner && (
           <p className="text-sm text-muted-foreground">
-            You&apos;re a staff member on this team. Only the owner can invite or remove people.
+            You&apos;re a manager on this team. Only the owner can invite people, change roles or remove anyone.
           </p>
+        )}
+
+        {isOwner && (
+          <Card className="grid gap-3 p-4 text-sm sm:grid-cols-3">
+            <div>
+              <p className="font-semibold">Owner</p>
+              <p className="text-muted-foreground">Everything: money, insights, settings, plan.</p>
+            </div>
+            <div>
+              <p className="font-semibold">Manager</p>
+              <p className="text-muted-foreground">The counter, customers, due customers, offers and feedback. No money reports or settings.</p>
+            </div>
+            <div>
+              <p className="font-semibold">Counter staff</p>
+              <p className="text-muted-foreground">Only billing, the day&apos;s totals and help. No customer list.</p>
+            </div>
+          </Card>
         )}
 
         <Card className="divide-y divide-border overflow-hidden p-0">

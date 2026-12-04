@@ -11,6 +11,7 @@ import { loadIntelInputs } from "@/lib/intelligence/queries";
 import { checkDataQuality, knownServiceChoices } from "@/lib/intelligence/data-quality";
 import { formatINR } from "@/lib/utils";
 import { T } from "@/components/i18n/screen-language";
+import { guardPage } from "@/lib/auth/page-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,7 @@ function formatDate(date: string): string {
 
 /** Data check: messy history that would mislead the predictions, with one-tap fixes. Owner only. */
 export default async function DataCheckPage() {
+  await guardPage("/insights/data-check");
   if (!isSupabaseConfigured) redirect("/insights");
   const membership = await getCurrentMembership();
   if (!membership) redirect("/onboarding");

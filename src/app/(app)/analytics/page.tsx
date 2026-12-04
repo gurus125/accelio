@@ -21,6 +21,7 @@ import { REACTIVATION_ATTRIBUTION_DAYS } from "@/lib/analytics/reactivation";
 import { getLeadAnalyticsSummary, getLeadSourceBreakdown } from "@/lib/analytics/leads";
 import { getAutomationAnalyticsForBusiness } from "@/lib/automations/queries";
 import { Zap } from "lucide-react";
+import { guardPage } from "@/lib/auth/page-guard";
 
 const OPPORTUNITY_LABELS: Record<string, string> = {
   due_to_return: "Due to return",
@@ -46,6 +47,7 @@ interface AnalyticsPageProps {
 }
 
 export default async function AnalyticsPage({ searchParams }: AnalyticsPageProps) {
+  await guardPage("/analytics");
   // Without Supabase configured there's no data to analyse — show a calm
   // notice instead of crashing (this also lets `next build` prerender the
   // page in an environment with no Supabase env vars).

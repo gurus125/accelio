@@ -8,10 +8,12 @@ import { createClient } from "@/lib/supabase/server";
 import { toWhatsAppNumber } from "@/lib/phone";
 import { InvoiceDocument } from "@/components/gst/invoice-document";
 import { InvoiceActions } from "@/components/gst/invoice-actions";
+import { guardPage } from "@/lib/auth/page-guard";
 
 export const dynamic = "force-dynamic";
 
 export default async function InvoicePage({ params, searchParams }: { params: { id: string }; searchParams: { format?: string } }) {
+  await guardPage("/invoices");
   if (!isSupabaseConfigured) notFound();
   const membership = await getCurrentMembership();
   if (!membership) notFound();
