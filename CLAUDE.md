@@ -180,5 +180,10 @@ Step 3: easiest
 - [x] Monthly target: Settings, home screen, Insights, evening WhatsApp.
 - [x] Why customers are unhappy: low-rating comments grouped into reasons (en/hi/bn keywords, no AI chatbot).
 
+### Roles by department (founder, 4 Dec 2026: "build")
+- [x] Menu grouped into Counter / Bring them back / Money & insights / Setup; one access list (`src/lib/auth/page-access.ts`) for menu and page guard.
+- [x] Roles owner / manager / counter staff (migration 0046); invite with a role, switch role on Team; managers can run offers.
+- [x] Counter staff: counter only (Bill, Day report without staff-wise sales, Help), land on the counter, no customer list; Analytics/Activity moved under Insights; Leads shown only when used.
+
 ### Later (do not start without founder approval)
 Register photo import (AI vision), referrals, birthdays, season campaigns, booking link, direct billing-software integrations.

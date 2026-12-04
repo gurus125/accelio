@@ -1,7 +1,7 @@
 /** Easy to use: service pictures, spoken search, plain errors, bill timing, simple staff menu. `npm test`. */
 import assert from "node:assert/strict";
 import { BILL_TARGET_SECONDS, weeklyBillSpeed, billSeconds, friendlyError, serviceIcon, speechLang, spokenToQuery, summarizeTimings } from "../src/lib/counter/easy";
-import { simpleStaffItems } from "../src/components/layout/nav-items";
+import { menuFor, phoneTabs } from "../src/lib/auth/page-access";
 import { UI_TRANSLATIONS } from "../src/lib/i18n/ui-labels";
 
 let passed = 0;
@@ -86,10 +86,14 @@ test("weekly bill speed: this week vs last week", () => {
   assert.equal(weeklyBillSpeed([], now).fasterBy, null);
 });
 
-test("simple staff menu: Bill, Customers, Day report, Help, all translated", () => {
-  const items = simpleStaffItems();
-  assert.deepEqual(items.map((i) => i.href), ["/counter", "/customers", "/reports/day", "/help"]);
-  for (const i of items) assert.ok(UI_TRANSLATIONS[i.label], i.label);
+test("counter staff menu: Bill, Day report, Help; every menu label translated", () => {
+  const staff = menuFor({ role: "staff" }).flatMap((g) => g.items.map((i) => i.href));
+  assert.deepEqual(staff, ["/counter", "/reports/day", "/help"]);
+  assert.deepEqual(phoneTabs("staff"), ["/counter", "/reports/day", "/help"]);
+  for (const g of menuFor({ role: "owner", hasLeads: true })) {
+    assert.ok(UI_TRANSLATIONS[g.label], g.label);
+    for (const i of g.items) assert.ok(UI_TRANSLATIONS[i.label], i.label);
+  }
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

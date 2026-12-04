@@ -379,6 +379,23 @@ The public homepage (`src/app/page.tsx`, sections in `src/components/marketing/h
 
 All numbers are aggregated in SQL (`period_summary`, `bill_hour_counts`, `staff_day_money`), so a busy salon never hits the 1,000-row limit. `period_summary` and `staff_day_money` are owner only; none of them can be called without signing in.
 
+## Roles and the department menu (migration 0046)
+
+The menu is grouped by department, and each person sees only their part. One list, `src/lib/auth/page-access.ts`, drives both the menu (sidebar, phone tabs, "More" sheet) and the page guard (`guardPage()` at the top of each page), so a hidden page is also closed when typed in.
+
+| Section | Pages | Owner | Manager | Counter staff |
+|---|---|---|---|---|
+| Counter | Home, Bill, Day report, Customers, Invoices | all | all | Bill and Day report only (no staff-wise sales) |
+| Bring them back | Due customers, Offers, Fill my slow day, Automations, Feedback, Leads | all | Due customers, Offers, Feedback, Leads | none |
+| Money & insights | Insights (with links to Analytics, Message activity, Data check, GST report), Money back, Monthly report | all | none | none |
+| Setup | Team, Plan & payments, Settings, Help | all | Team (view), Help | Help |
+
+- Counter staff land on the counter; their phone has three tabs (Bill, Day report, Help).
+- Leads show only once the salon has leads.
+- The owner picks the role when inviting, and can switch a person between counter staff and manager on the Team page. Managers count as staff seats.
+- Migration 0046: `manager` role, `is_business_manager()` (owner or manager), offers (campaigns) can be created and sent by a manager; everything else that was owner-only stays owner-only. The campaign send, manual WhatsApp send and AI draft APIs refuse counter staff.
+- Settings → Screen language no longer has the "simple menu for staff" switch: the role decides.
+
 ## Smart customers (migration 0045)
 
 | Feature | Where | How it works |
