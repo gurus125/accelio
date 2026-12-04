@@ -104,16 +104,9 @@ export function ScreenLanguageCard({
             hint={value === "hi" ? "e.g. “नया बिल” with “New bill” small underneath" : "e.g. “নতুন বিল” with “New bill” small underneath"}
           />
         )}
-        <Toggle
-          checked={simple}
-          disabled={busy}
-          onChange={(v) => {
-            setSimple(v);
-            saveOption({ staffSimpleMenu: v });
-          }}
-          title="Simple menu for staff"
-          hint="Staff see only Bill, Customers, Day report and Help. You (the owner) always see everything."
-        />
+        <p className="text-xs text-muted-foreground">
+          Who sees which pages is set by each person&apos;s role on the Team page: counter staff see only the counter, managers also see customers and offers.
+        </p>
       </CardContent>
     </Card>
   );

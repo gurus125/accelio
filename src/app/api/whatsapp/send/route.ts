@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { isSupabaseConfigured } from "@/lib/config";
-import { getBusinessForCurrentUser } from "@/lib/business/queries";
+import { getCurrentMembership } from "@/lib/business/queries";
 import { getCustomer } from "@/lib/customers/queries";
 import { getLead, markLeadContacted } from "@/lib/leads/queries";
 import { normalizePhoneForWhatsApp } from "@/lib/whatsapp/phone";
@@ -88,7 +88,12 @@ export async function POST(request: Request) {
     }
 
     // 1. Authenticate the user, 2. determine their business.
-    const business = await getBusinessForCurrentUser();
+    const membership = await getCurrentMembership();
+    // Messaging customers by hand is for the owner or a manager (0046), not counter staff.
+    if (membership && membership.role === "staff") {
+      return NextResponse.json({ ok: false, error: "Only the owner or a manager can message customers from here." }, { status: 403 });
+    }
+    const business = membership?.business ?? null;
     if (!business) {
       return NextResponse.json({ ok: false, error: "Set up your business profile first." }, { status: 403 });
     }

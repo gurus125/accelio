@@ -18,8 +18,8 @@ export async function listPendingInvitations(businessId: string): Promise<Busine
   return (data ?? []) as BusinessInvitationRow[];
 }
 
-/** Active staff (excludes the owner) + pending invitations for staff, for
- * enforcing `MAX_STAFF_PER_BUSINESS`. */
+/** Active staff and managers (not the owner) + pending invitations, for
+ * the plan's staff-seat limit. */
 export async function countStaffSeatsUsed(businessId: string): Promise<number> {
   const supabase = createClient();
 
@@ -30,13 +30,13 @@ export async function countStaffSeatsUsed(businessId: string): Promise<number> {
         .select("id", { count: "exact", head: true })
         .eq("business_id", businessId)
         .eq("status", "active")
-        .eq("role", "staff"),
+        .in("role", ["staff", "manager"]),
       supabase
         .from("business_invitations")
         .select("id", { count: "exact", head: true })
         .eq("business_id", businessId)
         .eq("status", "pending")
-        .eq("role", "staff"),
+        .in("role", ["staff", "manager"]),
     ]);
 
   if (activeError) throw new Error(activeError.message);
