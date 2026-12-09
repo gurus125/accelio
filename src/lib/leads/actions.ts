@@ -11,8 +11,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { requireBusinessForCurrentUser } from "@/lib/business/queries";
-import { requireOwner } from "@/lib/auth/access";
+import { requireManagerOrOwner, requireOwner } from "@/lib/auth/access";
 import { normalizeIndianMobile } from "@/lib/phone";
 import type { LeadRow, LeadStatus, LeadWidgetRow } from "@/types/database";
 
@@ -23,7 +22,7 @@ export async function setLeadStatus(leadId: string, status: LeadStatus): Promise
 
   let business;
   try {
-    business = await requireBusinessForCurrentUser();
+    business = (await requireManagerOrOwner()).business;
   } catch {
     return { error: "You need a business profile to do that." };
   }
@@ -62,7 +61,7 @@ export async function setLeadStatus(leadId: string, status: LeadStatus): Promise
 export async function convertLeadToCustomer(leadId: string): Promise<{ error?: string; customerId?: string }> {
   let business;
   try {
-    business = await requireBusinessForCurrentUser();
+    business = (await requireManagerOrOwner()).business;
   } catch {
     return { error: "You need a business profile to do that." };
   }

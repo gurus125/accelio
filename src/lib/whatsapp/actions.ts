@@ -3,8 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { requireBusinessForCurrentUser } from "@/lib/business/queries";
-import { requireOwner } from "@/lib/auth/access";
+import { requireManagerOrOwner, requireOwner } from "@/lib/auth/access";
 import { verifyPhoneNumberId } from "./client";
 import { normalizeIndianMobile } from "@/lib/phone";
 
@@ -128,9 +127,9 @@ export async function addCustomerFromUnknownSender(
 ): Promise<{ error?: string }> {
   let business;
   try {
-    business = await requireBusinessForCurrentUser();
-  } catch {
-    return { error: "Set up your business profile first." };
+    business = (await requireManagerOrOwner()).business;
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Set up your business profile first." };
   }
 
   const trimmedName = name.trim();

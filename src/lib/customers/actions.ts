@@ -2,8 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { requireBusinessForCurrentUser } from "@/lib/business/queries";
-import { requireOwner, getCurrentUser } from "@/lib/auth/access";
+import { requireManagerOrOwner, requireOwner, getCurrentUser } from "@/lib/auth/access";
 import { assertCanAddCustomer } from "@/lib/billing/limits";
 import { INVALID_PHONE_MESSAGE, normalizeIndianMobile } from "@/lib/phone";
 import type { CustomerEventType } from "@/types/database";
@@ -27,9 +26,9 @@ export interface CustomerInput {
 export async function createCustomer(input: CustomerInput): Promise<{ error?: string; id?: string }> {
   let business;
   try {
-    business = await requireBusinessForCurrentUser();
-  } catch {
-    return { error: "Set up your business profile before adding customers." };
+    business = (await requireManagerOrOwner()).business;
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Set up your business profile before adding customers." };
   }
 
   if (!input.name.trim()) return { error: "Customer name is required." };
@@ -74,9 +73,9 @@ export async function createCustomer(input: CustomerInput): Promise<{ error?: st
 export async function updateCustomer(customerId: string, input: CustomerInput): Promise<{ error?: string }> {
   let business;
   try {
-    business = await requireBusinessForCurrentUser();
-  } catch {
-    return { error: "You need a business profile to do that." };
+    business = (await requireManagerOrOwner()).business;
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "You need a business profile to do that." };
   }
 
   if (!input.name.trim()) return { error: "Customer name is required." };
@@ -172,9 +171,9 @@ export async function addCustomerEvent(
 ): Promise<{ error?: string }> {
   let business;
   try {
-    business = await requireBusinessForCurrentUser();
-  } catch {
-    return { error: "You need a business profile to do that." };
+    business = (await requireManagerOrOwner()).business;
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "You need a business profile to do that." };
   }
 
   const supabase = createClient();
