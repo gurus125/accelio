@@ -18,8 +18,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { ensureBusinessForCurrentUser } from "@/lib/business/actions";
-import { applyOnboardingSalonType } from "@/lib/counter/actions";
+import { setupSalonFromOnboarding } from "@/lib/counter/actions";
 import type { SalonType } from "@/lib/counter/presets";
 
 // Milestone 3 — Accelio is for salons and beauty parlours only; the type
@@ -64,8 +63,7 @@ export default function OnboardingPage() {
   const goToStep3 = async () => {
     setSettingUpBusiness(true);
     try {
-      await ensureBusinessForCurrentUser({ businessType: BUSINESS_TYPES.find((t) => t.id === businessType)?.label });
-      await applyOnboardingSalonType(businessType);
+      await setupSalonFromOnboarding(businessType, BUSINESS_TYPES.find((t) => t.id === businessType)?.label);
     } catch {
       // Non-fatal — worst case /customers/import shows its own "finish
       // setting up your business" message and the user can retry from there.
@@ -82,8 +80,7 @@ export default function OnboardingPage() {
   const finish = async () => {
     setFinishing(true);
     try {
-      await ensureBusinessForCurrentUser({ businessType: BUSINESS_TYPES.find((t) => t.id === businessType)?.label });
-      await applyOnboardingSalonType(businessType);
+      await setupSalonFromOnboarding(businessType, BUSINESS_TYPES.find((t) => t.id === businessType)?.label);
     } catch {
       // Non-fatal: worst case, the business row gets created lazily the
       // next time a page needs it. Never block navigation on this.
