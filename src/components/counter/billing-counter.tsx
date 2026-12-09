@@ -168,6 +168,7 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
   const [useWallet, setUseWallet] = React.useState(false);
   const [applyReward, setApplyReward] = React.useState(false);
   const [whatsappStatus, setWhatsappStatus] = React.useState<WhatsAppBillResult | "sending" | null>(null);
+  const whatsappOffRef = React.useRef(false);
   const [notesDraft, setNotesDraft] = React.useState<string | null>(null);
   const searchRef = React.useRef<HTMLInputElement>(null);
   const searchSeq = React.useRef(0);
@@ -587,9 +588,19 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
       () => setInvoicePending(false)
     );
     // Milestone 4 — WhatsApp bill right after saving (doesn't block the next bill).
-    if (r.bill.customer_id && sendWhatsAppBills) {
+    // A salon without WhatsApp Business connected shares bills from its own
+    // WhatsApp, so "not connected" is said nothing about, and not asked again.
+    if (r.bill.customer_id && sendWhatsAppBills && !whatsappOffRef.current) {
       setWhatsappStatus("sending");
-      sendBillOnWhatsApp(r.bill.id).then(setWhatsappStatus, () => setWhatsappStatus({ status: "failed", message: "Couldn't send the WhatsApp bill." }));
+      sendBillOnWhatsApp(r.bill.id).then(
+        (res) => {
+          if (res.notConnected) {
+            whatsappOffRef.current = true;
+            setWhatsappStatus(null);
+          } else setWhatsappStatus(res);
+        },
+        () => setWhatsappStatus({ status: "failed", message: "Couldn't send the WhatsApp bill." })
+      );
     }
   };
 
