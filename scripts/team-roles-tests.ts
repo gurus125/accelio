@@ -29,7 +29,7 @@ const matrix: [string, boolean, boolean, boolean][] = [
   ["/customers", true, true, false],
   ["/customers/abc-123", true, true, false],
   ["/customers/import", true, true, false],
-  ["/invoices/xyz", true, true, false],
+  ["/invoices/xyz", true, true, true],
   ["/opportunities", true, true, false],
   ["/campaigns/new", true, true, false],
   ["/reports/feedback", true, true, false],
@@ -52,6 +52,10 @@ for (const [p, o, m, s] of matrix) {
   eq(ROLES.map((r) => canOpen(r, p)), [o, m, s], `who can open ${p}`);
 }
 eq(canOpen("staff", "/reports/dayx"), true, "a prefix only matches whole path parts");
+eq(canOpen("staff", "/invoices/abc-123"), true, "staff can open one invoice from the counter");
+eq(canOpen("staff", "/invoices"), false, "staff can't open the invoice list");
+eq(canOpen("staff", "/invoices/"), false, "a trailing slash is still the invoice list");
+eq(canOpen("manager", "/invoices/abc-123"), true, "manager can open one invoice");
 eq(canOpen("manager", "/insightsx"), true, "unknown page is open to members");
 
 eq(homeFor("staff"), "/counter", "counter staff land on the counter");
