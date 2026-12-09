@@ -1,7 +1,9 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { UserCog } from "lucide-react";
 import { TopBar } from "@/components/layout/topbar";
 import { Card } from "@/components/ui/card";
+import { buttonVariants } from "@/components/ui/button";
 import { isSupabaseConfigured } from "@/lib/config";
 import { getCurrentMembership, listBusinessMembers } from "@/lib/business/queries";
 import { listPendingInvitations } from "@/lib/team/queries";
@@ -92,7 +94,20 @@ export default async function TeamPage() {
           </div>
         )}
 
-        {isOwner && activeMembers.length === 1 && invitations.length === 0 && (
+        {isOwner && staffSeatsUsed >= staffSeatLimit && (
+          <Card className="flex flex-col gap-2 border-brand-200 bg-brand-50 p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
+            <p>
+              {staffSeatLimit === 0
+                ? "Staff logins come with a paid plan: Starter gives 2, Growth gives 5. Staff can still bill on your phone without a login."
+                : `All ${staffSeatLimit} staff logins on your plan are in use. Remove someone, or move to a bigger plan for more.`}
+            </p>
+            <Link href="/billing" className={buttonVariants({ size: "sm", className: "shrink-0" })}>
+              See plans
+            </Link>
+          </Card>
+        )}
+
+        {isOwner && activeMembers.length === 1 && invitations.length === 0 && staffSeatLimit > 0 && (
           <Card className="flex flex-col items-center gap-2 border-dashed p-8 text-center text-sm text-muted-foreground">
             <UserCog className="h-6 w-6 text-muted-foreground" />
             <p>It&apos;s just you so far. Invite your first staff member to share the daily work.</p>
