@@ -401,7 +401,17 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
     setResults([]);
   };
 
+  const [addingCustomer, setAddingCustomer] = React.useState(false);
   const createNew = async () => {
+    if (addingCustomer) return;
+    setAddingCustomer(true);
+    try {
+      await createNewCustomer();
+    } finally {
+      setAddingCustomer(false);
+    }
+  };
+  const createNewCustomer = async () => {
     setError(null);
     kindRef.current = "new";
     if (practice) {
@@ -966,8 +976,8 @@ export function BillingCounter({ services, staff, salonType, stampSettings, send
             <input type="checkbox" className="mt-0.5 h-5 w-5 accent-brand-600" checked={newConsent} onChange={(e) => setNewConsent(e.target.checked)} />
             <span><T>Agreed to WhatsApp reminders & offers</T></span>
           </label>
-          <Button className="h-12 w-full" onClick={createNew} disabled={!newName.trim() || (needsGender && !newGender)}>
-            <T>Continue to bill</T>
+          <Button className="h-12 w-full" onClick={createNew} disabled={addingCustomer || !newName.trim() || (needsGender && !newGender)} aria-busy={addingCustomer}>
+            {addingCustomer ? "Adding…" : <T>Continue to bill</T>}
           </Button>
         </section>
       )}
