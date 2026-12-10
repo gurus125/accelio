@@ -11,7 +11,7 @@ mapping, validation, and duplicate detection).
 
 ## Tech stack
 
-- Next.js 14 (App Router) + TypeScript
+- Next.js 15 (App Router, React 19) + TypeScript
 - Tailwind CSS
 - Hand-authored shadcn/ui-style primitives in `src/components/ui/` (the
   shadcn CLI needs npm registry access, unavailable in the sandbox this was
