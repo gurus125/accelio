@@ -21,7 +21,8 @@ function isDateKey(value: string | undefined): value is string {
 }
 
 /** Milestone 3 — day-end report for one business-local day. */
-export default async function DayReportPage({ searchParams }: { searchParams: { date?: string } }) {
+export default async function DayReportPage(props: { searchParams: Promise<{ date?: string }> }) {
+  const searchParams = await props.searchParams;
   if (!isSupabaseConfigured) {
     return (
       <>

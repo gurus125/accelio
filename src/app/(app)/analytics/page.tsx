@@ -43,10 +43,11 @@ function RevenueValue({ available, amount }: { available: boolean; amount: numbe
 }
 
 interface AnalyticsPageProps {
-  searchParams: { range?: string; from?: string; to?: string };
+  searchParams: Promise<{ range?: string; from?: string; to?: string }>;
 }
 
-export default async function AnalyticsPage({ searchParams }: AnalyticsPageProps) {
+export default async function AnalyticsPage(props: AnalyticsPageProps) {
+  const searchParams = await props.searchParams;
   await guardPage("/analytics");
   // Without Supabase configured there's no data to analyse — show a calm
   // notice instead of crashing (this also lets `next build` prerender the

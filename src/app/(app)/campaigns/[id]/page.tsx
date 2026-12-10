@@ -54,7 +54,8 @@ const RECIPIENT_STATUS_TONE: Record<CampaignRecipientStatus, "success" | "defaul
   skipped: "outline",
 };
 
-export default async function CampaignDetailPage({ params }: { params: { id: string } }) {
+export default async function CampaignDetailPage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   await guardPage("/campaigns");
   if (!isSupabaseConfigured) notFound();
 

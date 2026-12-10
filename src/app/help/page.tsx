@@ -20,7 +20,8 @@ const HEAD: Record<HelpLanguage, { title: string; sub: string; videos: string; f
 };
 
 /** /help: every how-to video with written steps, and short Q&A, in English, हिन्दी and বাংলা. */
-export default function HelpPage({ searchParams }: { searchParams: { lang?: string } }) {
+export default async function HelpPage(props: { searchParams: Promise<{ lang?: string }> }) {
+  const searchParams = await props.searchParams;
   const lang = (HELP_LANGUAGES.find((l) => l === searchParams.lang) ?? "en") as HelpLanguage;
   const h = HEAD[lang];
   const whatsapp = supportWhatsAppLink("Hi Accelio, I need help with: ");

@@ -108,7 +108,7 @@ export default async function SettingsPage() {
   // Derived from the request itself (never hardcoded) so the embed snippet
   // always points at wherever this Accelio instance is actually running —
   // staging or production.
-  const headersList = headers();
+  const headersList = await headers();
   const host = headersList.get("x-forwarded-host") ?? headersList.get("host") ?? "localhost:3000";
   const protocol = host.startsWith("localhost") || host.startsWith("127.0.0.1") ? "http" : "https";
   const siteOrigin = `${protocol}://${host}`;

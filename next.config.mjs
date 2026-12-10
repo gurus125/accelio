@@ -2,8 +2,8 @@
 const nextConfig = {
   reactStrictMode: true,
 
-  // src/instrumentation.ts starts error monitoring (only when SENTRY_DSN is set).
-  experimental: { instrumentationHook: true },
+  // src/instrumentation.ts starts error monitoring (only when SENTRY_DSN is
+  // set). Next.js 15 loads it on its own; no experimental flag needed.
 
   // Sentry's server SDK pulls in OpenTelemetry, which uses a dynamic require
   // webpack can't analyse. Harmless; hide only that one warning.

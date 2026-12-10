@@ -12,8 +12,8 @@ const STEPS = [
 ];
 
 /** A4 sheet to stick near the register: "Bill in 10 seconds" in 3 pictures, with a QR code to the how-to videos. */
-export default function CounterCardPage() {
-  const host = headers().get("host") ?? "accelio.in";
+export default async function CounterCardPage() {
+  const host = (await headers()).get("host") ?? "accelio.in";
   const proto = host.startsWith("localhost") ? "http" : "https";
   const helpUrl = `${proto}://${host}/help#first-bill`;
   const qr = qrSvg(helpUrl, 5);

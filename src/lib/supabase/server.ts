@@ -9,6 +9,10 @@ import { env, isSupabaseConfigured } from "@/lib/config";
  *
  * Call this fresh per request — Supabase server clients are not meant to be
  * module-level singletons because they close over that request's cookies.
+ *
+ * Next.js 15: `cookies()` is async. The cookie store is read inside the
+ * (async) getAll/setAll callbacks, which @supabase/ssr awaits, so callers
+ * keep using `createClient()` synchronously.
  */
 export function createClient() {
   if (!isSupabaseConfigured) {
@@ -17,15 +21,14 @@ export function createClient() {
     );
   }
 
-  const cookieStore = cookies();
-
   return createServerClient(env.supabaseUrl, env.supabaseAnonKey, {
     cookies: {
-      getAll() {
-        return cookieStore.getAll();
+      async getAll() {
+        return (await cookies()).getAll();
       },
-      setAll(cookiesToSet: { name: string; value: string; options: CookieOptions }[]) {
+      async setAll(cookiesToSet: { name: string; value: string; options: CookieOptions }[]) {
         try {
+          const cookieStore = await cookies();
           cookiesToSet.forEach(({ name, value, options }) => {
             cookieStore.set(name, value, options);
           });

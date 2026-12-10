@@ -12,7 +12,8 @@ export const metadata: Metadata = { title: "Invoice", robots: { index: false, fo
 const TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The customer's copy, opened from the WhatsApp link. Only someone with the link can see it. */
-export default async function SharedInvoicePage({ params }: { params: { token: string } }) {
+export default async function SharedInvoicePage(props: { params: Promise<{ token: string }> }) {
+  const params = await props.params;
   if (!isSupabaseConfigured || !TOKEN.test(params.token)) notFound();
   let admin;
   try {

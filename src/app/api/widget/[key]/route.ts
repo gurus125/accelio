@@ -12,7 +12,8 @@ export const dynamic = "force-dynamic";
  * the widget's internal id, never anything that would let one widget_key
  * be used to enumerate or affect another business.
  */
-export async function GET(_request: Request, { params }: { params: { key: string } }) {
+export async function GET(_request: Request, props: { params: Promise<{ key: string }> }) {
+  const params = await props.params;
   try {
     if (!isSupabaseConfigured) {
       return NextResponse.json({ ok: false, error: "This feature isn't available yet." }, { status: 503 });

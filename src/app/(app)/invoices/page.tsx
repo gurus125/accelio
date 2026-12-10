@@ -14,7 +14,8 @@ import { guardPage } from "@/lib/auth/page-guard";
 export const dynamic = "force-dynamic";
 
 /** GST invoices issued in a month, newest first. */
-export default async function InvoicesPage({ searchParams }: { searchParams: { month?: string } }) {
+export default async function InvoicesPage(props: { searchParams: Promise<{ month?: string }> }) {
+  const searchParams = await props.searchParams;
   await guardPage("/invoices");
   const membership = isSupabaseConfigured ? await getCurrentMembership() : null;
   if (!membership) {

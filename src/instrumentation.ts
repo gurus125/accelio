@@ -1,9 +1,11 @@
 /**
  * Error monitoring (Sentry), server side. OFF unless SENTRY_DSN is set:
  * then the SDK is loaded and reports uncaught errors and anything passed
- * to reportError(). No customer data is sent on purpose (sendDefaultPii
- * false; request bodies and cookies stripped).
+ * to reportError(). No customer data is sent on purpose (dataCollection
+ * all off; request bodies and cookies also stripped in beforeSend).
  */
+import { SENTRY_DATA_COLLECTION } from "@/lib/monitoring";
+
 export async function register() {
   if (!process.env.SENTRY_DSN) return;
   const Sentry = await import("@sentry/nextjs");
@@ -11,7 +13,7 @@ export async function register() {
     dsn: process.env.SENTRY_DSN,
     environment: process.env.VERCEL_ENV ?? process.env.NODE_ENV,
     tracesSampleRate: 0,
-    sendDefaultPii: false,
+    dataCollection: { ...SENTRY_DATA_COLLECTION, httpBodies: [] },
     beforeSend(event) {
       if (event.request) {
         delete event.request.cookies;

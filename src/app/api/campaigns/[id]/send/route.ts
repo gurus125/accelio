@@ -20,7 +20,8 @@ export const maxDuration = 120;
  * `lib/campaigns/send.ts` for the actual per-recipient dispatch, which
  * reuses Phase 8/9 infrastructure rather than inventing a new one.
  */
-export async function POST(_request: Request, { params }: { params: { id: string } }) {
+export async function POST(_request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     if (!isSupabaseConfigured) {
       return NextResponse.json({ ok: false, error: "This feature isn't available yet." }, { status: 503 });

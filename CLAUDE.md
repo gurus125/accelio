@@ -17,7 +17,7 @@ Inventory, payroll, appointment calendar, multi-branch, customer-facing app, mar
 
 ## Stack and engineering rules
 
-- Next.js 14 App Router + TypeScript + Tailwind + Supabase (Postgres, Auth, RLS). Deployed on Vercel. Keep this stack; no rewrites.
+- Next.js 15 App Router (React 19) + TypeScript + Tailwind + Supabase (Postgres, Auth, RLS). Deployed on Vercel. Keep this stack; no rewrites. (Upgraded from 14 on 10 Dec 2026 for security fixes; page `params`/`searchParams`, `cookies()` and `headers()` are async.)
 - Every schema change = a NEW file in `supabase/migrations/` (next number in sequence), idempotent (`if not exists`, `create or replace`, `drop policy if exists` + `create policy`). Never edit old migrations.
 - Every new business-owned table: `business_id` column, RLS enabled, policies using `public.is_business_member(business_id)` / `public.is_business_owner(business_id)`, indexes on `business_id` and common filters.
 - Never commit secrets. `.env.local` is gitignored; add any new variable to `.env.example` with an empty value and document it in README.
@@ -187,6 +187,9 @@ Step 3: easiest
 
 ### Quality pass (founder, 9 Dec 2026: "keep improving, fix the bugs, do testing")
 - [x] End-to-end run on the test project as owner, manager and counter staff (signup → onboarding → bills → every page); fixes: new owners land on setup, salon + type saved in one call, "Adding…" blocks a double tap on a new customer, no "WhatsApp not sent" line when WhatsApp isn't connected, Team explains staff logins per plan, role checks on customer/import/lead/inbox actions, staff can open the GST invoice from the counter.
+
+### Security upgrade (founder, 10 Dec 2026: "build")
+- [x] Next.js 14.2.35 → 15.5.29 and React 19 (critical/high advisories only fixed in 15.5+); Sentry 8 → 11 with all data collection off; PostCSS patched; xlsx 0.20.3 from SheetJS's CDN; npm audit 46 → 5 (all in ESLint, dev-only).
 
 ### Later (do not start without founder approval)
 Register photo import (AI vision), referrals, birthdays, season campaigns, booking link, direct billing-software integrations.

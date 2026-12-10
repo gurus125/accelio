@@ -14,7 +14,8 @@ export const dynamic = "force-dynamic";
 const inr = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 /** Monthly GST summary for the CA (owner only). */
-export default async function GstReportPage({ searchParams }: { searchParams: { month?: string } }) {
+export default async function GstReportPage(props: { searchParams: Promise<{ month?: string }> }) {
+  const searchParams = await props.searchParams;
   await guardPage("/reports/gst");
   const membership = isSupabaseConfigured ? await getCurrentMembership() : null;
   if (!membership || membership.role !== "owner") {

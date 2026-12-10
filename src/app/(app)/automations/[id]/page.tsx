@@ -32,7 +32,8 @@ const RUN_STATUS_TONE: Record<AutomationRunStatus, "success" | "default" | "mute
   eligible: "default",
 };
 
-export default async function AutomationDetailPage({ params }: { params: { id: string } }) {
+export default async function AutomationDetailPage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   await guardPage("/automations");
   if (!isSupabaseConfigured) notFound();
 
