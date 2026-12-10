@@ -23,7 +23,9 @@ import { getBillWithItems } from "./queries";
 import { buildLoyaltyLine, formatBillItems, nextWalletExpiry, rewardLabel, stampStatus, walletBalance, type WalletCredit } from "./loyalty";
 import type { BusinessRow, CustomerRow } from "@/types/database";
 
-export type WhatsAppBillResult = { status: "sent" | "skipped" | "failed"; message: string };
+/** `notConnected` marks the one skip the counter stays quiet about: salons
+ * without WhatsApp Business share bills from their own WhatsApp instead. */
+export type WhatsAppBillResult = { status: "sent" | "skipped" | "failed"; message: string; notConnected?: boolean };
 
 function formatDay(iso: string, timeZone: string): string {
   return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone });
@@ -54,7 +56,7 @@ export async function sendWhatsAppBill(
   if (!to) return { status: "skipped", message: "Customer's number isn't a valid WhatsApp number." };
 
   const connection = await getActiveWhatsAppConnection(business.id, supabase);
-  if (!isWhatsAppEnvConfigured || !connection) return { status: "skipped", message: "WhatsApp isn't connected." };
+  if (!isWhatsAppEnvConfigured || !connection) return { status: "skipped", message: "WhatsApp isn't connected.", notConnected: true };
 
   const timeZone = getBusinessTimeZone(business);
   const language = businessTemplateLanguage(business);

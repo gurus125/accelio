@@ -185,5 +185,8 @@ Step 3: easiest
 - [x] Roles owner / manager / counter staff (migration 0046); invite with a role, switch role on Team; managers can run offers.
 - [x] Counter staff: counter only (Bill, Day report without staff-wise sales, Help), land on the counter, no customer list; Analytics/Activity moved under Insights; Leads shown only when used.
 
+### Quality pass (founder, 9 Dec 2026: "keep improving, fix the bugs, do testing")
+- [x] End-to-end run on the test project as owner, manager and counter staff (signup → onboarding → bills → every page); fixes: new owners land on setup, salon + type saved in one call, "Adding…" blocks a double tap on a new customer, no "WhatsApp not sent" line when WhatsApp isn't connected, Team explains staff logins per plan, role checks on customer/import/lead/inbox actions, staff can open the GST invoice from the counter.
+
 ### Later (do not start without founder approval)
 Register photo import (AI vision), referrals, birthdays, season campaigns, booking link, direct billing-software integrations.

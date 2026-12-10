@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { requireBusinessForCurrentUser } from "@/lib/business/queries";
+import { requireManagerOrOwner } from "@/lib/auth/access";
 import { getRemainingCustomerQuota } from "@/lib/billing/limits";
 import type { ImportBatchOutcome, ImportFailure } from "@/types/import";
 import { INVALID_PHONE_MESSAGE, normalizeIndianMobile } from "@/lib/phone";
@@ -23,9 +23,9 @@ import { invalidateInsightCache } from "@/lib/intelligence/queries";
 export async function getExistingPhonesForImport(): Promise<{ error?: string; phones?: string[] }> {
   let business;
   try {
-    business = await requireBusinessForCurrentUser();
-  } catch {
-    return { error: "Set up your business profile before importing customers." };
+    business = (await requireManagerOrOwner()).business;
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Set up your business profile before importing customers." };
   }
 
   const supabase = createClient();
@@ -80,9 +80,9 @@ export async function importCustomerBatch(
 ): Promise<ImportBatchOutcome> {
   let business;
   try {
-    business = await requireBusinessForCurrentUser();
-  } catch {
-    return { error: "Set up your business profile before importing customers.", insertedCount: 0, failed: [] };
+    business = (await requireManagerOrOwner()).business;
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Set up your business profile before importing customers.", insertedCount: 0, failed: [] };
   }
 
   if (rows.length === 0) return { insertedCount: 0, failed: [] };

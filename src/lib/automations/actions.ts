@@ -9,7 +9,6 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { requireBusinessForCurrentUser } from "@/lib/business/queries";
 import { requireOwner } from "@/lib/auth/access";
 import { normalizePhoneForWhatsApp } from "@/lib/whatsapp/phone";
 import { getActiveWhatsAppConnection } from "@/lib/whatsapp/queries";
@@ -167,7 +166,7 @@ export async function resumeAllAutomationsAction(): Promise<{ error?: string }> 
 }
 
 export async function listAutomationsAction(): Promise<AutomationRow[]> {
-  const business = await requireBusinessForCurrentUser();
+  const { business } = await requireOwner();
   return listAutomationsForBusiness(business.id);
 }
 

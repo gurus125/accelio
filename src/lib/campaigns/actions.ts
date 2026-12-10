@@ -4,7 +4,6 @@ import { revalidatePath } from "next/cache";
 import { chunk } from "@/lib/supabase/paginate";
 import { canMessageCustomer } from "@/lib/consent";
 import { createClient } from "@/lib/supabase/server";
-import { requireBusinessForCurrentUser } from "@/lib/business/queries";
 import { requireManagerOrOwner } from "@/lib/auth/access";
 import { assertCanCreateCampaign } from "@/lib/billing/limits";
 import { generateCampaignMessage } from "@/lib/ai/generate-campaign-message";
@@ -325,7 +324,7 @@ export async function cancelCampaign(campaignId: string): Promise<{ error?: stri
  * campaign creation wizard) can refresh the recipient preview after
  * add/remove without a full page navigation. */
 export async function getRecipientsPreview(campaignId: string) {
-  const business = await requireBusinessForCurrentUser().catch(() => null);
+  const business = await requireManagerOrOwner().then((m) => m.business, () => null);
   if (!business) return [];
 
   const campaign = await getCampaign(business.id, campaignId);

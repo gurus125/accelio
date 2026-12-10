@@ -69,7 +69,8 @@ export const MENU: MenuEntry[] = [
 
 /**
  * Pages that aren't in the menu but still have an owner. Longest prefix
- * wins; a page in neither list is open to every member.
+ * wins; a page in neither list is open to every member. A prefix ending in
+ * "/*" matches the pages under it but not the page itself.
  */
 const EXTRA_PAGES: { prefix: string; roles: AppRole[] }[] = [
   { prefix: "/analytics", roles: OWNER },
@@ -77,6 +78,9 @@ const EXTRA_PAGES: { prefix: string; roles: AppRole[] }[] = [
   { prefix: "/reports/gst", roles: OWNER },
   { prefix: "/insights/data-check", roles: OWNER },
   { prefix: "/visits", roles: ALL },
+  // One invoice: the counter links to it after a bill so staff can print or
+  // share it. The list of all invoices stays with the owner and manager.
+  { prefix: "/invoices/*", roles: ALL },
 ];
 
 const RULES: { prefix: string; roles: AppRole[] }[] = [...MENU.map((m) => ({ prefix: m.href, roles: m.roles })), ...EXTRA_PAGES].sort(
@@ -90,7 +94,9 @@ export function isAppRole(value: unknown): value is AppRole {
 /** Whether `role` may open `path` (a pathname, query ignored). */
 export function canOpen(role: AppRole, path: string): boolean {
   const p = path.split("?")[0].replace(/\/+$/, "") || "/";
-  const rule = RULES.find((r) => p === r.prefix || p.startsWith(`${r.prefix}/`));
+  const rule = RULES.find((r) =>
+    r.prefix.endsWith("/*") ? p.startsWith(r.prefix.slice(0, -1)) && p.length > r.prefix.length - 1 : p === r.prefix || p.startsWith(`${r.prefix}/`)
+  );
   return rule ? rule.roles.includes(role) : true;
 }
 

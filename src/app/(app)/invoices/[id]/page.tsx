@@ -13,7 +13,7 @@ import { guardPage } from "@/lib/auth/page-guard";
 export const dynamic = "force-dynamic";
 
 export default async function InvoicePage({ params, searchParams }: { params: { id: string }; searchParams: { format?: string } }) {
-  await guardPage("/invoices");
+  await guardPage(`/invoices/${params.id}`);
   if (!isSupabaseConfigured) notFound();
   const membership = await getCurrentMembership();
   if (!membership) notFound();
@@ -35,9 +35,15 @@ export default async function InvoicePage({ params, searchParams }: { params: { 
 
   return (
     <div className="mx-auto w-full max-w-4xl flex-1 space-y-4 p-4 sm:p-8 print:max-w-none print:p-0">
-      <Link href="/invoices" className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-brand-600 print:hidden">
-        <ChevronLeft className="h-4 w-4" /> All invoices
-      </Link>
+      {membership.role === "staff" ? (
+        <Link href="/counter" className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-brand-600 print:hidden">
+          <ChevronLeft className="h-4 w-4" /> Back to the counter
+        </Link>
+      ) : (
+        <Link href="/invoices" className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-brand-600 print:hidden">
+          <ChevronLeft className="h-4 w-4" /> All invoices
+        </Link>
+      )}
       <InvoiceActions
         invoiceId={invoice.id}
         number={invoice.number}

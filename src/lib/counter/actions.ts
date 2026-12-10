@@ -10,6 +10,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireOwner, requireStaffOrOwner } from "@/lib/auth/access";
 import { assertCanAddCustomer } from "@/lib/billing/limits";
+import { ensureBusinessForCurrentUser } from "@/lib/business/actions";
 import { INVALID_PHONE_MESSAGE, normalizeIndianMobile } from "@/lib/phone";
 import { computeBill, isBillPaymentMode, type BillPaymentMode, type DiscountInput } from "./bill";
 import { splitProblem, isValidUpiId, type SplitAmounts } from "./payment";
@@ -92,6 +93,18 @@ export async function setSalonType(type: SalonType, loadPresets: boolean): Promi
 
 /** Called once from onboarding — the new owner picks their type and gets the
  * preset price list. Best effort: never blocks onboarding. */
+/**
+ * Onboarding in ONE server call: create the salon (if needed) and apply its
+ * type and starter price list. Two separate calls from the phone could
+ * leave a salon with no type when the connection dropped in between.
+ */
+export async function setupSalonFromOnboarding(type: SalonType, businessTypeLabel?: string): Promise<{ error?: string }> {
+  const created = await ensureBusinessForCurrentUser({ businessType: businessTypeLabel });
+  if (created.error) return created;
+  await applyOnboardingSalonType(type);
+  return {};
+}
+
 export async function applyOnboardingSalonType(type: SalonType): Promise<void> {
   try {
     const business = (await requireOwner()).business;

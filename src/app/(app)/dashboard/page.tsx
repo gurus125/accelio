@@ -52,26 +52,8 @@ export default async function DashboardPage() {
 
   const business = await getBusinessForCurrentUser();
 
-
-  if (!business) {
-    return (
-      <>
-        <TopBar guide="how-it-works" title="Welcome to Accelio" subtitle="Finish setting up your business to see your dashboard." />
-        <div className="flex-1 p-4 sm:p-8">
-          <div className="rounded-2xl border border-dashed border-border p-8 text-center">
-            <p className="font-medium">Your business profile isn&apos;t set up yet.</p>
-            <p className="mt-1.5 text-sm text-muted-foreground">
-              Go to{" "}
-              <Link href="/settings" className="text-brand-600 hover:underline">
-                Settings
-              </Link>{" "}
-              to finish setting up your business.
-            </p>
-          </div>
-        </div>
-      </>
-    );
-  }
+  // A new owner who hasn't set up the salon yet goes straight to setup.
+  if (!business) redirect("/onboarding");
 
   const timeZone = getBusinessTimeZone(business);
   const todayKey = businessDateKey(new Date(), timeZone);
