@@ -27,7 +27,8 @@ const TYPE_TONE: Record<OpportunityType, "warning" | "danger" | "default" | "mut
   follow_up: "muted",
 };
 
-export default async function OpportunityDetailPage({ params }: { params: { customerId: string } }) {
+export default async function OpportunityDetailPage(props: { params: Promise<{ customerId: string }> }) {
+  const params = await props.params;
   await guardPage("/opportunities");
   if (!isSupabaseConfigured) {
     notFound();

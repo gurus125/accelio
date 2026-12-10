@@ -10,7 +10,8 @@ import { AcceptInvitationCard } from "@/components/team/accept-invitation-card";
  * outside the `(app)` route group (no sidebar, may be visited signed-out)
  * — mirrors `/login` and `/signup`'s standalone layout.
  */
-export default async function InviteAcceptPage({ params }: { params: { token: string } }) {
+export default async function InviteAcceptPage(props: { params: Promise<{ token: string }> }) {
+  const params = await props.params;
   if (!isSupabaseConfigured) {
     return (
       <CenteredShell>

@@ -122,7 +122,7 @@ export async function inviteStaffMember(input: InviteStaffInput): Promise<Invite
     return { error: insertError?.message ?? "Couldn't create the invitation." };
   }
 
-  const origin = getSiteOrigin();
+  const origin = await getSiteOrigin();
   const inviteLink = `${origin}/invite/${invitation.token}`;
 
   let emailSent = false;
@@ -177,7 +177,7 @@ export async function resendInvitation(invitationId: string): Promise<{ error?: 
 
   if (updateError) return { error: updateError.message };
 
-  const origin = getSiteOrigin();
+  const origin = await getSiteOrigin();
   try {
     const admin = createAdminClient();
     await admin.auth.admin.inviteUserByEmail(invitation.email, {

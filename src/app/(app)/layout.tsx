@@ -12,6 +12,10 @@ import { WhatsAppUs } from "@/components/help/whatsapp-us";
 import { ServiceWorkerRegister } from "@/components/pwa/service-worker";
 import { isScreenLanguage, type ScreenLanguage } from "@/lib/i18n/ui-labels";
 
+// Every page in the signed-in app reads the visitor's session, so never try
+// to pre-build any of them at deploy time (Next.js 15 tries unless told).
+export const dynamic = "force-dynamic";
+
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   // Middleware already redirects unauthenticated requests away from this
   // group — this is a second, server-rendered check (defense in depth) so a

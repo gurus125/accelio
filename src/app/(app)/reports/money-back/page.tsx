@@ -24,7 +24,8 @@ const RANGES = [
 const pct = (r: number | null) => (r === null ? "—" : `${Math.round(r * 100)}%`);
 
 /** Milestone 6 — money-back report (owner only). */
-export default async function MoneyBackPage({ searchParams }: { searchParams: { range?: string } }) {
+export default async function MoneyBackPage(props: { searchParams: Promise<{ range?: string }> }) {
+  const searchParams = await props.searchParams;
   await guardPage("/reports/money-back");
   if (!isSupabaseConfigured) {
     return (

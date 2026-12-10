@@ -28,7 +28,8 @@ function formatDateTime(iso: string): string {
   });
 }
 
-export default async function LeadDetailPage({ params }: { params: { id: string } }) {
+export default async function LeadDetailPage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   await guardPage("/leads");
   if (!isSupabaseConfigured) notFound();
 

@@ -13,14 +13,16 @@ export function generateStaticParams() {
   return SEGMENTS.map((s) => ({ type: s.slug }));
 }
 
-export function generateMetadata({ params }: { params: { type: string } }): Metadata {
+export async function generateMetadata(props: { params: Promise<{ type: string }> }): Promise<Metadata> {
+  const params = await props.params;
   const s = getSegment(params.type);
   if (!s) return {};
   return { title: s.title, description: s.description, openGraph: { title: s.title, description: s.description } };
 }
 
 /** One page per kind of shop: men's salons, unisex salons, beauty parlours. */
-export default function SegmentPage({ params }: { params: { type: string } }) {
+export default async function SegmentPage(props: { params: Promise<{ type: string }> }) {
+  const params = await props.params;
   const s = getSegment(params.type);
   if (!s) notFound();
   const rhythm = segmentRhythm(s);

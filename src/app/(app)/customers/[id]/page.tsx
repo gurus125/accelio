@@ -79,7 +79,8 @@ const STATUS_LABEL: Record<CommunicationStatus, string> = {
   replied: "Replied",
 };
 
-export default async function CustomerProfilePage({ params }: { params: { id: string } }) {
+export default async function CustomerProfilePage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   await guardPage("/customers");
   if (!isSupabaseConfigured) {
     return <MockCustomerProfile id={params.id} />;

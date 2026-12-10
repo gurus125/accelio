@@ -13,7 +13,8 @@ import { packageContents } from "@/lib/packages/packages";
 export const dynamic = "force-dynamic";
 
 /** Milestone 3 — the billing counter. */
-export default async function CounterPage({ searchParams }: { searchParams: { practice?: string } }) {
+export default async function CounterPage(props: { searchParams: Promise<{ practice?: string }> }) {
+  const searchParams = await props.searchParams;
   const practice = searchParams.practice === "1";
   if (!isSupabaseConfigured) {
     return (

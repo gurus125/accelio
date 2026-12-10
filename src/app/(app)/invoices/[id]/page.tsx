@@ -12,7 +12,11 @@ import { guardPage } from "@/lib/auth/page-guard";
 
 export const dynamic = "force-dynamic";
 
-export default async function InvoicePage({ params, searchParams }: { params: { id: string }; searchParams: { format?: string } }) {
+export default async function InvoicePage(
+  props: { params: Promise<{ id: string }>; searchParams: Promise<{ format?: string }> }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   await guardPage(`/invoices/${params.id}`);
   if (!isSupabaseConfigured) notFound();
   const membership = await getCurrentMembership();

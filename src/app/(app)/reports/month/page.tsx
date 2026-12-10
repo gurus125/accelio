@@ -37,7 +37,8 @@ function Stat({ label, value, children }: { label: string; value: string; childr
 }
 
 /** The monthly proof report (owner only): printable, any month. */
-export default async function MonthlyReportPage({ searchParams }: { searchParams: { m?: string } }) {
+export default async function MonthlyReportPage(props: { searchParams: Promise<{ m?: string }> }) {
+  const searchParams = await props.searchParams;
   await guardPage("/reports/month");
   if (!isSupabaseConfigured) {
     return (
