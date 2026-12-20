@@ -32,6 +32,7 @@ const matrix: [string, boolean, boolean, boolean][] = [
   ["/invoices/xyz", true, true, true],
   ["/opportunities", true, true, false],
   ["/campaigns/new", true, true, false],
+  ["/offers", true, true, false],
   ["/reports/feedback", true, true, false],
   ["/leads/1", true, true, false],
   ["/team", true, true, false],
@@ -117,6 +118,7 @@ const guarded: [string, string][] = [
   ["campaigns/[id]/page.tsx", "/campaigns"],
   ["dashboard/page.tsx", "/dashboard"],
   ["settings/page.tsx", "/settings"],
+  ["offers/page.tsx", "/offers"],
 ];
 for (const [file, p] of guarded) {
   eq(fs.readFileSync(path.join(appDir, file), "utf8").includes(`guardPage("${p}")`), true, `${file} is guarded`);

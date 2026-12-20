@@ -21,6 +21,7 @@ import type { QuietSlot } from "@/lib/intelligence/busy-hours";
 import type { UpcomingMoment } from "@/lib/intelligence/seasons";
 import type { StoredLearning } from "@/lib/intelligence/learning";
 import type { CustomerSegment } from "@/lib/intelligence/signals";
+import { DEFAULT_TEMPLATES } from "@/lib/templates/catalog";
 
 /* ------------------------------- Types --------------------------------- */
 
@@ -129,6 +130,8 @@ export interface OfferOption {
   percent: number;
   expected: OfferExpectation;
   recommended: boolean;
+  /** The offer line at this discount, in the salon's WhatsApp language. */
+  offerText?: string;
 }
 
 export interface OfferPlan {
@@ -958,7 +961,7 @@ function priceDraft(d: Draft, input: PlannerInput): OfferPlan | null {
   const wording: Wording = { ...d.wording, percent, until: validTo, comboPrice: d.extra.comboPrice, save: d.extra.comboFull && d.extra.comboPrice ? d.extra.comboFull - d.extra.comboPrice : undefined };
   const confidence: OfferPlan["confidence"] = d.extra.measured && cands.length >= 30 ? "high" : cands.length >= 20 ? "medium" : "low";
   const hold = clamp(input.holdoutPercent, 0, 50);
-  return {
+  const plan: OfferPlan = {
     key: d.key,
     type: d.type,
     title: d.title,
@@ -983,6 +986,8 @@ function priceDraft(d: Draft, input: PlannerInput): OfferPlan | null {
     ],
     sampleNames: cands.slice(0, 30).map((x) => x.c.customer.name),
   };
+  plan.options = plan.options.map((o) => ({ ...o, offerText: o.percent === percent ? plan.offerText : withPercent(plan, o.percent, input.language).offerText }));
+  return plan;
 }
 
 /** Expectation settings for valuing one customer inside a priced plan (no hold-back, no message cost). */
@@ -1124,6 +1129,13 @@ export function withPercent(plan: OfferPlan, percent: number, language: OfferLan
     offerTextEn: offerLine(plan.type, wording, "en"),
     options: plan.options.map((o) => ({ ...o, recommended: o.percent === percent })),
   };
+}
+
+/** The whole WhatsApp message a customer gets (the approved offer template with this line in it). */
+export function offerMessagePreview(offerText: string, language: OfferLanguage, salonName: string, customerFirstName = "Amit"): string {
+  const t = DEFAULT_TEMPLATES.find((x) => x.key === "offer" && x.language === language) ?? DEFAULT_TEMPLATES.find((x) => x.key === "offer" && x.language === "en");
+  if (!t) return offerText;
+  return t.body.replace("{{1}}", customerFirstName).replace("{{2}}", salonName || "our salon").replace("{{3}}", offerText);
 }
 
 /* ------------------------------ Results -------------------------------- */

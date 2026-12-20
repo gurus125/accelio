@@ -15,6 +15,7 @@ import { getServiceKnowledge } from "@/lib/intelligence/knowledge";
 import { listServices } from "@/lib/counter/queries";
 import { businessTemplateLanguage } from "@/lib/templates/prepare";
 import type { BusinessInsight } from "@/lib/intelligence/business";
+import type { BusyHours } from "@/lib/intelligence/busy-hours";
 import type { BusinessRow, ServiceRow } from "@/types/database";
 import {
   planOffers,
@@ -156,6 +157,7 @@ export interface OfferWorkspace {
   prepared: PreparedOffer[];
   insight: BusinessInsight;
   input: PlannerInput;
+  busy: BusyHours | null;
 }
 
 /** Studies the salon and plans this week's offers. */
@@ -197,5 +199,5 @@ export async function loadOfferWorkspace(business: BusinessRow, options: { supab
     discreet: Boolean(business.discreet_reminders),
     language: offerLanguage(business),
   };
-  return { plan: planOffers(input), prepared, insight, input };
+  return { plan: planOffers(input), prepared, insight, input, busy };
 }

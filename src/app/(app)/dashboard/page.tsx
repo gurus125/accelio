@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { ArrowRight, CalendarClock, UserX, MessageSquare, Tag, Users, UserCheck, Clock } from "lucide-react";
@@ -43,6 +44,7 @@ import { loadSetupState } from "@/lib/help/setup-queries";
 import { realNumber } from "@/lib/proof/real-number";
 import { expectedToday } from "@/lib/intelligence/expected";
 import { guardPage } from "@/lib/auth/page-guard";
+import { DashboardBrief, DashboardBriefPlaceholder } from "@/components/offers/dashboard-brief";
 
 export default async function DashboardPage() {
   await guardPage("/dashboard");
@@ -171,6 +173,11 @@ export default async function DashboardPage() {
             isOwner: role === "owner",
           }}
         />
+        {(role === "owner" || role === "manager") && (
+          <Suspense fallback={<DashboardBriefPlaceholder />}>
+            <DashboardBrief business={business} role={role} target={targetPace ?? null} />
+          </Suspense>
+        )}
         {role === "owner" && <OwnerDigestCard digest={todaysDigest} />}
         {role === "owner" && targetPace && <TargetCard pace={targetPace} compact />}
         {/* Phase 12 — the dashboard's primary action area: "here's what
