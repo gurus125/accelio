@@ -90,6 +90,7 @@ ok(result.plans.every((p, i, a) => i === 0 || a[i - 1].expected.net >= p.expecte
   ok(!!wb, "win-back offer for slipping/lost regulars");
   if (wb) {
     ok(wb.customerIds.every((id) => !id.startsWith("deal")), "deal-seekers left out of win-back");
+    ok(wb.guardrails.some((g) => g.includes("gold regular")), "win-back says gold regulars were left out");
     ok(wb.guardrails.some((g) => g.includes("comes for offers")), "win-back says deal-seekers were left out");
     ok(wb.customerIds.some((id) => id.startsWith("slip")), "slipping regulars are in it");
     ok([10, 15, 20, 25].includes(wb.mechanic.percent), "discount from the ladder");
@@ -132,6 +133,13 @@ ok(result.plans.every((p, i, a) => i === 0 || a[i - 1].expected.net >= p.expecte
   }
 }
 ok(result.skipped.every((s) => s.reason.length > 10), "every dropped idea says why");
+{
+  const goldIds = new Set(insight.customers.filter((c) => c.segment === "gold").map((c) => c.customer.id));
+  const discountTypes = ["win_back", "slow_day", "revive_service", "festival"];
+  ok(result.plans.filter((p) => discountTypes.includes(p.type)).every((p) => p.customerIds.every((id) => !goldIds.has(id))), "gold regulars never get a discount offer");
+  const gt = result.plans.find((p) => p.type === "gold_thanks");
+  ok(!!gt && gt.mechanic.kind === "gift" && gt.customerIds.every((id) => goldIds.has(id)), "drifting gold regulars get the thank-you gift");
+}
 
 {
   // Outside festival season the add-on and slow-day offers get their own customers.

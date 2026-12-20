@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, CalendarDays, Repeat, Wallet, Check, CheckCheck, Send } from "lucide-react";
@@ -42,6 +43,7 @@ import type { CampaignRecipientStatus } from "@/lib/campaigns/types";
 import { normalizePhoneForWhatsApp } from "@/lib/whatsapp/phone";
 import { CommunicationHistory } from "@/components/customers/communication-history";
 import { CustomerRhythmCard } from "@/components/insights/customer-rhythm-card";
+import { CustomerAdviceCard, CustomerAdvicePlaceholder } from "@/components/insights/customer-advice-card";
 import { describeRhythm } from "@/lib/intelligence/describe";
 import { T } from "@/components/i18n/screen-language";
 import { guardPage } from "@/lib/auth/page-guard";
@@ -243,6 +245,12 @@ export default async function CustomerProfilePage(props: { params: Promise<{ id:
             </p>
           )}
         </Card>
+
+        {customerInsight && (
+          <Suspense fallback={<CustomerAdvicePlaceholder />}>
+            <CustomerAdviceCard business={business} insight={customerInsight} />
+          </Suspense>
+        )}
 
         {rhythm && (
           <CustomerRhythmCard

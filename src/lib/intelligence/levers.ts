@@ -245,9 +245,9 @@ export function growthLevers(input: LeverInput): { levers: GrowthLever[]; total:
   const sales90 = sum(last90.map((d) => d.sales));
   const bill = visits90 > 0 ? sales90 / visits90 : null;
 
-  /* 1. Bring back regulars who are late. */
+  /* 1. Bring back regulars who are late (same rule as the win-back offer; long-lost ones aren't counted). */
   const late = input.customers.filter(
-    (c) => c.occasions >= 2 && (c.status === "slipping" || (c.status === "overdue" && c.cycle != null && (c.daysSince ?? 0) >= c.cycle.days * 1.3))
+    (c) => c.occasions >= 2 && (c.status === "slipping" || (c.status === "overdue" && c.cycle != null && (c.daysSince ?? 0) >= c.cycle.days * 1.6))
   );
   const lateMonthly = sum(late.map((c) => c.monthlyAtRisk));
   const recovery = input.measuredUplift != null ? Math.min(0.5, Math.max(0.1, input.measuredUplift * 1.5)) : 0.25;

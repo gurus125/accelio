@@ -9,6 +9,7 @@ import type { DailyPoint } from "@/lib/intelligence/owner";
 import type { BusyHours } from "@/lib/intelligence/busy-hours";
 import { SAMPLE_PRICE_LIST } from "@/lib/offers/sample-salon";
 import { brainBrief } from "@/lib/intelligence/brain";
+import { customerAdvice } from "@/lib/intelligence/advice";
 
 let passed = 0;
 let failed = 0;
@@ -142,6 +143,36 @@ function cust(id: string, firstDate: string, occasions: number): CustomerInsight
   ok(!good.actions.some((a) => a.kind === "sales") && good.watch.some((w) => w.startsWith("Sales up")), "sales up → good news, not an action");
   const mgr = brainBrief({ today: s.today, insight: s.insight, offers: null, target: null, busy: null, bridge: down, levers: [lever], role: "manager" });
   ok(!mgr.actions.some((a) => a.kind === "sales") && !mgr.watch.some((w) => w.includes("lever")), "managers don't see sales or levers");
+}
+
+/* ----------------------------- Customer advice ----------------------------- */
+
+{
+  const byId = (id: string) => s.insight.customers.find((c) => c.customer.id === id)!;
+  const slip = byId("slip0");
+  const plan = { key: "win_back", title: "Win back regulars who stopped coming", offerTextEn: "10% off your next visit, till 27 Dec", expected: { net: 600 } as never, customerIds: ["slip0"] };
+  const inOffer = customerAdvice(slip, plan);
+  eq(inOffer.tone, "offer", "in this week's offer → says so");
+  ok(inOffer.action?.href === "/offers#win_back", "links to the offer");
+  const noConsent = customerAdvice(byId("noconsent"), null);
+  eq(noConsent.tone, "info", "no consent → can't WhatsApp");
+  ok(noConsent.lines[0].includes("Yes button"), "says how to get consent");
+  const blocked = customerAdvice({ ...slip, override: { kind: "do_not_remind", until: null } }, plan);
+  eq(blocked.tone, "stop", "owner said don't remind → stop, even if in an offer");
+  const anyway = customerAdvice({ ...slip, returnThisWeek: 0.7, status: "due", segment: "regular", override: null }, null);
+  eq(anyway.tone, "wait", "coming this week anyway → no offer needed");
+  ok(anyway.headline.includes("70%"), "says how likely");
+  const gold = s.insight.customers.find((c) => c.segment === "gold" && c.status !== "early" && c.status !== "due_soon")!;
+  if (gold) {
+    const g = customerAdvice({ ...gold, returnThisWeek: 0.1, warnings: [{ kind: "gaps_longer", text: "Gaps getting longer", severity: 2 }] }, null);
+    eq(g.tone, "care", "drifting gold → call them yourself");
+    ok(g.action?.href.startsWith("tel:") ?? false, "with a call button");
+  }
+  const lost = customerAdvice({ ...slip, status: "lost", segment: "lost", returnThisWeek: 0, override: null }, null);
+  eq(lost.tone, "stop", "lost → last try, then stop");
+  const none = customerAdvice({ ...slip, occasions: 0 }, null);
+  eq(none.headline, "No visits yet", "no visits");
+  ok([inOffer, noConsent, anyway, lost].every((a) => /[\u0900-\u097F]/.test(a.headlineHi)), "Hindi headlines");
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

@@ -28,7 +28,7 @@ export function SalesBridgeCard({ bridge }: { bridge: SalesBridge | null }) {
           <span>
             Usual week <strong>{formatINR(bridge.usual)}</strong>
           </span>
-          <span className={bridge.change >= 0 ? "font-bold text-success-600" : "font-bold text-danger-600"}>{signed(bridge.change)}</span>
+          <span className={`whitespace-nowrap font-bold ${bridge.change >= 0 ? "text-success-600" : "text-danger-600"}`}>{signed(bridge.change)}</span>
           <span>
             This week <strong>{formatINR(bridge.week)}</strong>
           </span>
@@ -40,7 +40,7 @@ export function SalesBridgeCard({ bridge }: { bridge: SalesBridge | null }) {
                 <span className="font-medium">
                   {d.label} <span className="text-xs text-muted-foreground">/ {d.labelHi}</span>
                 </span>
-                <span className={d.amount >= 0 ? "font-semibold text-success-600" : "font-semibold text-danger-600"}>{signed(d.amount)}</span>
+                <span className={`whitespace-nowrap font-semibold ${d.amount >= 0 ? "text-success-600" : "text-danger-600"}`}>{signed(d.amount)}</span>
               </div>
               <div className="mt-1 h-2 rounded-full bg-muted">
                 <div
@@ -94,7 +94,7 @@ export function GrowthLeversCard({ levers, total }: { levers: GrowthLever[]; tot
                   <p className="mt-1 text-sm">{l.how}</p>
                 </div>
                 <div className="shrink-0 text-right">
-                  <p className="font-bold text-success-600">+{formatINR(l.monthly)}</p>
+                  <p className="whitespace-nowrap font-bold text-success-600">+{formatINR(l.monthly)}</p>
                   <p className="text-[11px] text-muted-foreground">a month</p>
                 </div>
               </div>
