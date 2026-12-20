@@ -23,6 +23,7 @@ import {
   type PlannerInput,
   type PlannerService,
 } from "@/lib/offers/planner";
+import { brainBrief } from "@/lib/intelligence/brain";
 
 let passed = 0;
 let failed = 0;
@@ -364,6 +365,40 @@ ok(result.skipped.every((s) => s.reason.length > 10), "every dropped idea says w
   ]);
   eq(adv.map((a) => a.kind), ["visits_fell", "accepted"], "price advice: fell vs accepted");
   ok(adv[0].text.includes("30%"), "says by how much visits fell");
+}
+
+/* ------------------------------ Accelio's brief ------------------------------ */
+
+{
+  const target = { target: 400000, done: 150000, pct: 37, remaining: 250000, daysLeft: 12, perDay: 20840, expectedByNow: 245000, status: "behind" as const, text: "Behind target", why: "" };
+  const staffLoyalty = [
+    { staff: "Raju", loyalCustomers: [{ id: "a", name: "Amit", monthlyValue: 300 }, { id: "b", name: "Rohit", monthlyValue: 250 }, { id: "c", name: "Vikram", monthlyValue: 400 }], monthlyValue: 950, inactive: false, awayDays: 21, atRisk: true },
+  ];
+  const busy = { enough: true, reason: null, weeks: 8, totalBills: 900, openFrom: 9, openTo: 21, grid: [], peak: 6, busiest: null, quietSlots: [], quietestDay: { weekday: 2, billsPerWeek: 9, vsAveragePct: 45 }, closedDays: [] };
+  const brief = brainBrief({ today: TODAY, insight: { ...insight, staffLoyalty }, offers: result, target, busy });
+  ok(brief.actions.length >= 4 && brief.actions.length <= 6, `4-6 actions (got ${brief.actions.length})`);
+  ok(brief.actions.every((a, i, arr) => i === 0 || arr[i - 1].score >= a.score), "ranked by score");
+  ok(brief.actions.some((a) => a.kind === "offer" && a.href.startsWith("/offers#")), "top offers link to the offer");
+  ok(brief.actions.some((a) => a.kind === "staff" && a.title.includes("Raju")), "staff whose regulars drift (21 days away)");
+  ok(brief.actions.some((a) => a.kind === "target" && a.why.join(" ").includes("₹20,840")), "target gap with ₹ per day");
+  ok(brief.actions.every((a) => a.why.length >= 1 && a.cta.length > 0 && a.titleHi.length > 0), "every action explains itself, in Hindi too");
+  eq(brief.totalImpact, brief.actions.reduce((s, a) => s + Math.max(0, a.impact ?? 0), 0), "total = priced actions");
+  ok(brief.headline.includes("₹"), "headline gives the ₹ to win");
+  ok(/[\u0900-\u097F]/.test(brief.headlineHi), "Hindi headline");
+  ok(!brief.actions.some((a) => a.kind === "quiet_day") || !result.plans.some((p) => p.type === "slow_day"), "no quiet-day nudge when a slow-day offer covers it");
+
+  const mgr = brainBrief({ today: TODAY, insight: { ...insight, staffLoyalty }, offers: result, target, busy, role: "manager" });
+  ok(!mgr.actions.some((a) => a.kind === "staff" || a.kind === "target" || a.kind === "price" || a.kind === "quiet_day"), "managers don't see owner-only money and staff actions");
+
+  const noSlow = brainBrief({ today: TODAY, insight, offers: { ...result, plans: result.plans.filter((p) => p.type !== "slow_day") }, target: null, busy });
+  ok(noSlow.actions.some((a) => a.kind === "quiet_day" && a.title.includes("Tuesday")), "quiet Tuesday suggested when no slow-day offer");
+
+  const ahead = brainBrief({ today: TODAY, insight, offers: result, target: { ...target, status: "ahead" }, busy: null });
+  ok(ahead.watch.some((w) => w.includes("Ahead")), "ahead of target goes to good news");
+  ok(!ahead.actions.some((a) => a.kind === "target"), "…not to actions");
+
+  const empty = brainBrief({ today: TODAY, insight: { ...insight, customers: insight.customers.slice(0, 5), remindToday: [], expectedGainToday: 0, staffLoyalty: [] }, offers: planOffers(input({ customers: insight.customers.slice(0, 5) })), target: null, busy: null });
+  eq(empty.actions[0]?.kind, "data", "too little history: first action is billing every customer by phone");
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);
