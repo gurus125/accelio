@@ -379,6 +379,21 @@ The public homepage (`src/app/page.tsx`, sections in `src/components/marketing/h
 
 All numbers are aggregated in SQL (`period_summary`, `bill_hour_counts`, `staff_day_money`), so a busy salon never hits the 1,000-row limit. `period_summary` and `staff_day_money` are owner only; none of them can be called without signing in.
 
+## Smart offers and Accelio's plan (migration 0047)
+
+**Smart offers** (`/offers`, owner and manager) studies the salon and decides which offers to run, for whom, at what discount, and what each will earn after the discount:
+
+- **What it studies:** every customer's rhythm and group, spend, the price list, quiet weekdays and hours, services bought together, services growing or fading, price changes, festivals, which discounts worked, and how past smart offers did against customers kept aside.
+- **Eight kinds of offer:** win back regulars, second visit, fill a slow day, add-on, bring back a service, festival combo (priced from the price list), thank your best regulars (a gift, no discount) and prepaid packs.
+- **Honest ₹:** extra visits the offer causes × bill after discount, minus the discount given to people who'd have come anyway, minus message cost. The smallest discount within 5% of the best is picked; offers that don't pay are dropped. Each customer gets at most one offer at a time; deal-seekers, people coming anyway, customers without consent, messaged in the last 7 days or marked "don't remind" are left out.
+- **Prepare:** one tap re-plans on the server, keeps the salon's hold-back share aside (not messaged), records both groups (`smart_offers`, `smart_offer_members`) and creates a WhatsApp campaign the owner reviews before sending. Results (`smart_offer_results()`) compare offered vs kept aside, and feed the next plans.
+- **Accelio's plan for this week** (`src/lib/intelligence/brain.ts`): the week's best moves across reminders, offers, staff whose regulars are drifting, price changes customers didn't accept, the monthly target and quiet days, ranked by ₹ × urgency × confidence. Full list on `/offers`, top 3 on Home.
+- **Website:** `/smart-offers` explains it, with a live example from a sample salon (`src/lib/offers/sample-salon.ts`) run through the real engine at build time.
+
+Pure logic: `src/lib/offers/planner.ts`, `src/lib/intelligence/brain.ts` (tests: `scripts/smart-offers-tests.ts`). SQL checks for the migration: `supabase/tests/0047_smart_offers.test.sql` (run against a non-production database; everything is rolled back).
+
+Sending smart offers uses the plan's campaign allowance (Starter 4 a month, Growth 20); on Free the plan is shown and the button links to plans.
+
 ## Roles and the department menu (migration 0046)
 
 The menu is grouped by department, and each person sees only their part. One list, `src/lib/auth/page-access.ts`, drives both the menu (sidebar, phone tabs, "More" sheet) and the page guard (`guardPage()` at the top of each page), so a hidden page is also closed when typed in.

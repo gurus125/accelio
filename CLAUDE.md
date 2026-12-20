@@ -191,5 +191,11 @@ Step 3: easiest
 ### Security upgrade (founder, 10 Dec 2026: "build")
 - [x] Next.js 14.2.35 → 15.5.29 and React 19 (critical/high advisories only fixed in 15.5+); Sentry 8 → 11 with all data collection off; PostCSS patched; xlsx 0.20.3 from SheetJS's CDN; npm audit 46 → 5 (all in ESLint, dev-only).
 
+### Smart offers and Accelio's mind (founder, 13–20 Dec 2026: "build this properly", "business intelligence should be very best")
+- [x] Offer planner: studies sales, prices, customer rhythm and groups, quiet days/hours, bought-together services, fading services, price changes, festivals, discount learning and past offer results; 8 offer kinds; smallest discount that works; ₹ net of discount to people coming anyway; one offer per customer; guardrails (consent, cooldown, deal-seekers, coming anyway, owner blocks); en/hi/hinglish/bn lines; discreet mode.
+- [x] Migration 0047: `smart_offers`, `smart_offer_members` (offered vs held back), `smart_offer_results()`; prepare = server re-plan + hold-back + campaign to review; results feed the next plans.
+- [x] Accelio's plan for this week (ranked moves across reminders, offers, staff, price, target, quiet days) on `/offers` and Home; `/offers` page; menu "Smart offers" (old "Offers" now "Campaigns").
+- [x] Website page `/smart-offers` with a live example from a sample salon run through the real engine.
+
 ### Later (do not start without founder approval)
 Register photo import (AI vision), referrals, birthdays, season campaigns, booking link, direct billing-software integrations.
