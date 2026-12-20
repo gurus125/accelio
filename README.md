@@ -401,7 +401,7 @@ The menu is grouped by department, and each person sees only their part. One lis
 | Section | Pages | Owner | Manager | Counter staff |
 |---|---|---|---|---|
 | Counter | Home, Bill, Day report, Customers, Invoices | all | all | Bill and Day report only (no staff-wise sales) |
-| Bring them back | Due customers, Offers, Fill my slow day, Automations, Feedback, Leads | all | Due customers, Offers, Feedback, Leads | none |
+| Bring them back | Smart offers, Due customers, Campaigns, Fill my slow day, Automations, Feedback, Leads | all | Smart offers, Due customers, Campaigns, Feedback, Leads | none |
 | Money & insights | Insights (with links to Analytics, Message activity, Data check, GST report), Money back, Monthly report | all | none | none |
 | Setup | Team, Plan & payments, Settings, Help | all | Team (view), Help | Help |
 
