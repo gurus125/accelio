@@ -513,7 +513,8 @@ interface Draft {
   key: string;
   title: string;
   titleHi: string;
-  audience: string;
+  /** Worded from the final list, after customers move to their best offer. */
+  audience: (cands: Candidate[]) => string;
   cands: Candidate[];
   model: Model;
   extra: Partial<ExpectParams>;
@@ -595,15 +596,16 @@ export function draftOffers(input: PlannerInput): { drafts: Draft[]; skipped: Of
         uplift: DEFAULT_TYPE_UPLIFT.win_back * (c.status === "lost" ? 0.55 : c.status === "overdue" ? 1.3 : 1.15) * tf.factor * segmentFactor(c.segment, learning) * clamp(c.stillWithUs + 0.4, 0.4, 1.2),
         ticket: ticketOf(c, medianTicket),
       }));
-    const lost = cands.filter((x) => x.c.status === "lost").length;
-    const slipping = cands.length - lost;
     const monthly = sum(cands.map((x) => x.c.monthlyAtRisk));
     drafts.push({
       type: "win_back",
       key: "win_back",
       title: "Win back regulars who stopped coming",
       titleHi: "जो regulars आना बंद कर गए, उन्हें वापस लाएँ",
-      audience: `${cands.length} regulars past their usual return time (${slipping} slipping, ${lost} probably lost)`,
+      audience: (list) => {
+        const lost = list.filter((x) => x.c.status === "lost").length;
+        return `${list.length} regulars past their usual return time (${list.length - lost} slipping, ${lost} probably lost)`;
+      },
       cands,
       model: "visit",
       extra: { measured: tf.measured },
@@ -638,7 +640,7 @@ export function draftOffers(input: PlannerInput): { drafts: Draft[]; skipped: Of
       key: "second_visit",
       title: "Turn new customers into regulars",
       titleHi: "नए customers को regular बनाएँ",
-      audience: `${cands.length} new customers who came once in the last few weeks`,
+      audience: (list) => `${list.length} new customers who came once in the last few weeks`,
       cands,
       model: "visit",
       extra: { measured: tf.measured },
@@ -682,7 +684,7 @@ export function draftOffers(input: PlannerInput): { drafts: Draft[]; skipped: Of
           key: `slow_day:${target}`,
           title: `Fill your quiet ${WEEKDAYS_EN[slowest.weekday]}`,
           titleHi: `ख़ाली ${WEEKDAYS_HI[slowest.weekday]} भरें`,
-          audience: `${cands.length} customers due in the next 10 days`,
+          audience: (list) => `${list.length} customers due in the next 10 days`,
           cands,
           model: "shift",
           extra: { measured: tf.measured },
@@ -746,7 +748,7 @@ export function draftOffers(input: PlannerInput): { drafts: Draft[]; skipped: Of
         key: `cross_sell:${pair.base}>${pair.addOn}`,
         title: `Add ${toLabel} to ${fromLabel}`,
         titleHi: `${fromLabel} के साथ ${toLabel}`,
-        audience: `${cands.length} ${fromLabel} regulars coming in soon who have never had ${toLabel}`,
+        audience: (list) => `${list.length} ${fromLabel} regulars coming in soon who have never had ${toLabel}`,
         cands,
         model: "addon",
         extra: { measured: tf.measured },
@@ -785,7 +787,7 @@ export function draftOffers(input: PlannerInput): { drafts: Draft[]; skipped: Of
         key: `revive_service:${fading.key}`,
         title: `Bring back ${label}`,
         titleHi: `${label} फिर से चलाएँ`,
-        audience: `${cands.length} past ${label} customers who are overdue for it`,
+        audience: (list) => `${list.length} past ${label} customers who are overdue for it`,
         cands,
         model: "visit",
         extra: { measured: tf.measured },
@@ -831,7 +833,7 @@ export function draftOffers(input: PlannerInput): { drafts: Draft[]; skipped: Of
           key: `festival:${moment.key}`,
           title: `${moment.name} combo`,
           titleHi: `${moment.name} कॉम्बो`,
-          audience: `${cands.length} customers ahead of ${moment.name} (${moment.daysUntil > 0 ? `in ${moment.daysUntil} days` : "on now"})`,
+          audience: (list) => `${list.length} customers ahead of ${moment.name} (${moment.daysUntil > 0 ? `in ${moment.daysUntil} days` : "on now"})`,
           cands,
           model: "combo",
           extra: { measured: tf.measured, comboFull: full },
@@ -865,7 +867,7 @@ export function draftOffers(input: PlannerInput): { drafts: Draft[]; skipped: Of
         key: `gold_thanks:${gift.key}`,
         title: "Thank your best regulars (no discount)",
         titleHi: "सबसे अच्छे customers को धन्यवाद (बिना छूट)",
-        audience: `${cands.length} gold regulars showing early signs of drifting`,
+        audience: (list) => `${list.length} gold regulars showing early signs of drifting`,
         cands,
         model: "gift",
         extra: { measured: tf.measured, giftCost: Math.round(gift.price * 0.4) },
@@ -906,7 +908,7 @@ export function draftOffers(input: PlannerInput): { drafts: Draft[]; skipped: Of
           key: `prepaid_pack:${key}`,
           title: `${label} pack: pay for 4, get 5`,
           titleHi: `${label} पैक: 4 का पैसा, 5 पाएँ`,
-          audience: `${cands.length} regulars who come for ${label} at least monthly`,
+          audience: (list) => `${list.length} regulars who come for ${label} at least monthly`,
           cands,
           model: "pack",
           extra: { measured: tf.measured, packSize: 5 },
@@ -966,7 +968,7 @@ function priceDraft(d: Draft, input: PlannerInput): OfferPlan | null {
     type: d.type,
     title: d.title,
     titleHi: d.titleHi,
-    audience: d.audience.replace(/^\d+/, String(cands.length)),
+    audience: d.audience(cands),
     customerIds: cands.map((x) => x.c.customer.id),
     segments: segmentCounts(cands),
     mechanic: { ...d.mechanic, percent, ...(d.extra.comboPrice ? { comboPrice: d.extra.comboPrice } : {}) },

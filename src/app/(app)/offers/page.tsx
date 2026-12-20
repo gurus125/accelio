@@ -11,6 +11,7 @@ import { brainBrief, type BrainBrief } from "@/lib/intelligence/brain";
 import { BriefCard } from "@/components/offers/brief-card";
 import { OfferCard } from "@/components/offers/offer-card";
 import { PastOffers, PriceAdviceCard, SkippedIdeas, StudyStrip } from "@/components/offers/offer-sections";
+import { getBillingSnapshotForBusiness } from "@/lib/billing/subscription";
 
 export const dynamic = "force-dynamic";
 
@@ -33,8 +34,14 @@ export default async function SmartOffersPage() {
   let workspace: OfferWorkspace | null = null;
   let brief: BrainBrief | null = null;
   let loadError: string | null = null;
+  let planAllowsSending = true;
   try {
-    const [ws, target] = await Promise.all([loadOfferWorkspace(business), isOwner ? loadTargetPace(business).catch(() => null) : Promise.resolve(null)]);
+    const [ws, target, snapshot] = await Promise.all([
+      loadOfferWorkspace(business),
+      isOwner ? loadTargetPace(business).catch(() => null) : Promise.resolve(null),
+      getBillingSnapshotForBusiness(business.id).catch(() => null),
+    ]);
+    planAllowsSending = !snapshot || snapshot.plan.limits.maxCampaignsPerMonth > 0;
     workspace = ws;
     brief = brainBrief({
       today: ws.input.today,
@@ -55,6 +62,15 @@ export default async function SmartOffersPage() {
       <div className="mx-auto w-full max-w-3xl flex-1 space-y-4 p-4 sm:p-8">
         {loadError && <p className="rounded-lg bg-danger-50 p-3 text-sm text-danger-600">{loadError}</p>}
         {brief && <BriefCard brief={brief} />}
+        {workspace && workspace.plan.plans.length > 0 && !planAllowsSending && (
+          <p className="rounded-xl border border-brand-200 bg-brand-50 p-3 text-sm">
+            Accelio&apos;s plan is free to see. Sending smart offers on WhatsApp comes with <strong>Starter</strong> (4 offers a month) and{" "}
+            <strong>Growth</strong> (20 a month).{" "}
+            <a href="/billing" className="font-semibold text-brand-700 underline">
+              See plans
+            </a>
+          </p>
+        )}
 
         {workspace && !workspace.plan.enoughData && (
           <Card>
@@ -86,7 +102,15 @@ export default async function SmartOffersPage() {
                   Recommended offers ({workspace.plan.plans.length}) <span className="font-normal text-muted-foreground">· best first</span>
                 </h2>
                 {workspace.plan.plans.map((plan, i) => (
-                  <OfferCard key={plan.key} plan={plan} rank={i + 1} canPrepare salonName={business.name} language={workspace!.input.language} />
+                  <OfferCard
+                    key={plan.key}
+                    plan={plan}
+                    rank={i + 1}
+                    canPrepare
+                    planAllowsSending={planAllowsSending}
+                    salonName={business.name}
+                    language={workspace!.input.language}
+                  />
                 ))}
               </section>
             )}

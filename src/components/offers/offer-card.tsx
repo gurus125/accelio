@@ -23,7 +23,22 @@ function day(d: string): string {
 }
 
 /** One recommended offer: who, what, ₹ after the discount, why — and one tap to prepare it. */
-export function OfferCard({ plan, rank, canPrepare, salonName, language }: { plan: OfferPlan; rank: number; canPrepare: boolean; salonName: string; language: OfferLanguage }) {
+export function OfferCard({
+  plan,
+  rank,
+  canPrepare,
+  salonName,
+  language,
+  planAllowsSending = true,
+}: {
+  plan: OfferPlan;
+  rank: number;
+  canPrepare: boolean;
+  salonName: string;
+  language: OfferLanguage;
+  /** False on the Free plan: the plan is shown, sending needs Starter or Growth. */
+  planAllowsSending?: boolean;
+}) {
   const router = useRouter();
   const [percent, setPercent] = React.useState(plan.mechanic.percent);
   const [busy, setBusy] = React.useState(false);
@@ -166,7 +181,11 @@ export function OfferCard({ plan, rank, canPrepare, salonName, language }: { pla
             {error}
           </p>
         )}
-        {canPrepare ? (
+        {canPrepare && !planAllowsSending ? (
+          <a href="/billing" className="flex min-h-12 w-full items-center justify-center rounded-xl border border-brand-500 px-4 text-base font-semibold text-brand-700">
+            Send offers with Starter or Growth
+          </a>
+        ) : canPrepare ? (
           <Button className="min-h-12 w-full text-base" onClick={prepare} disabled={busy} aria-busy={busy}>
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
             {busy ? "Preparing…" : `Prepare WhatsApp offer (${percent}%)`}

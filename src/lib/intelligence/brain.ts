@@ -268,8 +268,8 @@ export function brainBrief(input: BrainInput): BrainBrief {
   const headline = !first
     ? "Nothing urgent. Your customers are coming on their own rhythm."
     : totalImpact > 0
-      ? `About ${inr(totalImpact)} to win this week (estimated). Start with: ${first.title.charAt(0).toLowerCase()}${first.title.slice(1)}.`
-      : `Start with: ${first.title.charAt(0).toLowerCase()}${first.title.slice(1)}.`;
+      ? `About ${inr(totalImpact)} to win this week (estimated). Start with: ${first.title}.`
+      : `Start with: ${first.title}.`;
   const headlineHi = !first
     ? "कुछ ज़रूरी नहीं। customers अपने समय पर आ रहे हैं।"
     : totalImpact > 0
