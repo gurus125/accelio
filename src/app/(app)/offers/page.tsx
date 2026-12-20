@@ -5,7 +5,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { isSupabaseConfigured } from "@/lib/config";
 import { getCurrentMembership } from "@/lib/business/queries";
 import { guardPage } from "@/lib/auth/page-guard";
-import { loadOfferWorkspace, type OfferWorkspace } from "@/lib/offers/queries";
+import { loadOfferWorkspace, workspaceBigPicture, type OfferWorkspace } from "@/lib/offers/queries";
 import { loadTargetPace } from "@/lib/intelligence/smart-owner-queries";
 import { brainBrief, type BrainBrief } from "@/lib/intelligence/brain";
 import { BriefCard } from "@/components/offers/brief-card";
@@ -43,12 +43,15 @@ export default async function SmartOffersPage() {
     ]);
     planAllowsSending = !snapshot || snapshot.plan.limits.maxCampaignsPerMonth > 0;
     workspace = ws;
+    const big = isOwner ? workspaceBigPicture(ws) : null;
     brief = brainBrief({
       today: ws.input.today,
       insight: ws.insight,
       offers: ws.plan,
       target,
       busy: ws.busy,
+      bridge: big?.bridge ?? null,
+      levers: big?.levers ?? [],
       role: isOwner ? "owner" : "manager",
     });
   } catch (err) {
