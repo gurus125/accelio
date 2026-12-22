@@ -137,6 +137,8 @@ export const UI_TRANSLATIONS: Record<string, Pair> = {
   Setup: { hi: "सेटअप", bn: "সেটআপ" },
   "Due customers": { hi: "आने वाले ग्राहक", bn: "যাঁদের আসার সময়" },
   Offers: { hi: "ऑफ़र", bn: "অফার" },
+  "Smart offers": { hi: "स्मार्ट ऑफ़र", bn: "স্মার্ট অফার" },
+  "Accelio's plan for this week": { hi: "इस हफ़्ते Accelio का प्लान", bn: "এই সপ্তাহে Accelio-র পরিকল্পনা" },
   "Plan & payments": { hi: "प्लान और भुगतान", bn: "প্ল্যান ও পেমেন্ট" },
   "Why customers are unhappy": { hi: "ग्राहक नाराज़ क्यों हैं", bn: "গ্রাহকরা কেন অখুশি" },
   "Win-back": { hi: "ग्राहक वापसी", bn: "গ্রাহক ফেরানো" },

@@ -1,4 +1,5 @@
 import {
+  WandSparkles,
   IndianRupee,
   CalendarCheck,
   Sparkles,
@@ -29,6 +30,7 @@ export const MENU_ICONS: Record<string, LucideIcon> = {
   "/customers": Users,
   "/invoices": FileText,
   "/opportunities": Target,
+  "/offers": WandSparkles,
   "/campaigns": Megaphone,
   "/fill-slow-day": CalendarRange,
   "/automations": Zap,

@@ -7,6 +7,7 @@ const FOOTER_COLUMNS = [
     links: [
       { href: "/#how-it-works", label: "How it works" },
       { href: "/#features", label: "Features" },
+      { href: "/smart-offers", label: "Smart offers" },
       { href: "/pricing", label: "Pricing" },
       { href: "/check", label: "Free ₹ loss check" },
       { href: "/help", label: "Help & how-to videos" },

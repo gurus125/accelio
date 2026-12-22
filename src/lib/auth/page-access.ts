@@ -50,8 +50,9 @@ export const MENU: MenuEntry[] = [
   { href: "/customers", label: "Customers", section: "counter", roles: OWNER_MANAGER },
   { href: "/invoices", label: "Invoices", section: "counter", roles: OWNER_MANAGER },
 
+  { href: "/offers", label: "Smart offers", section: "comeback", roles: OWNER_MANAGER },
   { href: "/opportunities", label: "Due customers", section: "comeback", roles: OWNER_MANAGER },
-  { href: "/campaigns", label: "Offers", section: "comeback", roles: OWNER_MANAGER },
+  { href: "/campaigns", label: "Campaigns", section: "comeback", roles: OWNER_MANAGER },
   { href: "/fill-slow-day", label: "Fill my slow day", section: "comeback", roles: OWNER },
   { href: "/automations", label: "Automations", section: "comeback", roles: OWNER },
   { href: "/reports/feedback", label: "Feedback", section: "comeback", roles: OWNER_MANAGER },

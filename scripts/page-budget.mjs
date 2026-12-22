@@ -24,7 +24,7 @@ const BUDGET = Number(process.env.BUDGET_KB ?? 260);
 const BUDGET_PUBLIC = Number(process.env.BUDGET_PUBLIC_KB ?? 230);
 const BUDGET_COUNTER = Number(process.env.BUDGET_COUNTER_KB ?? 175);
 const TIGHT = new Map([["/counter", BUDGET_COUNTER]]);
-const PUBLIC = new Set(["/page", "/check/page", "/help/page", "/pricing/page", "/about/page", "/contact/page", "/terms/page", "/privacy/page"]);
+const PUBLIC = new Set(["/page", "/check/page", "/help/page", "/pricing/page", "/about/page", "/contact/page", "/terms/page", "/privacy/page", "/smart-offers/page"]);
 
 const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
 const sizeCache = new Map();
