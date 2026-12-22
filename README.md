@@ -394,6 +394,21 @@ Pure logic: `src/lib/offers/planner.ts`, `src/lib/intelligence/brain.ts` (tests:
 
 Sending smart offers uses the plan's campaign allowance (Starter 4 a month, Growth 20); on Free the plan is shown and the button links to plans.
 
+## The owner's big questions (Insights, customer page)
+
+Pure logic in `src/lib/intelligence/levers.ts` and `src/lib/intelligence/advice.ts` (tests: `scripts/levers-tests.ts`). No migration.
+
+| Card | Where | What it answers |
+|---|---|---|
+| **Why sales moved this week** | Insights | Last 7 days vs a usual week (the 4 weeks before), split exactly into regulars coming back, new customers and average bill, each in ₹, with where to act |
+| **Where your next ₹ can come from** | Insights | Growth levers sized in ₹ a month from the salon's data: late regulars, first-timers to regulars, add-ons that sell together, the quiet day, ₹20 more per bill; each with how and the maths |
+| **What if…** | Insights | Sliders for more returning visits, a bigger bill and more new customers, from the last 90 days |
+| **Keeping new customers** | Insights | Share of each month's first-timers who came back (only months with time to return); better / worse / steady |
+| **Your most valuable customers** | Insights | The top 20%'s share of sales and which of them are late |
+| **Accelio's advice** | Customer page | What to do about this customer now and why: in this week's offer, no offer needed, call a drifting top customer yourself, due now, second visit, probably lost, can't WhatsApp yet |
+
+Accelio's plan for this week also uses them: sales down 10%+ becomes a move with its reasons and best fix; sales up and the biggest lever go under "Good to know" (owner only). Gold regulars are never put in a discount offer; drifting ones get the thank-you gift.
+
 ## Roles and the department menu (migration 0046)
 
 The menu is grouped by department, and each person sees only their part. One list, `src/lib/auth/page-access.ts`, drives both the menu (sidebar, phone tabs, "More" sheet) and the page guard (`guardPage()` at the top of each page), so a hidden page is also closed when typed in.

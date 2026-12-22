@@ -15,8 +15,9 @@ import type { BusinessInsight } from "./business";
 import type { BusyHours } from "./busy-hours";
 import type { TargetPace } from "./monthly";
 import type { OfferPlanResult } from "@/lib/offers/planner";
+import type { GrowthLever, SalesBridge } from "./levers";
 
-export type BriefKind = "reminders" | "offer" | "staff" | "price" | "target" | "quiet_day" | "grow" | "data";
+export type BriefKind = "reminders" | "offer" | "staff" | "price" | "target" | "quiet_day" | "grow" | "data" | "sales";
 export type BriefUrgency = "today" | "this_week" | "soon";
 
 export interface BriefAction {
@@ -53,6 +54,10 @@ export interface BrainInput {
   offers: OfferPlanResult | null;
   target: TargetPace | null;
   busy: BusyHours | null;
+  /** Why sales moved this week (owner only). */
+  bridge?: SalesBridge | null;
+  /** Where the next ₹ a month can come from (owner only). */
+  levers?: GrowthLever[];
   /** Owner-only parts (money, staff) are left out for managers. */
   role?: "owner" | "manager";
   maxActions?: number;
@@ -61,7 +66,7 @@ export interface BrainInput {
 const URGENCY_WEIGHT: Record<BriefUrgency, number> = { today: 1.5, this_week: 1.2, soon: 1 };
 const CONFIDENCE_WEIGHT = { high: 1.15, medium: 1, low: 0.8 } as const;
 /** Stand-in ₹ for actions that can't be priced, so they still rank sensibly. */
-const UNPRICED: Record<BriefKind, number> = { reminders: 0, offer: 0, staff: 0, price: 900, target: 1200, quiet_day: 500, grow: 300, data: 1500 };
+const UNPRICED: Record<BriefKind, number> = { reminders: 0, offer: 0, staff: 0, price: 900, target: 1200, quiet_day: 500, grow: 300, data: 1500, sales: 1000 };
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const WEEKDAYS_HI = ["रविवार", "सोमवार", "मंगलवार", "बुधवार", "गुरुवार", "शुक्रवार", "शनिवार"];
 
@@ -251,6 +256,42 @@ export function brainBrief(input: BrainInput): BrainBrief {
         })
       );
     }
+  }
+
+  /* 7. Sales this week, and why (owner only). */
+  if (owner && input.bridge && input.bridge.changePct != null) {
+    const b = input.bridge;
+    const pct = Math.round(b.changePct! * 100);
+    const down = b.drivers.filter((d) => d.amount < 0);
+    if (pct <= -10) {
+      const main = down[0] ?? b.drivers[0];
+      actions.push(
+        scored({
+          key: "sales",
+          kind: "sales",
+          title: `Sales down ${inr(-b.change)} this week (${pct}%)`,
+          titleHi: `इस हफ़्ते बिक्री ${inr(-b.change)} कम (${pct}%)`,
+          impact: null,
+          urgency: "this_week",
+          effort: "a decision",
+          confidence: "high",
+          why: [
+            `${inr(b.week)} vs ${inr(b.usual)} in a usual week.`,
+            ...down.map((d) => `${d.label}: ${inr(d.amount)} (${d.detail}).`),
+            ...(main.fix ? [`Best fix: ${main.fix.text.toLowerCase()}.`] : []),
+          ],
+          href: main.fix?.href ?? "/insights",
+          cta: main.fix ? main.fix.text : "See why",
+        })
+      );
+    } else if (pct >= 10) {
+      const up = b.drivers.filter((d) => d.amount > 0)[0];
+      watch.push(`Sales up ${pct}% this week (${inr(b.week)})${up ? `, mostly from ${up.label.toLowerCase()}` : ""}.`);
+    }
+  }
+  if (owner && input.levers && input.levers.length > 0) {
+    const l = input.levers[0];
+    watch.push(`Biggest growth lever: ${l.title.charAt(0).toLowerCase()}${l.title.slice(1)}, about ${inr(l.monthly)} a month.`);
   }
 
   /* Trends worth knowing. */

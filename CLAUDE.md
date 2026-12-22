@@ -197,5 +197,9 @@ Step 3: easiest
 - [x] Accelio's plan for this week (ranked moves across reminders, offers, staff, price, target, quiet days) on `/offers` and Home; `/offers` page; menu "Smart offers" (old "Offers" now "Campaigns").
 - [x] Website page `/smart-offers` with a live example from a sample salon run through the real engine.
 
+### Business intelligence, round 2 (founder, 20 Dec 2026: "keep improving accelio business intelligence")
+- [x] Why sales moved (exact split: returning visits, new customers, average bill), growth levers sized in ₹ a month, what-if sliders, keeping new customers by month, top-customer concentration (Insights).
+- [x] Accelio's advice on every customer page; sales-down move and biggest lever in Accelio's plan; gold regulars never get a discount offer.
+
 ### Later (do not start without founder approval)
 Register photo import (AI vision), referrals, birthdays, season campaigns, booking link, direct billing-software integrations.

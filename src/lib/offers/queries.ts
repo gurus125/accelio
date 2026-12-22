@@ -16,6 +16,7 @@ import { listServices } from "@/lib/counter/queries";
 import { businessTemplateLanguage } from "@/lib/templates/prepare";
 import type { BusinessInsight } from "@/lib/intelligence/business";
 import type { BusyHours } from "@/lib/intelligence/busy-hours";
+import { growthLevers, salesBridge, type GrowthLever, type SalesBridge } from "@/lib/intelligence/levers";
 import type { BusinessRow, ServiceRow } from "@/types/database";
 import {
   planOffers,
@@ -200,4 +201,25 @@ export async function loadOfferWorkspace(business: BusinessRow, options: { supab
     language: offerLanguage(business),
   };
   return { plan: planOffers(input), prepared, insight, input, busy };
+}
+
+/** Why sales moved this week and where the next ₹ can come from, from a loaded workspace. */
+export function workspaceBigPicture(ws: OfferWorkspace): { bridge: SalesBridge | null; levers: GrowthLever[] } {
+  const prices = new Map<string, number>();
+  for (const s of ws.input.services) {
+    const cur = prices.get(s.key);
+    if (cur == null || s.price < cur) prices.set(s.key, s.price);
+  }
+  const { levers } = growthLevers({
+    today: ws.input.today,
+    customers: ws.insight.customers,
+    daily: ws.insight.daily ?? [],
+    pairs: ws.insight.pairs,
+    trends: ws.insight.serviceTrends,
+    prices,
+    busy: ws.busy,
+    measuredUplift: ws.input.measuredUplift,
+    firstReturnRate: ws.insight.salon?.firstReturn?.returnRate ?? null,
+  });
+  return { bridge: salesBridge(ws.insight.daily ?? []), levers };
 }
