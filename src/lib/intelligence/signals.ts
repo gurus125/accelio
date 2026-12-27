@@ -356,7 +356,8 @@ export function customerSegment(s: SegmentInput): CustomerSegment | null {
     // First billed in the salon's first weeks on Accelio: could be a regular of ten years.
     return tenure === "unknown" ? "first_bill" : "new";
   }
-  if (n >= 4 && s.stillWithUs >= 0.6 && s.salon.goldValue != null && s.expectedYearValue >= s.salon.goldValue) return "gold";
+  // Four visits make a proven regular: the register's count stands in for visits from before Accelio.
+  if (Math.max(n, s.knownVisits ?? 0) >= 4 && s.stillWithUs >= 0.6 && s.salon.goldValue != null && s.expectedYearValue >= s.salon.goldValue) return "gold";
   const discounted = s.occasions.filter((o) => o.discounted).length;
   if (n >= 3 && discounted / n >= 0.6) return "deal_seeker";
   if (s.salon.bigTicket != null && (s.averageTicket ?? 0) >= s.salon.bigTicket && (s.visitsPerYear ?? 99) <= 6) return "big_occasional";

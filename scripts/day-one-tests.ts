@@ -251,6 +251,10 @@ const occ = (date: DateKey, extra: Partial<Occasion> = {}): Occasion => ({ date,
   eq(seg({ tenure: "existing", daysSince: 80 }), "from_register", "a register customer is never 'came once'");
   eq(seg({ tenure: "unknown", daysSince: 80 }), "one_time", "an unknown one after the window: came once (on Accelio)");
   eq(seg({ tenure: "existing", status: "slipping" }), "slipping", "status still comes first");
+  const two = [...one, { date: day(2), at: iso(2), amount: 900, staff: [] }];
+  const top = { occasions: two, status: "early", daysSince: 2, stillWithUs: 0.9, expectedYearValue: 9000, averageTicket: 900, visitsPerYear: 12, salon: { goldValue: 6000, bigTicket: null, firstReturn: null } };
+  eq(customerSegment({ ...top, knownVisits: 31 }), "gold", "30 visits in the register + a bill, top-20% value: a gold regular (no discount offers)");
+  eq(customerSegment(top), "regular", "the same value on two visits alone is not yet gold");
   ok(Boolean(SEGMENT_LABELS.from_register.label && SEGMENT_LABELS.first_bill.hint), "both groups have a label and a hint");
   ok(isLegacySegment("regular") && !isLegacySegment("from_register") && !isLegacySegment("first_bill"), "the two day-one groups are the only ones an old database rejects");
 }
