@@ -7,7 +7,7 @@
  */
 
 import type { BusinessRow, CustomerEventRow, CustomerRow, ServiceBaselineRow } from "@/types/database";
-import type { CustomerInsight } from "@/lib/intelligence/engine";
+import { ticketOf, type CustomerInsight } from "@/lib/intelligence/engine";
 import { insightFromRows } from "@/lib/intelligence/from-rows";
 import { normalizeServiceName } from "@/lib/intelligence/knowledge";
 import type { Opportunity, OpportunityConfidence, OpportunitySource, OpportunityType } from "./types";
@@ -34,7 +34,7 @@ function confidenceOf(insight: CustomerInsight): OpportunityConfidence {
 }
 
 function isHighValue(insight: CustomerInsight): boolean {
-  const yearly = (insight.averageTicket ?? 0) * (insight.visitsPerYear ?? 0);
+  const yearly = ticketOf(insight) * (insight.visitsPerYear ?? 0);
   return insight.totalSpent >= HIGH_VALUE_RUPEES || yearly >= HIGH_VALUE_RUPEES * 2;
 }
 

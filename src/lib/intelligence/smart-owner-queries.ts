@@ -127,6 +127,7 @@ export async function loadMonthlyReport(
     atRisk: { regulars: slipping.length, monthlyAmount: Math.round(slipping.reduce((s, c) => s + (c.monthlyAtRisk || 0), 0)) },
     nextMonthSales: next ? Math.round(next.next30.sales) : null,
     target: monthlyTarget(business),
+    warmupUntil: insight?.salon?.history?.warmupUntil ?? null,
   });
 }
 

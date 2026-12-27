@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { fetchAllPages, fetchAllPagesParallel } from "@/lib/supabase/paginate";
 import { listCustomers } from "@/lib/customers/queries";
 import { canMessageCustomer } from "@/lib/consent";
-import { addDaysToDateKey, businessDateKey, getBusinessTimeZone, getZonedParts, zonedTimeToUtc } from "@/lib/dates";
+import { addDaysToDateKey, businessDateKey, daysBetweenDateKeys, getBusinessTimeZone, getZonedParts, zonedTimeToUtc } from "@/lib/dates";
 import { estimateMoneyBack, type MoneyBackCounts } from "@/lib/proof/money-back";
 import { REACTIVATION_ATTRIBUTION_DAYS } from "@/lib/analytics/reactivation";
 import type { BusinessRow } from "@/types/database";
@@ -12,10 +12,12 @@ import type { CustomerRow } from "@/types/database";
 import { normalizeServiceName } from "./knowledge";
 import { analyzeBusiness, summarizeCustomers, type BusinessInsight } from "./business";
 import { bestSendTime, learnFromHistory, type AssignmentRow, type SentMessage, type StoredLearning } from "./learning";
-import { analyzeCustomer, applyLearning, type CustomerInsight, type CustomerOverride, type IntelContext, type IntelCustomer, type IntelVisit } from "./engine";
+import { analyzeCustomer, applyLearning, ticketOf, type CustomerInsight, type CustomerOverride, type IntelContext, type IntelCustomer, type IntelVisit } from "./engine";
 import { loadLearnedCycles, saveLearnedCycles } from "./cycle-store";
 import { applyServiceAliases, checkDataQuality } from "./data-quality";
 import { RATING_REPLIES, parseRating, type SalonSignals } from "./signals";
+import { IMPORTED_VISIT_NOTE, IMPORT_SUMMARY_PREFIX, isImportedVisit, parseImportSummary } from "@/lib/import/events";
+import { WARMUP_DAYS, type SalonHistory } from "./history";
 import { runBacktest, shouldAdjustRanges, type BacktestReport } from "./backtest";
 import {
   emptyInsight,
@@ -33,7 +35,12 @@ interface VisitEventRow {
   service: string | null;
   amount: number | null;
   bill_id: string | null;
+  /** Read only to recognise a register import ("Last visit (imported)"). */
+  notes?: string | null;
 }
+
+/** What the imported register says about a customer. */
+export type RegisterFacts = Map<string, { visits: number | null; spend: number | null }>;
 
 interface BillItemStaffRow {
   bill_id: string;
@@ -93,7 +100,7 @@ export async function loadIntelInputs(business: BusinessRow, options: LoadOption
   const visitPage = (from: number, to: number) =>
     supabase
       .from("customer_events")
-      .select("customer_id, occurred_at, service, amount, bill_id")
+      .select("customer_id, occurred_at, service, amount, bill_id, notes")
       .eq("business_id", business.id)
       .eq("event_type", "visit")
       .gte("occurred_at", since)
@@ -101,7 +108,7 @@ export async function loadIntelInputs(business: BusinessRow, options: LoadOption
       .range(from, to);
 
   const learnSince = zonedTimeToUtc(addDaysToDateKey(today, -LEARNING_DAYS), "00:00", timeZone).toISOString();
-  const [customerRows, events, items, messages, ownerReturnDays, aliases, measuredUplift, discountedBills, ratingRows, inactiveStaff, lastBacktest, history, overrides] = await Promise.all([
+  const [customerRows, events, items, messages, ownerServices, aliases, measuredUplift, discountedBills, ratingRows, inactiveStaff, lastBacktest, history, overrides, register] = await Promise.all([
     listCustomers(business.id, supabase),
     // Rows added between the count and the read are picked up next time.
     visitCount != null ? fetchAllPagesParallel<VisitEventRow>(visitPage, visitCount) : fetchAllPages<VisitEventRow>(visitPage),
@@ -126,7 +133,7 @@ export async function loadIntelInputs(business: BusinessRow, options: LoadOption
         .order("id")
         .range(from, to)
     ),
-    loadOwnerReturnDays(supabase, business.id),
+    loadOwnerServices(supabase, business.id),
     loadServiceAliases(supabase, business.id),
     loadMeasuredUplift(supabase, business, now),
     fetchAllPages<{ id: string }>((from, to) =>
@@ -137,6 +144,7 @@ export async function loadIntelInputs(business: BusinessRow, options: LoadOption
     loadLatestBacktest(supabase, business.id),
     loadLearningHistory(supabase, business.id, learnSince, timeZone),
     loadOverrides(supabase, business.id),
+    loadRegisterFacts(supabase, business.id),
   ]);
   const discounted = new Set(discountedBills.map((b) => b.id));
 
@@ -152,7 +160,7 @@ export async function loadIntelInputs(business: BusinessRow, options: LoadOption
   }
 
   const customers: IntelCustomer[] = customerRows.map((c) =>
-    toIntelCustomer(c, options.lastMessagedAt?.has(c.id) ? (options.lastMessagedAt.get(c.id) ?? null) : (lastMessaged.get(c.id) ?? null))
+    toIntelCustomer(c, options.lastMessagedAt?.has(c.id) ? (options.lastMessagedAt.get(c.id) ?? null) : (lastMessaged.get(c.id) ?? null), register.get(c.id) ?? null)
   );
 
   const visits: IntelVisit[] = applyServiceAliases(
@@ -164,6 +172,7 @@ export async function loadIntelInputs(business: BusinessRow, options: LoadOption
       billId: e.bill_id,
       staff: e.bill_id && e.service ? (staffByLine.get(`${e.bill_id}|${e.service.trim().toLowerCase()}`) ?? null) : null,
       discounted: e.bill_id ? discounted.has(e.bill_id) : false,
+      ...(isImportedVisit(e) ? { imported: true } : {}),
     })),
     aliases
   );
@@ -173,7 +182,8 @@ export async function loadIntelInputs(business: BusinessRow, options: LoadOption
     timeZone,
     salonType: business.salon_type ?? null,
     measuredUplift,
-    ownerReturnDays,
+    ownerReturnDays: ownerServices.returnDays,
+    prices: ownerServices.prices,
     ratings: ratingRows,
     inactiveStaff,
     adjustRanges: shouldAdjustRanges(lastBacktest),
@@ -182,7 +192,7 @@ export async function loadIntelInputs(business: BusinessRow, options: LoadOption
   return { customers, customerRows, visits, ctx, history };
 }
 
-export function toIntelCustomer(c: CustomerRow, lastMessagedAt: string | null): IntelCustomer {
+export function toIntelCustomer(c: CustomerRow, lastMessagedAt: string | null, register: { visits: number | null; spend: number | null } | null = null): IntelCustomer {
   return {
     id: c.id,
     name: c.name,
@@ -190,7 +200,44 @@ export function toIntelCustomer(c: CustomerRow, lastMessagedAt: string | null): 
     gender: c.gender ?? null,
     canMessage: canMessageCustomer(c),
     lastMessagedAt,
+    ...(register ? { register } : {}),
   };
+}
+
+/**
+ * What the imported register says about each customer: visits on record and
+ * lifetime spend, from the summary record every import keeps. A customer
+ * with 14 visits in the register is a regular even though Accelio has seen
+ * one date. Empty if nothing was imported.
+ */
+export async function loadRegisterFacts(supabase: SupabaseClient, businessId: string, customerId?: string): Promise<RegisterFacts> {
+  const facts: RegisterFacts = new Map();
+  try {
+    const rows = await fetchAllPages<{ customer_id: string; amount: number | null; notes: string | null }>((from, to) => {
+      let q = supabase
+        .from("customer_events")
+        .select("customer_id, amount, notes")
+        .eq("business_id", businessId)
+        .eq("event_type", "other")
+        .like("notes", `${IMPORT_SUMMARY_PREFIX}%`);
+      if (customerId) q = q.eq("customer_id", customerId);
+      return q.order("id").range(from, to);
+    });
+    for (const row of rows) {
+      const visits = parseImportSummary(row.notes).visitCount;
+      const spend = row.amount == null ? null : Number(row.amount);
+      if (visits == null && !(spend != null && spend > 0)) continue;
+      // Imported twice: registers only grow, so the larger figures are the later ones.
+      const cur = facts.get(row.customer_id);
+      facts.set(row.customer_id, {
+        visits: Math.max(cur?.visits ?? 0, visits ?? 0) || null,
+        spend: Math.max(cur?.spend ?? 0, spend != null && spend > 0 ? spend : 0) || null,
+      });
+    }
+  } catch {
+    /* the register is a bonus: without it Accelio uses the last-visit dates alone */
+  }
+  return facts;
 }
 
 /**
@@ -292,7 +339,7 @@ export function analyzeWithLearning(inputs: IntelInputs, remindLimit = 20): Busi
     messages: inputs.history.messages,
     assignments: inputs.history.assignments,
     replyHours: inputs.history.replyHours,
-    customers: insight.customers.map((c) => ({ id: c.customer.id, segment: c.segment ?? null, usualTime: c.usualTime, averageTicket: c.averageTicket })),
+    customers: insight.customers.map((c) => ({ id: c.customer.id, segment: c.segment ?? null, usualTime: c.usualTime, averageTicket: ticketOf(c) || null })),
     visitsByCustomer,
     timeZone: inputs.ctx.timeZone,
     today: businessDateKey(inputs.ctx.now, inputs.ctx.timeZone),
@@ -360,20 +407,26 @@ async function loadLearningHistory(
   }
 }
 
-/** Owner-set return days by normalized service name: the price list first, then the older per-service settings. */
-async function loadOwnerReturnDays(supabase: SupabaseClient, businessId: string): Promise<Record<string, number>> {
+/**
+ * The owner's settings by normalized service name: return days (the price
+ * list first, then the older per-service settings) and prices.
+ */
+async function loadOwnerServices(supabase: SupabaseClient, businessId: string): Promise<{ returnDays: Record<string, number>; prices: Record<string, number> }> {
   const [services, baselines] = await Promise.all([
-    supabase.from("services").select("name, default_return_days").eq("business_id", businessId).limit(500),
+    supabase.from("services").select("name, price, default_return_days").eq("business_id", businessId).limit(500),
     supabase.from("service_baselines").select("service, expected_return_days").eq("business_id", businessId).limit(500),
   ]);
   const days: Record<string, number> = {};
+  const prices: Record<string, number> = {};
   for (const b of (baselines.data ?? []) as { service: string; expected_return_days: number | null }[]) {
     if (b.expected_return_days && b.expected_return_days > 0) days[normalizeServiceName(b.service)] = b.expected_return_days;
   }
-  for (const s of (services.data ?? []) as { name: string; default_return_days: number | null }[]) {
+  for (const s of (services.data ?? []) as { name: string; price: number | null; default_return_days: number | null }[]) {
     if (s.default_return_days && s.default_return_days > 0) days[normalizeServiceName(s.name)] = s.default_return_days;
+    const price = Number(s.price);
+    if (Number.isFinite(price) && price > 0) prices[normalizeServiceName(s.name)] = price;
   }
-  return days;
+  return { returnDays: days, prices };
 }
 
 /** The owner's "this name means that service" choices (migration 0032), normalized alias -> service name. */
@@ -521,11 +574,11 @@ export async function refreshCustomerInsight(business: BusinessRow, customerId: 
   try {
     const timeZone = getBusinessTimeZone(business);
     const since = zonedTimeToUtc(addDaysToDateKey(businessDateKey(now, timeZone), -HISTORY_DAYS), "00:00", timeZone).toISOString();
-    const [{ data: customer }, { data: events }, learned, ownerReturnDays, aliases, { data: lastMsg }, snapshot, ratings, inactiveStaff, overrides] = await Promise.all([
+    const [{ data: customer }, { data: events }, learned, ownerServices, aliases, { data: lastMsg }, snapshot, ratings, inactiveStaff, overrides, register] = await Promise.all([
       supabase.from("customers").select("*").eq("business_id", business.id).eq("id", customerId).maybeSingle(),
       supabase
         .from("customer_events")
-        .select("customer_id, occurred_at, service, amount, bill_id")
+        .select("customer_id, occurred_at, service, amount, bill_id, notes")
         .eq("business_id", business.id)
         .eq("customer_id", customerId)
         .eq("event_type", "visit")
@@ -533,7 +586,7 @@ export async function refreshCustomerInsight(business: BusinessRow, customerId: 
         .order("occurred_at")
         .limit(1000),
       loadLearnedCycles(supabase, business.id),
-      loadOwnerReturnDays(supabase, business.id),
+      loadOwnerServices(supabase, business.id),
       loadServiceAliases(supabase, business.id),
       supabase
         .from("messages")
@@ -548,6 +601,7 @@ export async function refreshCustomerInsight(business: BusinessRow, customerId: 
       loadRatings(supabase, business.id, timeZone, now),
       loadInactiveStaff(supabase, business.id),
       loadOverrides(supabase, business.id, customerId),
+      loadRegisterFacts(supabase, business.id, customerId),
     ]);
     if (!customer) return null;
     const rows = (events ?? []) as VisitEventRow[];
@@ -573,21 +627,27 @@ export async function refreshCustomerInsight(business: BusinessRow, customerId: 
         billId: e.bill_id,
         staff: e.bill_id && e.service ? (staffByLine.get(`${e.bill_id}|${e.service.trim().toLowerCase()}`) ?? null) : null,
         discounted: e.bill_id ? discounted.has(e.bill_id) : false,
+        ...(isImportedVisit(e) ? { imported: true } : {}),
       })),
       aliases
     );
     const storedSalon = (snapshot?.summary as { salon?: SalonSignals } | undefined)?.salon;
+    // Where the salon's real data starts: from today's stored answers, else looked up (a salon's very first bills).
+    const history = storedSalon?.history ?? (await loadHistoryStart(supabase, business.id, timeZone, now));
     const insight = analyzeCustomer({
-      customer: toIntelCustomer(customer as CustomerRow, (lastMsg as { sent_at: string } | null)?.sent_at ?? null),
+      customer: toIntelCustomer(customer as CustomerRow, (lastMsg as { sent_at: string } | null)?.sent_at ?? null, register.get(customerId) ?? null),
       visits,
       ctx: {
         now,
         timeZone,
         salonType: business.salon_type ?? null,
-        ownerReturnDays,
+        ownerReturnDays: ownerServices.returnDays,
+        prices: ownerServices.prices,
         ratings,
         inactiveStaff,
         salon: storedSalon ? { ...storedSalon, inactiveStaff } : undefined,
+        history,
+        tickets: storedSalon?.tickets,
         adjustRanges: shouldAdjustRanges(snapshot?.backtest ?? null),
         overrides,
       },
@@ -611,6 +671,30 @@ export async function refreshCustomerInsight(business: BusinessRow, customerId: 
     console.warn("[intelligence] Couldn't refresh customer insight:", err instanceof Error ? err.message : err);
     return null;
   }
+}
+
+/**
+ * Where a salon's real data starts, when today's stored answers don't say
+ * (its first bills, or the day before the nightly run): the day of its
+ * first visit that isn't a register import.
+ */
+async function loadHistoryStart(supabase: SupabaseClient, businessId: string, timeZone: string, now: Date): Promise<SalonHistory> {
+  const today = businessDateKey(now, timeZone);
+  // Two plain filters (notes empty, or notes that aren't the import marker): no OR syntax to get wrong.
+  const base = () => supabase.from("customer_events").select("occurred_at").eq("business_id", businessId).eq("event_type", "visit");
+  const [noNote, otherNote] = await Promise.all([
+    base().is("notes", null).order("occurred_at", { ascending: true }).limit(1).maybeSingle(),
+    base().neq("notes", IMPORTED_VISIT_NOTE).order("occurred_at", { ascending: true }).limit(1).maybeSingle(),
+  ]);
+  const times = [noNote.data, otherNote.data].map((d) => (d as { occurred_at: string } | null)?.occurred_at).filter((t): t is string => Boolean(t));
+  const first = times.length ? times.sort()[0] : null;
+  const observedFrom = first ? businessDateKey(new Date(first), timeZone) : today;
+  return {
+    observedFrom,
+    observedDays: Math.max(0, daysBetweenDateKeys(observedFrom, today)),
+    warmupUntil: addDaysToDateKey(observedFrom, WARMUP_DAYS),
+    importedCustomers: 0,
+  };
 }
 
 /** Forces the next screen to re-run the full analysis (after an import or bulk change). */

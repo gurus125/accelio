@@ -11,8 +11,8 @@
  */
 
 import { addDaysToDateKey, type DateKey } from "@/lib/dates";
-import type { CustomerInsight } from "./engine";
-import type { DailyPoint, ServiceTrend } from "./owner";
+import { visitsKnown, type CustomerInsight } from "./engine";
+import { newKnown, type DailyPoint, type ServiceTrend } from "./owner";
 import type { ServicePair } from "./business";
 import type { BusyHours } from "./busy-hours";
 
@@ -29,7 +29,7 @@ const median = (xs: number[]) => {
 /* ------------------------------ Sales bridge ----------------------------- */
 
 export interface BridgeDriver {
-  key: "new_visits" | "returning_visits" | "average_bill";
+  key: "new_visits" | "returning_visits" | "average_bill" | "visits";
   label: string;
   labelHi: string;
   /** ₹ this driver moved sales by (they add up to the total change). */
@@ -72,35 +72,52 @@ export function salesBridge(daily: DailyPoint[]): SalesBridge | null {
   const billUsual = usual / visitsUsual;
   const billNow = visitsNow > 0 ? week / visitsNow : billUsual;
   const change = week - usual;
-  const drivers: BridgeDriver[] = [
-    {
-      key: "returning_visits",
-      label: "Regulars coming back",
-      labelHi: "लौटने वाले customers",
-      amount: Math.round((retNow - retUsual) * billUsual),
-      detail: `${Math.round(retNow)} returning visits vs ${retUsual.toFixed(1)} in a usual week`,
-      fix: { text: "Remind the customers who are due", href: "/opportunities" },
-    },
-    {
-      key: "new_visits",
-      label: "New customers",
-      labelHi: "नए customers",
-      amount: Math.round((newNow - newUsual) * billUsual),
-      detail: `${Math.round(newNow)} new customers vs ${newUsual.toFixed(1)} in a usual week`,
-      fix: null,
-    },
-    {
-      key: "average_bill",
-      label: "Average bill",
-      labelHi: "औसत बिल",
-      amount: Math.round(visitsNow * (billNow - billUsual)),
-      detail: `${inr(billNow)} a visit vs ${inr(billUsual)} usually`,
-      fix: { text: "Suggest add-ons that sell together", href: "/offers" },
-    },
-  ];
+  const billDriver: BridgeDriver = {
+    key: "average_bill",
+    label: "Average bill",
+    labelHi: "औसत बिल",
+    amount: Math.round(visitsNow * (billNow - billUsual)),
+    detail: `${inr(billNow)} a visit vs ${inr(billUsual)} usually`,
+    fix: { text: "Suggest add-ons that sell together", href: "/offers" },
+  };
+  // New vs returning is only known once the salon's first weeks are behind
+  // both windows: before that a first bill is usually an old customer, and
+  // splitting would invent a "new customers" story.
+  const split = newKnown(last) && newKnown(before);
+  const drivers: BridgeDriver[] = split
+    ? [
+        {
+          key: "returning_visits",
+          label: "Regulars coming back",
+          labelHi: "लौटने वाले customers",
+          amount: Math.round((retNow - retUsual) * billUsual),
+          detail: `${Math.round(retNow)} returning visits vs ${retUsual.toFixed(1)} in a usual week`,
+          fix: { text: "Remind the customers who are due", href: "/opportunities" },
+        },
+        {
+          key: "new_visits",
+          label: "New customers",
+          labelHi: "नए customers",
+          amount: Math.round((newNow - newUsual) * billUsual),
+          detail: `${Math.round(newNow)} new customers vs ${newUsual.toFixed(1)} in a usual week`,
+          fix: null,
+        },
+        billDriver,
+      ]
+    : [
+        {
+          key: "visits",
+          label: "Customers coming in",
+          labelHi: "आने वाले customers",
+          amount: Math.round((visitsNow - visitsUsual) * billUsual),
+          detail: `${Math.round(visitsNow)} visits vs ${visitsUsual.toFixed(1)} in a usual week`,
+          fix: { text: "Remind the customers who are due", href: "/opportunities" },
+        },
+        billDriver,
+      ];
   // Rounding: make the parts add up exactly to the change.
   const diff = Math.round(change) - sum(drivers.map((d) => d.amount));
-  drivers[2].amount += diff;
+  billDriver.amount += diff;
   drivers.sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
   const changePct = usual > 0 ? change / usual : null;
   const biggest = drivers[0];
@@ -179,6 +196,8 @@ export function newCustomerKeeping(customers: CustomerInsight[], today: DateKey,
   const byMonth = new Map<string, { firstTimers: number; cameBack: number }>();
   for (const c of customers) {
     if (!c.firstDate || c.occasions < 1) continue;
+    // Only customers Accelio knows were new: an old regular's first bill here always "comes back".
+    if ((c.tenure ?? "new") !== "new") continue;
     const month = c.firstDate.slice(0, 7);
     const [y, m] = month.split("-").map(Number);
     const monthEnd = `${m === 12 ? y + 1 : y}-${String(m === 12 ? 1 : m + 1).padStart(2, "0")}-01` as DateKey;
@@ -244,10 +263,12 @@ export function growthLevers(input: LeverInput): { levers: GrowthLever[]; total:
   const visits90 = sum(last90.map((d) => d.visits));
   const sales90 = sum(last90.map((d) => d.sales));
   const bill = visits90 > 0 ? sales90 / visits90 : null;
+  // Ideas sized "per month" need a month of the salon's own days; fewer would be a guess scaled up.
+  const monthSeen = last90.length >= 30;
 
   /* 1. Bring back regulars who are late (same rule as the win-back offer; long-lost ones aren't counted). */
   const late = input.customers.filter(
-    (c) => c.occasions >= 2 && (c.status === "slipping" || (c.status === "overdue" && c.cycle != null && (c.daysSince ?? 0) >= c.cycle.days * 1.6))
+    (c) => visitsKnown(c) >= 2 && (c.status === "slipping" || (c.status === "overdue" && c.cycle != null && (c.daysSince ?? 0) >= c.cycle.days * 1.6))
   );
   const lateMonthly = sum(late.map((c) => c.monthlyAtRisk));
   const recovery = input.measuredUplift != null ? Math.min(0.5, Math.max(0.1, input.measuredUplift * 1.5)) : 0.25;
@@ -264,7 +285,9 @@ export function growthLevers(input: LeverInput): { levers: GrowthLever[]; total:
   }
 
   /* 2. Turn more new customers into regulars. */
-  const newPerMonth = perMonth(sum(last90.map((d) => d.newCustomers)));
+  // New customers a month, from days where Accelio can tell new from old (a month of them at least).
+  const knownDays = last90.filter((d) => !d.warmup);
+  const newPerMonth = knownDays.length >= 30 ? (sum(knownDays.map((d) => d.newCustomers)) / knownDays.length) * 30 : 0;
   const regValues = input.customers.filter((c) => c.segment === "regular" || c.segment === "gold").map((c) => c.expectedYearValue).filter((v) => v > 0);
   const regularYear = median(regValues);
   const rate = input.firstReturnRate;
@@ -286,7 +309,7 @@ export function growthLevers(input: LeverInput): { levers: GrowthLever[]; total:
   const occ = new Map<string, number>();
   for (const t of input.trends) occ.set(t.key, t.last90);
   let bestAddOn: GrowthLever | null = null;
-  for (const p of input.pairs) {
+  for (const p of monthSeen ? input.pairs : []) {
     for (const [base, addOn, share] of [
       [p.from, p.to, p.share],
       [p.to, p.from, (occ.get(p.to) ?? 0) > 0 ? p.together / (occ.get(p.to) ?? 1) : 0],
@@ -316,7 +339,7 @@ export function growthLevers(input: LeverInput): { levers: GrowthLever[]; total:
 
   /* 4. Fill the quiet day. */
   const q = input.busy?.enough ? input.busy.quietestDay : null;
-  if (q && q.vsAveragePct >= 20 && bill) {
+  if (q && q.vsAveragePct >= 20 && bill && monthSeen) {
     const avgDay = q.billsPerWeek / Math.max(0.01, 1 - q.vsAveragePct / 100);
     const gap = Math.max(0, avgDay - q.billsPerWeek);
     const monthly = gap * 0.3 * 4.3 * bill;
@@ -335,7 +358,7 @@ export function growthLevers(input: LeverInput): { levers: GrowthLever[]; total:
   }
 
   /* 5. A slightly bigger bill. */
-  if (bill && visits90 >= 60) {
+  if (bill && visits90 >= 60 && monthSeen) {
     const monthly = perMonth(visits90) * 20;
     levers.push({
       key: "bill_size",
@@ -358,7 +381,8 @@ export interface SimBase {
   /** A usual month: sales, visits and new customers (from the last 90 days). */
   monthlySales: number;
   monthlyVisits: number;
-  monthlyNew: number;
+  /** Null in the salon's first weeks, when a first bill can't be told from an old customer. */
+  monthlyNew: number | null;
   averageBill: number;
   /** New customers who come back (0..1). */
   firstReturnRate: number;
@@ -386,11 +410,12 @@ export function simBase(daily: DailyPoint[], firstReturnRate: number | null, cus
   const visits = sum(last90.map((d) => d.visits));
   const sales = sum(last90.map((d) => d.sales));
   if (visits < 10) return null;
+  const knownNew = last90.filter((d) => !d.warmup);
   const regYear = median(customers.filter((c) => c.segment === "regular" || c.segment === "gold").map((c) => c.expectedYearValue).filter((v) => v > 0)) ?? (sales / visits) * 10;
   return {
     monthlySales: Math.round((sales / days) * 30),
     monthlyVisits: Math.round((visits / days) * 30),
-    monthlyNew: Math.round((sum(last90.map((d) => d.newCustomers)) / days) * 30),
+    monthlyNew: knownNew.length >= 21 ? Math.round((sum(knownNew.map((d) => d.newCustomers)) / knownNew.length) * 30) : null,
     averageBill: Math.round(sales / visits),
     firstReturnRate: firstReturnRate ?? 0.4,
     regularYearValue: Math.round(regYear),

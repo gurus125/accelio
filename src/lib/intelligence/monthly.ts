@@ -48,6 +48,12 @@ export interface MonthlyReportInput {
   /** Expected sales for the next 30 days (from the forecast), if known. */
   nextMonthSales: number | null;
   target: number | null;
+  /**
+   * End of the salon's first weeks on Accelio, if known. Until then a first
+   * bill is usually an old customer, so a month that starts before this day
+   * can't report "new customers".
+   */
+  warmupUntil?: DateKey | null;
 }
 
 export interface Change {
@@ -65,6 +71,8 @@ export interface MonthlyReport {
   bills: Change;
   customers: Change;
   newCustomers: Change;
+  /** The month includes the salon's first weeks on Accelio: "new" here means first bill on Accelio, mostly old customers. */
+  newIncludesOld: boolean;
   returningCustomers: number;
   averageBill: Change;
   discount: number;
@@ -102,6 +110,11 @@ export function monthlyReport(input: MonthlyReportInput): MonthlyReport {
   const avg = cur.bills > 0 ? cur.sales / cur.bills : 0;
   const prevAvg = prev && prev.bills > 0 ? prev.sales / prev.bills : null;
   const staff = [...(cur.by_staff ?? [])].filter((s) => s.staff && s.staff !== "Not assigned").sort((a, b) => b.amount - a.amount);
+  const { start } = monthDateKeys(input.month);
+  const prevStart = monthDateKeys(addMonths(input.month, -1)).start;
+  const newIncludesOld = input.warmupUntil != null && start < input.warmupUntil;
+  // Last month's "new" was inflated by old customers' first bills: comparing against it would show a false drop.
+  const prevNewIncludesOld = input.warmupUntil != null && prevStart < input.warmupUntil;
   const report: MonthlyReport = {
     month: input.month,
     label: monthLabel(input.month),
@@ -109,7 +122,8 @@ export function monthlyReport(input: MonthlyReportInput): MonthlyReport {
     sales: change(Math.round(Number(cur.sales) || 0), prev?.sales),
     bills: change(Number(cur.bills) || 0, prev?.bills),
     customers: change(Number(cur.customers) || 0, prev?.customers),
-    newCustomers: change(Number(cur.new_customers) || 0, prev?.new_customers),
+    newCustomers: change(Number(cur.new_customers) || 0, prevNewIncludesOld ? null : prev?.new_customers),
+    newIncludesOld,
     returningCustomers: Number(cur.returning_customers) || 0,
     averageBill: change(Math.round(avg), prevAvg == null ? null : Math.round(prevAvg)),
     discount: Math.round(Number(cur.discount) || 0),
@@ -131,7 +145,11 @@ export function monthlyReport(input: MonthlyReportInput): MonthlyReport {
   } else if (report.recovered.confidence === "none") {
     h.push("₹ brought back by reminders shows once some due customers have been reminded and a few held back for comparison.");
   }
-  h.push(`${report.customers.value} customers came in: ${report.newCustomers.value} new and ${report.returningCustomers} returning.`);
+  h.push(
+    newIncludesOld
+      ? `${report.customers.value} customers came in: ${report.newCustomers.value} billed on Accelio for the first time (in your first weeks most of them are your old customers) and ${report.returningCustomers} returning.`
+      : `${report.customers.value} customers came in: ${report.newCustomers.value} new and ${report.returningCustomers} returning.`
+  );
   if (report.target) {
     h.push(
       report.target.reachedPct >= 100

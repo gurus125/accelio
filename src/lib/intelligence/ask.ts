@@ -6,7 +6,7 @@
 
 import { addDaysToDateKey, type DateKey } from "@/lib/dates";
 import type { BusinessInsight } from "./business";
-import type { CustomerInsight } from "./engine";
+import { ticketOf, visitsKnown, type CustomerInsight } from "./engine";
 import { SEGMENT_LABELS } from "./signals";
 import { forecast } from "./owner";
 
@@ -86,8 +86,8 @@ export function answerQuestion(question: string, insight: BusinessInsight, today
     case "stopped_coming": {
       const monthAgo = addDaysToDateKey(today, -75);
       const list = withVisits
-        .filter((c) => (c.status === "slipping" || c.status === "lost") && c.occasions >= 2 && (c.lastDate ?? "") >= monthAgo)
-        .sort((a, b) => b.averageTicket! * (b.visitsPerYear ?? 0) - a.averageTicket! * (a.visitsPerYear ?? 0));
+        .filter((c) => (c.status === "slipping" || c.status === "lost") && visitsKnown(c) >= 2 && (c.lastDate ?? "") >= monthAgo)
+        .sort((a, b) => ticketOf(b) * (b.visitsPerYear ?? 0) - ticketOf(a) * (a.visitsPerYear ?? 0));
       return {
         intent,
         text: list.length
@@ -117,18 +117,25 @@ export function answerQuestion(question: string, insight: BusinessInsight, today
     }
     case "new_customers": {
       const monthStart = `${today.slice(0, 7)}-01`;
-      const list = withVisits.filter((c) => (c.firstDate ?? "") >= monthStart).sort((a, b) => ((a.firstDate ?? "") < (b.firstDate ?? "") ? 1 : -1));
+      const firstThisMonth = withVisits.filter((c) => (c.firstDate ?? "") >= monthStart);
+      // New means new: not someone from the register, and not a first bill in the salon's first weeks on Accelio.
+      const list = firstThisMonth.filter((c) => (c.tenure ?? "new") === "new").sort((a, b) => ((a.firstDate ?? "") < (b.firstDate ?? "") ? 1 : -1));
+      const unsure = firstThisMonth.filter((c) => c.tenure === "unknown").length;
       const back = list.filter((c) => c.occasions >= 2).length;
       return {
         intent,
-        text: `${list.length} new customer${list.length === 1 ? "" : "s"} this month${list.length ? `; ${back} already came back` : ""}.${insight.salon?.firstReturn ? ` Usually ${Math.round(insight.salon.firstReturn.returnRate * 100)}% of new customers return.` : ""}`,
+        text:
+          `${list.length} new customer${list.length === 1 ? "" : "s"} this month${list.length ? `; ${back} already came back` : ""}.` +
+          (unsure ? ` ${unsure} more had their first bill on Accelio this month; in your first weeks most of those are old customers, so Accelio doesn't count them as new.` : "") +
+          (insight.salon?.firstReturn ? ` Usually ${Math.round(insight.salon.firstReturn.returnRate * 100)}% of new customers return.` : ""),
         items: list.slice(0, 10).map((c) => customerItem(c, `first visit ${c.firstDate}`)),
       };
     }
     case "sales": {
       const d = insight.daily;
       const week = d.slice(-7).reduce((a, p) => a + p.sales, 0);
-      const prior = d.slice(-35, -7).reduce((a, p) => a + p.sales, 0) / 4;
+      // "Your usual week" needs 4 full weeks before this one.
+      const prior = d.length >= 35 ? d.slice(-35, -7).reduce((a, p) => a + p.sales, 0) / 4 : 0;
       const monthStart = `${today.slice(0, 7)}-01`;
       const month = d.filter((p) => p.date >= monthStart).reduce((a, p) => a + p.sales, 0);
       const change = prior > 0 ? Math.round(((week - prior) / prior) * 100) : null;

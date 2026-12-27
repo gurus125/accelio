@@ -14,7 +14,7 @@
 
 import { addDaysToDateKey, daysBetweenDateKeys, parseDateKey, type DateKey } from "@/lib/dates";
 import { normalizePhoneForWhatsApp } from "@/lib/whatsapp/phone";
-import type { CustomerInsight } from "@/lib/intelligence/engine";
+import { ticketOf as valueTicketOf, visitsKnown, type CustomerInsight } from "@/lib/intelligence/engine";
 import type { ServicePair, WeekdayProfile } from "@/lib/intelligence/business";
 import type { ServiceTrend } from "@/lib/intelligence/owner";
 import type { QuietSlot } from "@/lib/intelligence/busy-hours";
@@ -288,8 +288,9 @@ export function comingAnyway(c: CustomerInsight): boolean {
   return c.returnThisWeek >= 0.5 && (c.status === "early" || c.status === "due_soon" || c.status === "due");
 }
 
+/** Their own average bill, else Accelio's estimate for them, else the salon's usual bill. */
 function ticketOf(c: CustomerInsight, fallback: number): number {
-  return c.averageTicket && c.averageTicket > 0 ? c.averageTicket : fallback;
+  return valueTicketOf(c, fallback);
 }
 
 /** This salon's measured effect for a type, blended with the default (20 sends of weight). */
@@ -586,7 +587,7 @@ export function draftOffers(input: PlannerInput): { drafts: Draft[]; skipped: Of
     // Past their own rhythm: slipping or lost, or overdue by 1.6× their usual gap or more.
     const stopped = (c: CustomerInsight) =>
       c.status === "slipping" || c.status === "lost" || (c.status === "overdue" && c.cycle != null && (c.daysSince ?? 0) >= c.cycle.days * 1.6);
-    const pool = reach.filter((c) => c.occasions >= 2 && stopped(c) && (c.daysSince ?? 0) <= 365);
+    const pool = reach.filter((c) => visitsKnown(c) >= 2 && stopped(c) && (c.daysSince ?? 0) <= 365);
     const dealSeekers = pool.filter((c) => c.segment === "deal_seeker").length;
     const goldLeft = pool.filter((c) => c.segment === "gold").length;
     const cands = pool

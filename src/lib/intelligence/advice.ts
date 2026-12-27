@@ -108,6 +108,24 @@ export function customerAdvice(c: CustomerInsight, plan: Pick<OfferPlan, "key" |
       action: null,
     };
   }
+  if (c.segment === "from_register") {
+    return {
+      tone: "wait",
+      headline: c.nextVisit ? `From your register. ${c.nextVisit.label}` : "From your register: nothing to do now",
+      headlineHi: "आपके रजिस्टर से: अगले बिल से इनका समय पता चलेगा",
+      lines: ["Accelio knows only their last visit so far, so it uses the usual gap for their service. Their next bill shows their own rhythm.", ...lines],
+      action: null,
+    };
+  }
+  if (c.segment === "first_bill") {
+    return {
+      tone: "wait",
+      headline: c.nextVisit ? `First bill on Accelio. ${c.nextVisit.label}` : "First bill on Accelio: nothing to do now",
+      headlineHi: "Accelio पर पहला बिल: पुराने customer भी हो सकते हैं",
+      lines: ["They may be an old customer of yours, so Accelio doesn't send them a new-customer offer. They get a normal reminder when they are due.", ...lines],
+      action: null,
+    };
+  }
   return {
     tone: "wait",
     headline: c.nextVisit ? `On their own rhythm. ${c.nextVisit.label}` : "On their own rhythm: nothing to do now",

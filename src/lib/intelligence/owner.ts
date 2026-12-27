@@ -10,7 +10,8 @@
 
 import { addDaysToDateKey, daysBetweenDateKeys, parseDateKey, type DateKey } from "@/lib/dates";
 import { returnCdf } from "./models";
-import type { CustomerInsight, Occasion } from "./engine";
+import { ticketOf, type CustomerInsight, type Occasion } from "./engine";
+import type { SalonHistory, Tenure } from "./history";
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const rupees = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
@@ -31,24 +32,56 @@ export interface DailyPoint {
   date: DateKey;
   sales: number;
   visits: number;
+  /** Customers Accelio knows were new that day (0 on warm-up days, where it can't tell). */
   newCustomers: number;
+  /**
+   * The salon's first weeks on Accelio: a first bill that day may be an old
+   * customer, so "new customers" is not known. Anything comparing new
+   * customers must leave these days out.
+   */
+  warmup?: boolean;
 }
 
-/** The last `days` complete days (oldest first), from every customer's visit days. */
-export function dailySeries(occasionsByCustomer: Map<string, Occasion[]>, today: DateKey, days = 120): DailyPoint[] {
-  const start = addDaysToDateKey(today, -days);
+/**
+ * The last `days` complete days (oldest first), from every customer's visit
+ * days. With `known.history` the series starts where the salon's real data
+ * starts: days from before it are not zero-sales days, they are days Accelio
+ * never saw, and averaging over them makes every week look like growth.
+ */
+export function dailySeries(
+  occasionsByCustomer: Map<string, Occasion[]>,
+  today: DateKey,
+  days = 120,
+  known?: { history?: SalonHistory; tenures?: Map<string, Tenure> }
+): DailyPoint[] {
+  const history = known?.history;
+  if (history && !history.observedFrom) return [];
+  const back = addDaysToDateKey(today, -days);
+  const start = history?.observedFrom && history.observedFrom > back ? history.observedFrom : back;
   const byDay = new Map<DateKey, DailyPoint>();
-  for (let d = start; d < today; d = addDaysToDateKey(d, 1)) byDay.set(d, { date: d, sales: 0, visits: 0, newCustomers: 0 });
-  for (const occs of occasionsByCustomer.values()) {
+  for (let d = start; d < today; d = addDaysToDateKey(d, 1)) {
+    const p: DailyPoint = { date: d, sales: 0, visits: 0, newCustomers: 0 };
+    if (history?.warmupUntil && d < history.warmupUntil) p.warmup = true;
+    byDay.set(d, p);
+  }
+  for (const [id, occs] of occasionsByCustomer) {
+    const isNew = known?.tenures ? known.tenures.get(id) === "new" : true;
     occs.forEach((o, i) => {
+      // A register date is a last visit, not a day's trade.
+      if (o.imported) return;
       const p = byDay.get(o.date);
       if (!p) return;
       p.sales += o.amount;
       p.visits++;
-      if (i === 0) p.newCustomers++;
+      if (i === 0 && isNew && !p.warmup) p.newCustomers++;
     });
   }
   return Array.from(byDay.values());
+}
+
+/** True when "new customers" is known on every one of these days. */
+export function newKnown(points: DailyPoint[]): boolean {
+  return points.length > 0 && !points.some((p) => p.warmup);
 }
 
 /* ------------------------- Weekly health score --------------------------- */
@@ -105,13 +138,17 @@ export function weeklyHealth({ daily, retentionScore, monthlyAtRisk, serviceChan
   const visitsUsual = usual((p) => p.visits);
   const newNow = sum(week, (p) => p.newCustomers);
   const newUsual = usual((p) => p.newCustomers);
+  // In the salon's first weeks a first bill is usually an old customer: "new customers" isn't known yet.
+  const newIsKnown = newKnown(week) && newKnown(prior);
 
   const monthlySales = salesUsual * 4.3;
   const riskShare = monthlySales > 0 ? monthlyAtRisk / monthlySales : 0;
   const parts: HealthPart[] = [
     { label: "Sales vs usual", score: changeScore(pct(salesNow, salesUsual)), detail: `${rupees(salesNow)} this week, usually ${rupees(salesUsual)}` },
     { label: "Visits vs usual", score: changeScore(pct(visitsNow, visitsUsual)), detail: `${visitsNow} visits, usually ${Math.round(visitsUsual)}` },
-    { label: "New customers", score: changeScore(pct(newNow, newUsual)), detail: `${newNow} new, usually ${Math.round(newUsual)}` },
+    newIsKnown
+      ? { label: "New customers", score: changeScore(pct(newNow, newUsual)), detail: `${newNow} new, usually ${Math.round(newUsual)}` }
+      : { label: "New customers", score: 60, detail: "Not counted yet: in your first weeks on Accelio most first bills are your old customers" },
     {
       label: "Regulars still coming",
       score: retentionScore == null ? 60 : Math.round(Math.max(0, Math.min(100, (retentionScore - 0.4) * 200))),
@@ -134,7 +171,7 @@ export function weeklyHealth({ daily, retentionScore, monthlyAtRisk, serviceChan
   };
   add("Sales", salesNow, salesUsual, true, 500);
   add("Visits", visitsNow, visitsUsual, false, 3);
-  add("New customers", newNow, newUsual, false, 2);
+  if (newIsKnown) add("New customers", newNow, newUsual, false, 2);
   for (const p of week) {
     const wd = weekdayOf(p.date);
     const same = prior.filter((q) => weekdayOf(q.date) === wd).map((q) => q.sales);
@@ -179,7 +216,7 @@ export interface Forecast {
  * weekday, shaped by how busy each weekday usually is.
  */
 export function forecast(input: {
-  customers: Pick<CustomerInsight, "occasions" | "daysSince" | "cycle" | "stillWithUs" | "averageTicket" | "status">[];
+  customers: Pick<CustomerInsight, "occasions" | "daysSince" | "cycle" | "stillWithUs" | "averageTicket" | "status" | "valueTicket">[];
   daily: DailyPoint[];
   today: DateKey;
   days?: number;
@@ -193,7 +230,7 @@ export function forecast(input: {
     if (c.occasions === 0 || !c.cycle || c.daysSince == null || c.status === "lost") continue;
     const base = 1 - returnCdf(c.daysSince, c.cycle);
     if (base <= 1e-6) continue;
-    const ticket = c.averageTicket ?? 0;
+    const ticket = ticketOf(c);
     for (let d = 0; d < horizon; d++) {
       const p = (c.stillWithUs * (returnCdf(c.daysSince + d + 1, c.cycle) - returnCdf(c.daysSince + d, c.cycle))) / base;
       expected[d] += p;
@@ -203,18 +240,37 @@ export function forecast(input: {
   // New customers and weekday shape from the last 8 weeks.
   const recent = input.daily.slice(-56);
   const newByWd = new Array(7).fill(0);
+  const newCountByWd = new Array(7).fill(0);
   const visitsByWd = new Array(7).fill(0);
+  const salesByWd = new Array(7).fill(0);
   const countByWd = new Array(7).fill(0);
   const newTicket: number[] = [];
   for (const p of recent) {
     const wd = weekdayOf(p.date);
-    newByWd[wd] += p.newCustomers;
+    // New customers are only known on days after the salon's first weeks.
+    if (!p.warmup) {
+      newByWd[wd] += p.newCustomers;
+      newCountByWd[wd]++;
+    }
     visitsByWd[wd] += p.visits;
+    salesByWd[wd] += p.sales;
     countByWd[wd]++;
     if (p.visits > 0) newTicket.push(p.sales / p.visits);
   }
-  const avgVisits = visitsByWd.reduce((a, b) => a + b, 0) / Math.max(1, countByWd.reduce((a, b) => a + b, 0));
+  const seenDays = countByWd.reduce((a, b) => a + b, 0);
+  const avgVisits = visitsByWd.reduce((a, b) => a + b, 0) / Math.max(1, seenDays);
+  const avgSales = salesByWd.reduce((a, b) => a + b, 0) / Math.max(1, seenDays);
+  const knownNewDays = newCountByWd.reduce((a, b) => a + b, 0);
+  const avgNew = knownNewDays ? newByWd.reduce((a, b) => a + b, 0) / knownNewDays : 0;
   const ticketNew = median(newTicket) ?? 0;
+  // How far to trust "who is due" over "what your days usually look like".
+  // In a salon's first weeks Accelio hasn't met most regulars yet, so the
+  // customer-by-customer sum is short; the days it has seen are the honest
+  // guide. It takes over as the customer base becomes known (about 45 days
+  // after the warm-up). With no days seen at all (register only), the
+  // customer sum is all there is.
+  const settledDays = input.daily.filter((p) => !p.warmup).length;
+  const rhythmWeight = input.daily.length === 0 ? 1 : Math.max(0, Math.min(1, settledDays / 45));
   const days: ForecastDay[] = [];
   for (let d = 0; d < horizon; d++) {
     const date = addDaysToDateKey(input.today, d);
@@ -222,9 +278,14 @@ export function forecast(input: {
     const shape = avgVisits > 0 && countByWd[wd] ? visitsByWd[wd] / countByWd[wd] / avgVisits : 1;
     // Customers come back on busy days: shift the rhythm-based number toward the weekday pattern.
     const returning = expected[d] * (0.5 + 0.5 * shape);
-    const fresh = countByWd[wd] ? newByWd[wd] / countByWd[wd] : 0;
-    const customers = returning + fresh;
-    const sales = expectedSales[d] * (0.5 + 0.5 * shape) + fresh * ticketNew;
+    const fresh = newCountByWd[wd] >= 2 ? newByWd[wd] / newCountByWd[wd] : avgNew;
+    const byRhythm = returning + fresh;
+    const byRhythmSales = expectedSales[d] * (0.5 + 0.5 * shape) + fresh * ticketNew;
+    // The usual number for this weekday (the plain daily average until each weekday has been seen twice).
+    const byPattern = countByWd[wd] >= 2 ? visitsByWd[wd] / countByWd[wd] : avgVisits;
+    const byPatternSales = countByWd[wd] >= 2 ? salesByWd[wd] / countByWd[wd] : avgSales;
+    const customers = rhythmWeight * byRhythm + (1 - rhythmWeight) * byPattern;
+    const sales = rhythmWeight * byRhythmSales + (1 - rhythmWeight) * byPatternSales;
     days.push({
       date,
       weekday: WEEKDAYS[wd],
@@ -256,7 +317,8 @@ export interface ServiceTrend {
   prior90: number;
   /** (last90 − prior90) / prior90 */
   change: number | null;
-  trend: "growing" | "fading" | "steady" | "new";
+  /** too_early: the salon doesn't have two stretches of bills to compare yet. */
+  trend: "growing" | "fading" | "steady" | "new" | "too_early";
   /** Of customers whose first visit included it (60+ days ago), share who ever came back. */
   bringsBack: number | null;
   firstTimers: number;
@@ -272,9 +334,21 @@ export interface ServiceLine {
   amount: number | null;
 }
 
-export function serviceTrends(lines: ServiceLine[], firstVisitKeys: Map<string, { date: DateKey; keys: string[]; returned: boolean }>, today: DateKey): ServiceTrend[] {
+/** Days of bills needed before the last 90 days can be compared with the time before. */
+export const TREND_MIN_PRIOR_DAYS = 28;
+
+export function serviceTrends(
+  lines: ServiceLine[],
+  firstVisitKeys: Map<string, { date: DateKey; keys: string[]; returned: boolean }>,
+  today: DateKey,
+  history?: Pick<SalonHistory, "observedFrom">
+): ServiceTrend[] {
   const since90 = addDaysToDateKey(today, -90);
-  const since180 = addDaysToDateKey(today, -180);
+  const back180 = addDaysToDateKey(today, -180);
+  // The "before" stretch can't start earlier than the salon's real data: a service isn't new just because the salon is.
+  const since180 = history?.observedFrom && history.observedFrom > back180 ? history.observedFrom : back180;
+  const priorDays = since180 < since90 ? daysBetweenDateKeys(since180, since90) : 0;
+  const comparable = !history || priorDays >= TREND_MIN_PRIOR_DAYS;
   const byKey = new Map<string, ServiceLine[]>();
   for (const l of lines) {
     if (l.key === "general") continue;
@@ -285,10 +359,12 @@ export function serviceTrends(lines: ServiceLine[], firstVisitKeys: Map<string, 
   const out: ServiceTrend[] = [];
   for (const [key, list] of byKey) {
     const last90 = new Set(list.filter((l) => l.date >= since90 && l.date < today).map((l) => `${l.customerId}|${l.date}`)).size;
-    const prior90 = new Set(list.filter((l) => l.date >= since180 && l.date < since90).map((l) => `${l.customerId}|${l.date}`)).size;
-    if (last90 + prior90 < 10) continue;
-    const change = prior90 > 0 ? (last90 - prior90) / prior90 : null;
-    const trend: ServiceTrend["trend"] = prior90 === 0 ? "new" : change! >= 0.2 ? "growing" : change! <= -0.2 ? "fading" : "steady";
+    const priorSeen = new Set(list.filter((l) => l.date >= since180 && l.date < since90).map((l) => `${l.customerId}|${l.date}`)).size;
+    if (last90 + priorSeen < 10) continue;
+    // A shorter "before" stretch is scaled up to 90 days so the two compare like for like.
+    const prior90 = comparable && priorDays > 0 && priorDays < 90 ? Math.round((priorSeen * 90) / priorDays) : priorSeen;
+    const change = comparable && prior90 > 0 ? (last90 - prior90) / prior90 : null;
+    const trend: ServiceTrend["trend"] = !comparable ? "too_early" : prior90 === 0 ? "new" : change! >= 0.2 ? "growing" : change! <= -0.2 ? "fading" : "steady";
 
     let firstTimers = 0;
     let backs = 0;

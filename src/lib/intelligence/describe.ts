@@ -3,7 +3,7 @@
  * "Usually every 31 days · due in 4 days · 92% still yours". Pure.
  */
 
-import { WEEKDAY_NAMES, type CustomerInsight, type ServiceInsight } from "./engine";
+import { WEEKDAY_NAMES, ticketBasisText, type CustomerInsight, type ServiceInsight } from "./engine";
 import { STATUS_LABELS, type Cycle, type ReturnStatus } from "./models";
 import { SEGMENT_LABELS, shortDate } from "./signals";
 import { insightConfidence } from "./cache";
@@ -97,13 +97,18 @@ export function describeRhythm(insight: CustomerInsight): RhythmSummary {
   }
   const anchor = insight.focus?.cycle ? { daysSince: insight.focus.daysSince, days: insight.focus.cycle.days } : { daysSince: insight.daysSince, days: insight.cycle.days };
   const ticket = insight.averageTicket;
+  const estimate = !ticket && insight.valueTicket ? insight.valueTicket : null;
   return {
     every: `Usually every ${insight.cycle.days} days`,
     due: insight.occasions >= 1 ? dueText(anchor.daysSince, anchor.days) : null,
     stillYoursPct: Math.round(insight.stillWithUs * 100),
     status: insight.status,
     statusLabel: insight.status ? STATUS_LABELS[insight.status] : null,
-    value: ticket ? `${rupees(ticket)} a visit · about ${rupees(insight.expectedYearValue)} a year` : null,
+    value: ticket
+      ? `${rupees(ticket)} a visit · about ${rupees(insight.expectedYearValue)} a year`
+      : estimate
+        ? `About ${rupees(estimate)} a visit (${ticketBasisText(insight.ticketBasis)}) · about ${rupees(insight.expectedYearValue)} a year`
+        : null,
     usualDay: insight.usualWeekday !== null ? `Usually comes on ${WEEKDAY_NAMES[insight.usualWeekday]}s` : null,
     confidence: insight.cycle.confidence,
     services: insight.services.filter((s) => s.key !== "general").slice(0, 6).map(line),
