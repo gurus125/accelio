@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Brain, CalendarClock, Clock, Gift, IndianRupee, Megaphone, Phone, Scale, Target, TrendingUp, Users } from "lucide-react";
+import { ArrowRight, Brain, CalendarClock, Clock, Gift, IndianRupee, Megaphone, Phone, Scale, Target, TrendingDown, TrendingUp, Users } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { formatINR } from "@/lib/utils";
@@ -14,6 +14,7 @@ const ICON: Record<BriefKind, React.ComponentType<{ className?: string }>> = {
   quiet_day: CalendarClock,
   grow: TrendingUp,
   data: Phone,
+  sales: TrendingDown,
 };
 const URGENCY: Record<BriefAction["urgency"], { label: string; variant: "danger" | "warning" | "muted" }> = {
   today: { label: "Today", variant: "danger" },

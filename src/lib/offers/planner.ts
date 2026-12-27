@@ -588,8 +588,9 @@ export function draftOffers(input: PlannerInput): { drafts: Draft[]; skipped: Of
       c.status === "slipping" || c.status === "lost" || (c.status === "overdue" && c.cycle != null && (c.daysSince ?? 0) >= c.cycle.days * 1.6);
     const pool = reach.filter((c) => c.occasions >= 2 && stopped(c) && (c.daysSince ?? 0) <= 365);
     const dealSeekers = pool.filter((c) => c.segment === "deal_seeker").length;
+    const goldLeft = pool.filter((c) => c.segment === "gold").length;
     const cands = pool
-      .filter((c) => c.segment !== "deal_seeker")
+      .filter((c) => c.segment !== "deal_seeker" && c.segment !== "gold")
       .map((c) => ({
         c,
         baseline: baselineWithin(c, 14),
@@ -617,7 +618,10 @@ export function draftOffers(input: PlannerInput): { drafts: Draft[]; skipped: Of
         "Slipping customers still answer a reminder; the longer you wait, the bigger the discount it takes.",
         ...(tf.evidence ? [tf.evidence] : []),
       ],
-      guardrails: dealSeekers ? [`${dealSeekers} "comes for offers" customers left out: more discounts only train them to wait for offers.`] : [],
+      guardrails: [
+        ...(dealSeekers ? [`${dealSeekers} "comes for offers" customers left out: more discounts only train them to wait for offers.`] : []),
+        ...(goldLeft ? [`${goldLeft} gold regular${goldLeft === 1 ? "" : "s"} left out: your best customers get a thank-you, not a discount.`] : []),
+      ],
     });
   }
 
@@ -671,7 +675,9 @@ export function draftOffers(input: PlannerInput): { drafts: Draft[]; skipped: Of
         const slot = (input.quietSlots ?? []).find((s) => s.weekday === slowest.weekday) ?? null;
         const tf = typeFactor("slow_day", input.pastResults, null);
         const daysToTarget = daysBetweenDateKeys(today, target);
-        const pool = reach.filter((c) => c.status === "due_soon" || c.status === "due" || c.status === "overdue" || (c.nextVisit && c.nextVisit.from <= addDaysToDateKey(target, 5)));
+        const pool = reach.filter(
+          (c) => c.segment !== "gold" && (c.status === "due_soon" || c.status === "due" || c.status === "overdue" || (c.nextVisit && c.nextVisit.from <= addDaysToDateKey(target, 5)))
+        );
         const cands = pool.map((c) => ({
           c,
           // Their visit would happen anyway in the window; the offer moves part of it and adds a little.
@@ -776,7 +782,7 @@ export function draftOffers(input: PlannerInput): { drafts: Draft[]; skipped: Of
         const s = c.services.find((x) => x.key === fading.key);
         return s && (s.status === "overdue" || s.status === "slipping") && c.status !== "lost" && !comingAnyway(c);
       });
-      const cands = pool.filter((c) => c.segment !== "deal_seeker").map((c) => {
+      const cands = pool.filter((c) => c.segment !== "deal_seeker" && c.segment !== "gold").map((c) => {
         const s = c.services.find((x) => x.key === fading.key)!;
         return { c, baseline: baselineWithin(c, 21) * 0.5, uplift: DEFAULT_TYPE_UPLIFT.revive_service * tf.factor, ticket: s.averageAmount ?? ticketOf(c, medianTicket) };
       });
@@ -824,7 +830,7 @@ export function draftOffers(input: PlannerInput): { drafts: Draft[]; skipped: Of
         // Active customers: lapsed ones are win-back's job, first-timers second-visit's.
         const active = (c: CustomerInsight) =>
           c.status === "early" || c.status === "due_soon" || c.status === "due" || (c.status === "overdue" && !(c.cycle && (c.daysSince ?? 0) >= c.cycle.days * 1.6));
-        const pool = reach.filter((c) => c.stillWithUs >= 0.3 && c.occasions >= 2 && active(c) && audienceOk(c) && !comingAnyway(c));
+        const pool = reach.filter((c) => c.segment !== "gold" && c.stillWithUs >= 0.3 && c.occasions >= 2 && active(c) && audienceOk(c) && !comingAnyway(c));
         const until = moment.endDate ?? moment.date;
         const days = Math.max(7, daysBetweenDateKeys(today, until));
         const cands = pool.map((c) => ({ c, baseline: baselineWithin(c, days), uplift: DEFAULT_TYPE_UPLIFT.festival * tf.factor, ticket: ticketOf(c, medianTicket) }));
