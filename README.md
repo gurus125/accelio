@@ -387,6 +387,7 @@ All numbers are aggregated in SQL (`period_summary`, `bill_hour_counts`, `staff_
 - **Eight kinds of offer:** win back regulars, second visit, fill a slow day, add-on, bring back a service, festival combo (priced from the price list), thank your best regulars (a gift, no discount) and prepaid packs.
 - **Honest ₹:** extra visits the offer causes × bill after discount, minus the discount given to people who'd have come anyway, minus message cost. The smallest discount within 5% of the best is picked; offers that don't pay are dropped. Each customer gets at most one offer at a time; deal-seekers, people coming anyway, customers without consent, messaged in the last 7 days or marked "don't remind" are left out.
 - **Prepare:** one tap re-plans on the server, keeps the salon's hold-back share aside (not messaged), records both groups (`smart_offers`, `smart_offer_members`) and creates a WhatsApp campaign the owner reviews before sending. Results (`smart_offer_results()`) compare offered vs kept aside, and feed the next plans.
+- **Honest results:** a finished offer is counted the same way it was planned: extra visits × what they paid, minus the discount that went to customers who'd have come anyway, minus the messages. It reads "Worked" only when the two groups are big enough to rule out chance (a likely range for the uplift, `upliftRange`) and it left money; otherwise "Promising, not proven" (e.g. 0 of 3 kept aside came back) or "Cost more than it earned: a smaller discount next time".
 - **Accelio's plan for this week** (`src/lib/intelligence/brain.ts`): the week's best moves across reminders, offers, staff whose regulars are drifting, price changes customers didn't accept, the monthly target and quiet days, ranked by ₹ × urgency × confidence. Full list on `/offers`, top 3 on Home.
 - **Website:** `/smart-offers` explains it, with a live example from a sample salon (`src/lib/offers/sample-salon.ts`) run through the real engine at build time.
 
@@ -408,6 +409,23 @@ Pure logic in `src/lib/intelligence/levers.ts` and `src/lib/intelligence/advice.
 | **Accelio's advice** | Customer page | What to do about this customer now and why: in this week's offer, no offer needed, call a drifting top customer yourself, due now, second visit, probably lost, can't WhatsApp yet |
 
 Accelio's plan for this week also uses them: sales down 10%+ becomes a move with its reasons and best fix; sales up and the biggest lever go under "Good to know" (owner only). Gold regulars are never put in a discount offer; drifting ones get the thank-you gift.
+
+## Right from day one (migration 0048)
+
+A salon's data doesn't start at its first customer. It starts the day the salon began billing in Accelio; before that there is, at most, a register import (one last-visit date per customer, no amounts). The engine now knows this (`src/lib/intelligence/history.ts`, tests: `scripts/day-one-tests.ts`).
+
+| What was wrong | What Accelio does now |
+|---|---|
+| Register customers have no bill amount, so each was worth ₹0: nobody was suggested for a reminder and "₹ at risk" read ₹0. The same happened to quick visits saved without an amount. | Every customer has a value: their own bills, else their register record (lifetime spend ÷ visits), what this service bills in the salon, the owner's price list, the salon's usual bill, then a standard price. The basis is kept (`ticketBasis`) and shown ("about ₹220 a visit, from your price list"). |
+| A customer's first bill in Accelio counted as their first visit. In the first weeks every old regular was "new", could get a "% off your second visit" offer and a "thanks for your first visit" message, and "new customers" counts were inflated for months. | Three kinds of customer (`tenure`): **existing** (in the register), **new** (first seen after the salon's first 45 days), **unknown** (first billed in those 45 days). Only *new* customers get new-customer nudges, offers and counts. Two honest groups: "From your register" and "First bill on Accelio". |
+| Day-by-day numbers averaged over the empty days before the salon started: a 3-week-old salon saw "sales up, biggest reason: new customers", a month a quarter of its real size, and a forecast a third too low. | The daily series starts at the salon's first real day (register dates are not a day's trade) and flags the warm-up days. Sales bridge, health score, what-if, growth ideas, weekday profile, service trends and new-customer cohorts wait until they have enough real days; the forecast goes by what the salon's days have looked like until Accelio knows the regulars. |
+| Nothing told a new owner why a card was empty. | **What Accelio knows so far** (Insights): what works today and the date each of the rest becomes ready. The dashboard shows a real "₹ you're losing" number from the register on day one. |
+
+Also: the register's visit count counts toward loyalty (12 visits on record is not a one-time visitor), opportunity cards show the register's visits and spend, the monthly report says "first bills on Accelio" in a salon's first weeks, and a "slowest day" needs four of each weekday and 10% less sales than a usual day.
+
+Migration `0048_day_one_groups.sql` lets hold-back records keep the two new group names; until it is applied the app saves them as "no group" (nothing breaks). No other schema change: imports are recognised by the note they already write.
+
+Not changed: the monthly WhatsApp report's template text still says "new customers" in a salon's first month (the approved template can't be reworded); the in-app report is correct.
 
 ## Roles and the department menu (migration 0046)
 
