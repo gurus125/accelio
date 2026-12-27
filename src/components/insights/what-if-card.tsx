@@ -35,8 +35,8 @@ export function WhatIfCard({ base }: { base: SimBase }) {
           <Calculator className="h-4 w-4 text-brand-600" /> What if…
         </CardTitle>
         <p className="text-sm text-muted-foreground">
-          Your usual month now: {formatINR(base.monthlySales)} from {base.monthlyVisits} visits at {formatINR(base.averageBill)} each, {base.monthlyNew} new
-          customers.
+          Your usual month now: {formatINR(base.monthlySales)} from {base.monthlyVisits} visits at {formatINR(base.averageBill)} each
+          {base.monthlyNew != null ? `, ${base.monthlyNew} new customers` : ""}.
         </p>
       </CardHeader>
       <CardContent className="space-y-4">

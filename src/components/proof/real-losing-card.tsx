@@ -4,7 +4,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { DAYS_FOR_REAL_NUMBER, type RealNumber } from "@/lib/proof/real-number";
 import { formatINR } from "@/lib/utils";
 
-/** Dashboard: the example until 2 weeks of bills, then "From your own bills: …". */
+/** Dashboard: the example until 2 weeks of bills (or a register import), then "From your own bills: …". */
 export function RealLosingCard({ data }: { data: RealNumber }) {
   return (
     <Card className="border-rose-200 bg-rose-50/60">
@@ -13,8 +13,10 @@ export function RealLosingCard({ data }: { data: RealNumber }) {
         {data.ready ? (
           <div>
             <p className="font-semibold text-rose-800">
-              From your own bills: {data.overdueRegulars} regular{data.overdueRegulars === 1 ? " is" : "s are"} overdue, about {formatINR(data.monthlyAtRisk)} a month
-              (estimated).
+              {data.basis === "register" ? "From your register" : "From your own bills"}: {data.overdueRegulars}{" "}
+              {data.basis === "register" ? "customer" : "regular"}
+              {data.overdueRegulars === 1 ? " is" : "s are"} overdue, about {formatINR(data.monthlyAtRisk)} a month (estimated
+              {data.basis === "register" ? " from last-visit dates and your prices" : ""}).
             </p>
             <p className="mt-0.5 text-rose-800/80">
               <Link href="/insights" className="font-medium underline">

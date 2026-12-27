@@ -36,6 +36,8 @@ import { toPlannerServices } from "@/lib/offers/queries";
 import { growthLevers, newCustomerKeeping, salesBridge, simBase, valueConcentration } from "@/lib/intelligence/levers";
 import { ConcentrationCard, GrowthLeversCard, KeepingCard, SalesBridgeCard } from "@/components/insights/big-picture-cards";
 import { WhatIfCard } from "@/components/insights/what-if-card";
+import { MaturityCard } from "@/components/insights/maturity-card";
+import { salonMaturity } from "@/lib/intelligence/business";
 
 export const dynamic = "force-dynamic";
 
@@ -131,6 +133,7 @@ export default async function InsightsPage() {
           <EmptyState />
         ) : (
           <>
+            <MaturityCard maturity={salonMaturity(insight, today)} />
             <UnusualAlertsCard alerts={alerts} />
             <MoneyLeaksCard leaks={leaks} />
             <TargetCard pace={pace} />

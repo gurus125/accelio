@@ -8,7 +8,7 @@ import { businessDateKeyFast } from "@/lib/dates";
 import { formatINR } from "@/lib/utils";
 import { T } from "@/components/i18n/screen-language";
 
-const SEGMENT_ORDER: CustomerSegment[] = ["gold", "regular", "new", "big_occasional", "deal_seeker", "slipping", "one_time", "lost"];
+const SEGMENT_ORDER: CustomerSegment[] = ["gold", "regular", "new", "first_bill", "from_register", "big_occasional", "deal_seeker", "slipping", "one_time", "lost"];
 
 /** Insights: customer groups, early warnings, first-timers and staff loyalty. */
 export function SignalsCards({ insight, timeZone }: { insight: BusinessInsight; timeZone: string }) {

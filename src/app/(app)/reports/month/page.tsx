@@ -109,8 +109,8 @@ export default async function MonthlyReportPage(props: { searchParams: Promise<{
               <Stat label="Customers" value={String(report.customers.value)}>
                 <Delta c={report.customers} />
               </Stat>
-              <Stat label="New customers" value={String(report.newCustomers.value)}>
-                <Delta c={report.newCustomers} />
+              <Stat label={report.newIncludesOld ? "First bills on Accelio" : "New customers"} value={String(report.newCustomers.value)}>
+                {report.newIncludesOld ? <span className="text-xs text-muted-foreground">mostly your old customers</span> : <Delta c={report.newCustomers} />}
               </Stat>
               <Stat label="Average bill" value={formatINR(report.averageBill.value)}>
                 <Delta c={report.averageBill} money />

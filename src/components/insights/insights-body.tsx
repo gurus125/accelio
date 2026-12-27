@@ -308,7 +308,8 @@ function Pulse({ insight }: { insight: BusinessInsight }) {
           </div>
         ))}
         <p className="text-xs text-muted-foreground">
-          Last 30 days: {p.newCustomers30} new and {p.returningCustomers30} returning customers.
+          Last 30 days: {p.newCustomers30} new and {p.returningCustomers30} returning customers
+          {p.firstBills30 ? `, and ${p.firstBills30} billed on Accelio for the first time (in your first weeks most of these are old customers)` : ""}.
         </p>
       </CardContent>
     </Card>

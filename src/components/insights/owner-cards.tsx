@@ -150,6 +150,7 @@ export function ServiceInsightsCard({ trends }: { trends: ServiceTrend[] }) {
     fading: { text: "Fading", variant: "danger" },
     steady: { text: "Steady", variant: "muted" },
     new: { text: "New", variant: "default" },
+    too_early: { text: "Learning", variant: "muted" },
   };
   const backs = trends.filter((t) => t.bringsBack != null).sort((a, b) => (b.bringsBack ?? 0) - (a.bringsBack ?? 0));
   const prices = trends.filter((t) => t.priceChange);
