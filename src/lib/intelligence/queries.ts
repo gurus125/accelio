@@ -518,7 +518,8 @@ export async function getBusinessInsight(
   const now = options.now ?? new Date();
   const remindLimit = options.remindLimit ?? 20;
   const snapshot = await loadTodaySnapshot(supabase, business, now);
-  if (!snapshot || !snapshot.summary || !("pulse" in snapshot.summary)) {
+  // No answers stored today, or answers from before Accelio tracked where a salon's data starts: run afresh (once).
+  if (!snapshot || !snapshot.summary || !("pulse" in snapshot.summary) || !snapshot.summary.salon?.history) {
     return refreshInsightCache(business, { supabase, now, remindLimit });
   }
 

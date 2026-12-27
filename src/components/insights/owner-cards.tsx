@@ -88,7 +88,18 @@ export function ForecastCard({ forecast }: { forecast: Forecast }) {
           ))}
         </ul>
         <Why>
-          <p>Each customer&apos;s chance of coming on each day, from their own rhythm and how likely they are still yours, plus your usual new customers for that weekday.</p>
+          {forecast.basis === "pattern" ? (
+            <p>
+              In your first weeks Accelio hasn&apos;t met most of your regulars yet, so this goes by what your days have looked like so far: the usual number
+              for each weekday. It switches to each customer&apos;s own rhythm as it gets to know them.
+            </p>
+          ) : (
+            <p>
+              Each customer&apos;s chance of coming on each day, from their own rhythm and how likely they are still yours, plus your usual new customers for
+              that weekday.
+              {forecast.basis === "blend" ? " While Accelio is still getting to know your regulars, this is mixed with what your days usually look like." : ""}
+            </p>
+          )}
           {forecast.perStaff != null && <p>Staff needed assumes one person handles about {forecast.perStaff} customers a day, as on your normal days.</p>}
           <p>A forecast, not a promise: festivals, weather and walk-ins change it.</p>
         </Why>

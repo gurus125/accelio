@@ -391,6 +391,10 @@ export function staffInsights(visits: IntelVisit[], insights: CustomerInsight[],
 
 /* ----------------------------- Weekdays -------------------------------- */
 
+export const MIN_WEEKS_FOR_SLOW_DAYS = 4;
+/** A slow day sells at least this much less than the salon's average open day. */
+export const SLOW_DAY_MIN_GAP = 0.1;
+
 export function weekdayProfile(
   occasionsByCustomer: Map<string, Occasion[]>,
   ctx: IntelContext,
@@ -428,9 +432,18 @@ export function weekdayProfile(
     averageSales: counts[wd] ? sales[wd] / counts[wd] : 0,
     averageVisits: counts[wd] ? visits[wd] / counts[wd] : 0,
   }));
-  const enoughData = counts.every((c) => c >= 3);
+  // Four of each weekday before naming a slow one: three is still chance.
+  const enoughData = counts.every((c) => c >= MIN_WEEKS_FOR_SLOW_DAYS);
   const open = weekdays.filter((w) => w.averageVisits > 0);
-  const slowDays = enoughData && open.length >= 4 ? [...open].sort((a, b) => a.averageSales - b.averageSales).slice(0, 2) : [];
+  const openAverage = open.length ? open.reduce((a, w) => a + w.averageSales, 0) / open.length : 0;
+  // A slow day is one clearly below the salon's usual day, not just the lowest of seven equal days.
+  const slowDays =
+    enoughData && open.length >= 4
+      ? [...open]
+          .filter((w) => w.averageSales <= openAverage * (1 - SLOW_DAY_MIN_GAP))
+          .sort((a, b) => a.averageSales - b.averageSales)
+          .slice(0, 2)
+      : [];
   return { weekdays, slowDays };
 }
 

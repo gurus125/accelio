@@ -207,6 +207,12 @@ export interface Forecast {
   next30: { customers: number; sales: number };
   /** Customers one staff member usually handles in a day (from your busy days). */
   perStaff: number | null;
+  /**
+   * How it was worked out. rhythm: each customer's own chance of coming.
+   * pattern: what the salon's days have looked like so far (its first
+   * weeks, when Accelio hasn't met most regulars). blend: part of each.
+   */
+  basis?: "rhythm" | "pattern" | "blend";
 }
 
 /**
@@ -296,7 +302,8 @@ export function forecast(input: {
   }
   const total = (n: number) => days.slice(0, n).reduce((a, d) => ({ customers: a.customers + d.customers, sales: a.sales + d.sales }), { customers: 0, sales: 0 });
   const r = (x: { customers: number; sales: number }) => ({ customers: Math.round(x.customers), sales: Math.round(x.sales) });
-  return { days, next7: r(total(Math.min(7, horizon))), next30: r(total(horizon)), perStaff: input.perStaff ?? null };
+  const basis: Forecast["basis"] = rhythmWeight >= 0.999 ? "rhythm" : rhythmWeight <= 0.001 ? "pattern" : "blend";
+  return { days, next7: r(total(Math.min(7, horizon))), next30: r(total(horizon)), perStaff: input.perStaff ?? null, basis };
 }
 
 /** Visits one staff member handles on a normal day: median over days with 2+ staff working. */

@@ -99,7 +99,8 @@ export function describeRhythm(insight: CustomerInsight): RhythmSummary {
   const ticket = insight.averageTicket;
   const estimate = !ticket && insight.valueTicket ? insight.valueTicket : null;
   return {
-    every: `Usually every ${insight.cycle.days} days`,
+    // One visit seen: this is the usual gap for their service, not yet their own rhythm.
+    every: insight.occasions >= 2 ? `Usually every ${insight.cycle.days} days` : `About every ${insight.cycle.days} days (the usual gap for their service)`,
     due: insight.occasions >= 1 ? dueText(anchor.daysSince, anchor.days) : null,
     stillYoursPct: Math.round(insight.stillWithUs * 100),
     status: insight.status,

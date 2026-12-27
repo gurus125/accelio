@@ -10,7 +10,19 @@ export function RealLosingCard({ data }: { data: RealNumber }) {
     <Card className="border-rose-200 bg-rose-50/60">
       <CardContent className="flex items-start gap-3 p-4 text-sm">
         <TrendingDown className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
-        {data.ready ? (
+        {data.ready && data.overdueRegulars === 0 ? (
+          <div>
+            <p className="font-semibold text-rose-800">
+              {data.basis === "register" ? "From your register" : "From your own bills"}: no known regular is overdue right now.
+            </p>
+            <p className="mt-0.5 text-rose-800/80">
+              Accelio shows who is late, and what they are worth, as customers come due.{" "}
+              <Link href="/insights" className="font-medium underline">
+                See Insights
+              </Link>
+            </p>
+          </div>
+        ) : data.ready ? (
           <div>
             <p className="font-semibold text-rose-800">
               {data.basis === "register" ? "From your register" : "From your own bills"}: {data.overdueRegulars}{" "}

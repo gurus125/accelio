@@ -11,7 +11,8 @@
  *
  * Run with `npm test`.
  */
-import { analyzeBusiness, salonMaturity, seenOccasions } from "@/lib/intelligence/business";
+import { analyzeBusiness, salonMaturity, seenOccasions, weekdayProfile } from "@/lib/intelligence/business";
+import { describeRhythm } from "@/lib/intelligence/describe";
 import {
   STANDARD_TICKET,
   analyzeCustomer,
@@ -39,6 +40,7 @@ import { realNumber } from "@/lib/proof/real-number";
 import { monthlyReport, type PeriodSummary } from "@/lib/intelligence/monthly";
 import { IMPORTED_VISIT_NOTE, buildImportedEvents, isImportedVisit, parseImportSummary } from "@/lib/import/events";
 import { draftOffers } from "@/lib/offers/planner";
+import { opportunityFromInsight } from "@/lib/opportunities/calculate";
 import { addDaysToDateKey, type DateKey } from "@/lib/dates";
 
 let passed = 0;
@@ -284,6 +286,7 @@ const occ = (date: DateKey, extra: Partial<Occasion> = {}): Occasion => ({ date,
   eq(simBase(b.daily, null, b.customers), null, "A: no what-if yet");
   const f = forecast({ customers: b.customers, daily: b.daily, today: TODAY });
   ok(f.next7.customers > 5 && f.next7.sales > 1000, `A: the forecast comes from the register's rhythms (${f.next7.customers} customers, ₹${f.next7.sales})`);
+  eq(f.basis, "rhythm", "A: …and says so (no days seen to go by)");
   const real = realNumber(b.daily, b.customers);
   eq([real.ready, real.basis], [true, "register"], "A: the dashboard shows a real number from the register on day one");
   ok(real.overdueRegulars > 0 && real.monthlyAtRisk > 0, "A: with late customers and ₹");
@@ -327,6 +330,8 @@ function threeWeeks() {
   const f = forecast({ customers: b.customers, daily: b.daily, today: TODAY });
   ok(f.next7.customers >= 33 && f.next7.customers <= 37, `B: forecast ${f.next7.customers} customers next week (truth 35; it said 23 before)`);
   ok(f.next7.sales >= 6600 && f.next7.sales <= 7400, `B: forecast ₹${f.next7.sales} (truth ₹7,000; it said ₹4,602 before)`);
+  eq(f.basis, "pattern", "B: the forecast goes by what the days have looked like, and says so");
+  eq(b.slowDays.length, 0, "B: no 'slowest day' named from 3 weeks of equal days");
   ok(b.serviceTrends.every((t) => t.trend === "too_early"), "B: a service isn't 'new' because the salon is");
   eq(b.salon.firstReturn, null, "B: nothing claimed about new customers");
   const levers = growthLevers({ today: TODAY, customers: b.customers, daily: b.daily, pairs: b.pairs, trends: b.serviceTrends, prices: new Map(), busy: null, measuredUplift: null, firstReturnRate: null });
@@ -400,6 +405,7 @@ function threeWeeks() {
   ok(health.score != null && /\d+ new, usually \d+/.test(health.parts.find((p) => p.label === "New customers")?.detail ?? ""), "C: the health score counts new customers");
   const sim = simBase(b.daily, rate, b.customers)!;
   ok(sim.monthlyNew != null && sim.monthlyNew >= 25 && sim.monthlyNew <= 35, `C: about 30 new customers a month (${sim.monthlyNew})`);
+  eq(forecast({ customers: b.customers, daily: b.daily, today: TODAY }).basis, "rhythm", "C: by now the forecast is each customer's own rhythm");
   const m = salonMaturity(b, TODAY)!;
   ok(m.capabilities.filter((c) => c.ready).length >= 6, `C: most things are ready (${m.capabilities.filter((c) => c.ready).map((c) => c.key).join(",")})`);
   eq(m.capabilities.find((c) => c.key === "trends")?.ready, true, "C: service trends are ready at 130 days");
@@ -516,6 +522,21 @@ function threeWeeks() {
   ok(visitsKnown(lostRegular) >= 3, "a lost customer with 9 register visits counts as a regular for the win-back ladder");
 }
 
+/* ----------------------- "First visit: say thanks" ---------------------- */
+{
+  const settled: SalonHistory = { observedFrom: day(200), observedDays: 200, warmupUntil: addDaysToDateKey(day(200), WARMUP_DAYS), importedCustomers: 1 };
+  const warm: SalonHistory = { observedFrom: day(20), observedDays: 20, warmupUntil: addDaysToDateKey(day(20), WARMUP_DAYS), importedCustomers: 0 };
+  const learned = new Map();
+  const fresh = analyzeCustomer({ customer: cust("t1"), visits: [bill("t1", 3)], ctx: { ...ctx, history: settled }, learned });
+  const fromRegister = analyzeCustomer({ customer: cust("t2"), visits: [imported("t2", 3)], ctx: { ...ctx, history: settled }, learned });
+  const firstWeeks = analyzeCustomer({ customer: cust("t3"), visits: [bill("t3", 3)], ctx: { ...ctx, history: warm }, learned });
+  const regularInRegister = analyzeCustomer({ customer: cust("t4", { register: { visits: 20, spend: null } }), visits: [bill("t4", 3)], ctx: { ...ctx, history: settled }, learned });
+  eq(opportunityFromInsight(fresh)?.type, "follow_up", "a customer known to be new, 3 days after their visit: say thanks");
+  eq(opportunityFromInsight(fromRegister)?.type ?? null, null, "a register customer is not thanked for a 'first visit' (the follow-up automation used to message them)");
+  eq(opportunityFromInsight(firstWeeks)?.type ?? null, null, "nor is an old regular billed here for the first time");
+  eq(opportunityFromInsight(regularInRegister)?.type ?? null, null, "nor someone with 20 visits in the register and one bill");
+}
+
 /* --------------------------------- Offers -------------------------------- */
 {
   const settled: SalonHistory = { observedFrom: day(200), observedDays: 200, warmupUntil: addDaysToDateKey(day(200), WARMUP_DAYS), importedCustomers: 40 };
@@ -585,12 +606,50 @@ function threeWeeks() {
   eq(d12.capabilities.find((c) => c.key === "busy_hours")?.readyOn, addDaysToDateKey(day(11), 28), "busy hours: ready 28 days after the first bill");
   eq(d12.capabilities.find((c) => c.key === "what_if")?.readyOn, addDaysToDateKey(day(11), 30), "what-if: 30 days");
   eq(d12.capabilities.find((c) => c.key === "trends")?.readyOn, addDaysToDateKey(day(11), 118), "service trends: 118 days");
-  ok(d12.headline.includes("Day 12") && d12.headline.includes("Next:"), `headline names the day and what's next (${d12.headline})`);
+  ok(d12.headline.includes("Day 12") && d12.headline.includes("Next: busy hours"), `headline names the day and the nearest thing to unlock (${d12.headline})`);
   ok(/[\u0900-\u097F]/.test(d12.headlineHi), "Hindi headline");
   ok(d12.capabilities.find((c) => c.key === "rhythm")!.detail.includes("2 of 20"), "rhythm: 2 of 20 customers seen twice");
   const full = maturity({ today: TODAY, history: { observedFrom: day(300), observedDays: 300, warmupUntil: day(255), importedCustomers: 0 }, customersWithVisits: 500, repeatCustomers: 300, firstReturnMeasured: true, upliftMeasured: true });
   eq([full.percent, full.complete], [100, true], "an established salon: everything ready (the card hides)");
   eq(salonMaturity({ customers: [], salon: { salaryLift: 1, firstReturn: null, goldValue: null, bigTicket: null, inactiveStaff: [], staffLastSeen: {}, lastOpenDay: null }, upliftMeasured: false }, TODAY), null, "answers stored before this change: no card");
+}
+
+/* ------------------------------- Slow days ------------------------------- */
+{
+  // 5 weeks; `sales(weekday)` per visit day.
+  const weeks = (n: number, sales: (wd: number) => number): Map<string, Occasion[]> => {
+    const map = new Map<string, Occasion[]>();
+    for (let ago = n * 7; ago >= 1; ago--) {
+      const date = day(ago);
+      const wd = new Date(`${date}T12:00:00Z`).getUTCDay();
+      map.set(`d${ago}`, [occ(date, { amount: sales(wd) })]);
+    }
+    return map;
+  };
+  eq(weekdayProfile(weeks(5, () => 1000), ctx).slowDays.length, 0, "seven equal days: no slow day is named");
+  const tuesday = weekdayProfile(weeks(5, (wd) => (wd === 2 ? 500 : 1000)), ctx).slowDays;
+  eq(tuesday.map((d) => d.name), ["Tuesday"], "a day at half the usual sales is the slow day (and only that one)");
+  eq(weekdayProfile(weeks(3, (wd) => (wd === 2 ? 500 : 1000)), ctx).slowDays.length, 0, "three weeks are too few to name a slow day");
+  eq(weekdayProfile(weeks(5, (wd) => (wd === 2 ? 950 : 1000)), ctx).slowDays.length, 0, "5% below the rest is not a slow day");
+  // A stray entry from long before the salon really started must not thin out the averages.
+  const withStray = weeks(5, (wd) => (wd === 2 ? 500 : 1000));
+  withStray.set("stray", [occ(day(80), { amount: 1000 })]);
+  const fair = weekdayProfile(withStray, ctx, 12, { observedFrom: day(35) });
+  eq(Math.round(fair.weekdays[3].averageSales), 1000, "with the real start known, a normal weekday averages ₹1,000 (not diluted by empty weeks)");
+  ok(Math.round(weekdayProfile(withStray, ctx).weekdays[3].averageSales) < 600, "…where without it the stray entry halves every average");
+}
+
+/* ----------------------------- Customer wording -------------------------- */
+{
+  const settled: SalonHistory = { observedFrom: day(200), observedDays: 200, warmupUntil: addDaysToDateKey(day(200), WARMUP_DAYS), importedCustomers: 1 };
+  const one = describeRhythm(analyzeCustomer({ customer: cust("w1"), visits: [imported("w1", 20)], ctx: { ...ctx, history: settled, prices: { haircut: 220 } }, learned: new Map() }));
+  ok(one.every?.includes("the usual gap for their service") ?? false, `one visit: the gap is the usual one, not 'their rhythm' (${one.every})`);
+  ok(one.value?.startsWith("About ₹220 a visit (from your price list)") ?? false, `one register visit: the value says it is an estimate (${one.value})`);
+  eq(one.segment?.label, "From your register", "and the group is 'From your register'");
+  eq(one.secondVisit, null, "no second-visit line");
+  const two = describeRhythm(analyzeCustomer({ customer: cust("w2"), visits: [bill("w2", 40, 260), bill("w2", 12, 260)], ctx: { ...ctx, history: settled }, learned: new Map() }));
+  ok(two.every?.startsWith("Usually every") ?? false, "two visits: 'Usually every N days'");
+  ok(two.value?.startsWith("₹260 a visit") ?? false, "their own bills: no 'about', no 'estimated'");
 }
 
 /* ------------------------------ Import markers --------------------------- */

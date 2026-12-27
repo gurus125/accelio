@@ -175,7 +175,7 @@ export function maturity(input: MaturityInput): Maturity {
     detail:
       input.repeatCustomers >= 20
         ? `Learned from ${input.repeatCustomers} customers who have come 2+ times.`
-        : `${input.repeatCustomers} of 20 customers seen twice so far. Until then Accelio uses the usual gap for each service (haircut about 4 weeks).`,
+        : `${input.repeatCustomers} of 20 customers seen twice so far. Until then Accelio uses the usual gap for each service.`,
     readyOn: null,
   });
   caps.push({
@@ -236,7 +236,8 @@ export function maturity(input: MaturityInput): Maturity {
   const ready = caps.filter((c) => c.ready).length;
   const percent = Math.round((ready / caps.length) * 100);
   const complete = ready === caps.length;
-  const next = caps.find((c) => !c.ready && c.readyOn) ?? null;
+  // What unlocks next: the nearest date.
+  const next = caps.filter((c) => !c.ready && c.readyOn).sort((a, b) => ((a.readyOn as DateKey) < (b.readyOn as DateKey) ? -1 : 1))[0] ?? null;
   const day = from ? days + 1 : 0;
   const headline = complete
     ? "Accelio knows your salon well."
@@ -248,7 +249,9 @@ export function maturity(input: MaturityInput): Maturity {
   const headlineHi = complete
     ? "Accelio आपके सैलून को अच्छी तरह जानता है।"
     : !from
-      ? "Accelio आपके पहले बिल से सीखना शुरू करेगा।"
+      ? history.importedCustomers > 0
+        ? `आपका रजिस्टर आ गया (${history.importedCustomers} customers)। पहले बिल से Accelio आपकी बिक्री सीखना शुरू करेगा।`
+        : "Accelio आपके पहले बिल से सीखना शुरू करेगा।"
       : `Accelio के साथ दिन ${day}: ${caps.length} में से ${ready} तैयार।`;
   return { day, percent, capabilities: caps, headline, headlineHi, complete };
 }

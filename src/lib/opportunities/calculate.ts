@@ -7,7 +7,7 @@
  */
 
 import type { BusinessRow, CustomerEventRow, CustomerRow, ServiceBaselineRow } from "@/types/database";
-import { ticketOf, type CustomerInsight } from "@/lib/intelligence/engine";
+import { ticketOf, visitsKnown, type CustomerInsight } from "@/lib/intelligence/engine";
 import { insightFromRows } from "@/lib/intelligence/from-rows";
 import { normalizeServiceName } from "@/lib/intelligence/knowledge";
 import type { Opportunity, OpportunityConfidence, OpportunitySource, OpportunityType } from "./types";
@@ -47,8 +47,12 @@ function typeOf(insight: CustomerInsight): OpportunityType | null {
   }
   // The focus service can be due even when the overall rhythm isn't.
   if (insight.focus && (insight.focus.status === "due" || insight.focus.status === "overdue")) return "service_reminder";
+  // "First visit: say thanks" is only for customers Accelio knows are new: not someone
+  // from the register, and not an old regular billed here for the first time.
   if (
     insight.occasions === 1 &&
+    visitsKnown(insight) === 1 &&
+    (insight.tenure ?? "new") === "new" &&
     insight.daysSince != null &&
     insight.daysSince >= FOLLOW_UP_WINDOW.from &&
     insight.daysSince <= FOLLOW_UP_WINDOW.to

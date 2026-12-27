@@ -10,7 +10,10 @@ import type { Maturity } from "@/lib/intelligence/history";
 export function MaturityCard({ maturity }: { maturity: Maturity | null }) {
   if (!maturity || maturity.complete) return null;
   const ready = maturity.capabilities.filter((c) => c.ready);
-  const waiting = maturity.capabilities.filter((c) => !c.ready);
+  // Waiting items as a small timeline: nearest date first, then the ones that depend on activity, not on time.
+  const waiting = maturity.capabilities
+    .filter((c) => !c.ready)
+    .sort((a, b) => (a.readyOn ?? "9999") .localeCompare(b.readyOn ?? "9999"));
   return (
     <Card className="border-brand-200 bg-brand-50/40">
       <CardHeader className="pb-2">
@@ -31,11 +34,9 @@ export function MaturityCard({ maturity }: { maturity: Maturity | null }) {
             <li key={c.key} className="flex items-start gap-2">
               {c.ready ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success-600" /> : <Clock className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />}
               <span>
-                <span className={c.ready ? "font-medium" : "font-medium text-muted-foreground"}>
-                  {c.title}{" "}
-                  <span className="text-xs font-normal text-muted-foreground" lang="hi">
-                    / {c.titleHi}
-                  </span>
+                <span className="block font-medium">{c.title}</span>
+                <span className="block text-xs text-muted-foreground" lang="hi">
+                  {c.titleHi}
                 </span>
                 <span className="block text-muted-foreground">{c.detail}</span>
               </span>
