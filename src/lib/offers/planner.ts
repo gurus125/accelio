@@ -1158,31 +1158,122 @@ export interface OfferResultSummary {
   heldRate: number | null;
   /** offeredRate − heldRate, once both sides are big enough. */
   uplift: number | null;
+  /** The lowest the uplift is likely to be (80% range). Above 0: the offer itself brought people. */
+  upliftLow: number | null;
+  /** The groups are big enough to rule out chance. */
+  sure: boolean;
   extraVisits: number | null;
+  /** ₹ from the extra visits (what those customers paid). */
   extraSales: number | null;
-  verdict: "worked" | "no_effect" | "too_early" | "too_few";
+  /** ₹ of discount that went to customers who would have come anyway (estimated). */
+  discountToAnyway: number | null;
+  /** ₹ spent on the messages. */
+  messageCost: number | null;
+  /** What the offer left the salon: extra sales − that discount − messages. */
+  net: number | null;
+  /**
+   * worked: brought people and left money · cost_more: brought people but
+   * the discount and messages cost more · unclear: looks good, could be
+   * chance · no_effect · too_early: still running · too_few: can't measure.
+   */
+  verdict: "worked" | "cost_more" | "unclear" | "no_effect" | "too_early" | "too_few";
   text: string;
 }
 
-/** Offered vs held back, for one launched offer. */
-export function summarizeOfferResult(r: { offered: number; offeredReturned: number; heldBack: number; heldReturned: number; offeredSales: number; ended: boolean }): OfferResultSummary {
+/**
+ * The range the true difference between two return rates is likely in
+ * (80%: 9 in 10 that it is above `low`). Each group gets one extra
+ * "came back" and one extra "didn't" first, which keeps tiny groups from
+ * looking certain: 0 of 3 kept aside is not proof of 0%.
+ */
+export function upliftRange(offeredReturned: number, offered: number, heldReturned: number, heldBack: number): { low: number; high: number } {
+  const p1 = (offeredReturned + 1) / (offered + 2);
+  const p2 = (heldReturned + 1) / (heldBack + 2);
+  const se = Math.sqrt((p1 * (1 - p1)) / (offered + 2) + (p2 * (1 - p2)) / (heldBack + 2));
+  const z = 1.2816;
+  return { low: p1 - p2 - z * se, high: p1 - p2 + z * se };
+}
+
+const inr0 = (n: number) => `₹${round(Math.max(0, n)).toLocaleString("en-IN")}`;
+
+/**
+ * Offered vs held back, for one launched offer. Counted the same way the
+ * plan was: extra visits × what they paid, minus the discount that went to
+ * customers who would have come anyway, minus the messages. A result is
+ * only called "worked" when the two groups are big enough to rule out
+ * chance and it left money.
+ */
+export function summarizeOfferResult(r: {
+  offered: number;
+  offeredReturned: number;
+  heldBack: number;
+  heldReturned: number;
+  /** What the offered customers who came back paid in total (after the discount). */
+  offeredSales: number;
+  ended: boolean;
+  /** The offer's discount, 0-90. Without it the discount cost isn't counted. */
+  discountPercent?: number;
+  /** ₹ per message. Default: the marketing rate with GST. */
+  messageCost?: number;
+}): OfferResultSummary {
   const offeredRate = r.offered ? r.offeredReturned / r.offered : null;
   const heldRate = r.heldBack ? r.heldReturned / r.heldBack : null;
   const base = { offered: r.offered, offeredReturned: r.offeredReturned, heldBack: r.heldBack, heldReturned: r.heldReturned, offeredRate, heldRate };
+  const none = { uplift: null, upliftLow: null, sure: false, extraVisits: null, extraSales: null, discountToAnyway: null, messageCost: null, net: null };
   if (r.offered < 10 || r.heldBack < 3) {
-    return { ...base, uplift: null, extraVisits: null, extraSales: null, verdict: "too_few", text: `${r.offeredReturned} of ${r.offered} came back. Too few kept aside to measure the offer itself.` };
+    return { ...base, ...none, verdict: "too_few", text: `${r.offeredReturned} of ${r.offered} came back. Too few kept aside to measure the offer itself.` };
   }
   const uplift = (offeredRate ?? 0) - (heldRate ?? 0);
+  const range = upliftRange(r.offeredReturned, r.offered, r.heldReturned, r.heldBack);
+  const sure = range.low > 0;
   const extraVisits = Math.max(0, uplift * r.offered);
   const perVisit = r.offeredReturned ? r.offeredSales / r.offeredReturned : 0;
   const extraSales = round(extraVisits * perVisit);
+  // Customers who would have come anyway, and used the discount: that part of the discount bought nothing.
+  const pct = clamp(r.discountPercent ?? 0, 0, 90) / 100;
+  const anywayVisits = Math.min(r.offeredReturned, (heldRate ?? 0) * r.offered);
+  const discountToAnyway = round(pct > 0 ? anywayVisits * ANYWAY_REDEEM_SHARE * perVisit * (pct / (1 - pct)) : 0);
+  const messageCost = round(r.offered * (r.messageCost ?? DEFAULT_MESSAGE_COST));
+  const net = extraSales - discountToAnyway - messageCost;
+  const rates = `${Math.round((offeredRate ?? 0) * 100)}% came back vs ${Math.round((heldRate ?? 0) * 100)}% kept aside`;
+  const costs = `${discountToAnyway > 0 ? `${inr0(discountToAnyway)} of discount to customers who'd have come anyway and ` : ""}${inr0(messageCost)} of messages`;
+  const numbers = { uplift, upliftLow: range.low, sure, extraVisits, extraSales, discountToAnyway, messageCost, net };
   if (!r.ended) {
-    return { ...base, uplift, extraVisits, extraSales, verdict: "too_early", text: `So far ${Math.round((offeredRate ?? 0) * 100)}% came back vs ${Math.round((heldRate ?? 0) * 100)}% of those kept aside. Still running.` };
+    return { ...base, ...numbers, verdict: "too_early", text: `So far ${rates}. Still running.` };
+  }
+  if (uplift >= 0.03 && sure) {
+    if (net > 0) {
+      return {
+        ...base,
+        ...numbers,
+        verdict: "worked",
+        text: `Worked: ${rates}, about ${Math.round(extraVisits)} extra visits and ₹${extraSales.toLocaleString("en-IN")} (estimated). After ${costs}, about ${inr0(net)} kept.`,
+      };
+    }
+    return {
+      ...base,
+      ...numbers,
+      verdict: "cost_more",
+      text: `Brought people, but cost more than it earned: ${rates}, about ${Math.round(extraVisits)} extra visits and ₹${extraSales.toLocaleString("en-IN")}, against ${costs}. A smaller discount next time.`,
+    };
   }
   if (uplift >= 0.03) {
-    return { ...base, uplift, extraVisits, extraSales, verdict: "worked", text: `Worked: ${Math.round((offeredRate ?? 0) * 100)}% came back vs ${Math.round((heldRate ?? 0) * 100)}% kept aside, about ${Math.round(extraVisits)} extra visits and ₹${extraSales.toLocaleString("en-IN")} (estimated).` };
+    return {
+      ...base,
+      ...numbers,
+      verdict: "unclear",
+      text: `Promising, not proven: ${rates} (${r.heldReturned} of ${r.heldBack}). The groups are too small to rule out chance, so Accelio counts this as weak evidence.`,
+    };
   }
-  return { ...base, uplift, extraVisits: 0, extraSales: 0, verdict: "no_effect", text: `No clear effect: ${Math.round((offeredRate ?? 0) * 100)}% came back vs ${Math.round((heldRate ?? 0) * 100)}% kept aside. Accelio will suggest this kind of offer less.` };
+  return {
+    ...base,
+    ...numbers,
+    extraVisits: 0,
+    extraSales: 0,
+    net: -discountToAnyway - messageCost,
+    verdict: "no_effect",
+    text: `No clear effect: ${rates}. Accelio will suggest this kind of offer less.`,
+  };
 }
 
 /** Deterministic hold-back pick for one offer (same answer every time). */

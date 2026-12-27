@@ -16,6 +16,7 @@ import {
   priceAdvice,
   reachable,
   summarizeOfferResult,
+  upliftRange,
   typeFactor,
   withPercent,
   MIN_CUSTOMERS_FOR_OFFERS,
@@ -277,6 +278,35 @@ ok(result.skipped.every((s) => s.reason.length > 10), "every dropped idea says w
   eq(summarizeOfferResult({ offered: 80, offeredReturned: 12, heldBack: 20, heldReturned: 3, offeredSales: 3000, ended: true }).verdict, "no_effect", "same as held back → no effect");
   eq(summarizeOfferResult({ offered: 5, offeredReturned: 2, heldBack: 1, heldReturned: 0, offeredSales: 500, ended: true }).verdict, "too_few", "tiny offer → too few to judge");
   eq(summarizeOfferResult({ offered: 80, offeredReturned: 20, heldBack: 20, heldReturned: 2, offeredSales: 5000, ended: false }).verdict, "too_early", "still running → too early");
+
+  // The ₹ of a result is counted the way the plan was: after the discount that went to people coming anyway, and the messages.
+  const net = summarizeOfferResult({ offered: 80, offeredReturned: 30, heldBack: 20, heldReturned: 3, offeredSales: 9000, ended: true, discountPercent: 20, messageCost: 1 });
+  eq(net.extraSales, 5400, "18 extra visits × ₹300 paid");
+  eq(net.discountToAnyway, 720, "12 would have come anyway; 8 in 10 used the 20% (₹75 each on a ₹300 bill)");
+  eq(net.messageCost, 80, "80 messages at ₹1");
+  eq(net.net, 4600, "kept = 5,400 − 720 − 80");
+  ok(net.sure && (net.upliftLow ?? 0) > 0, "big enough groups: sure");
+  ok(net.text.includes("₹4,600 kept") && net.text.includes("₹720 of discount"), `the text shows what was kept (${net.text})`);
+  eq(worked.discountToAnyway, 0, "no discount given: no discount cost counted");
+
+  // 12 of 40 came back vs 0 of 3 kept aside: it used to say "Worked". Three people prove nothing.
+  const thin = summarizeOfferResult({ offered: 40, offeredReturned: 12, heldBack: 3, heldReturned: 0, offeredSales: 3600, ended: true, discountPercent: 15 });
+  eq(thin.verdict, "unclear", "0 of 3 kept aside is not proof: promising, not proven");
+  ok(!thin.sure && (thin.upliftLow ?? 0) <= 0, "the likely range still includes no effect");
+  ok(thin.text.includes("0 of 3") && thin.text.includes("weak evidence"), `and the text says why (${thin.text})`);
+
+  // A big discount to people who were coming anyway can cost more than the extra visits bring.
+  const leak = summarizeOfferResult({ offered: 200, offeredReturned: 120, heldBack: 100, heldReturned: 50, offeredSales: 24000, ended: true, discountPercent: 40 });
+  eq(leak.verdict, "cost_more", "60% vs 50%, at 40% off: brought people but cost more");
+  ok((leak.net ?? 0) < 0 && (leak.discountToAnyway ?? 0) > (leak.extraSales ?? 0), `the discount to people coming anyway (₹${leak.discountToAnyway}) is more than the extra sales (₹${leak.extraSales})`);
+  ok(leak.text.includes("smaller discount"), "and it says what to do");
+  const cheap = summarizeOfferResult({ offered: 200, offeredReturned: 120, heldBack: 100, heldReturned: 50, offeredSales: 24000, ended: true, discountPercent: 10 });
+  eq(cheap.verdict, "worked", "the same result at 10% off left money");
+
+  const r = upliftRange(30, 80, 3, 20);
+  ok(r.low > 0 && r.high < 0.4 && r.low < 0.225 && r.high > 0.225, "the range sits around the measured 22.5 points");
+  ok(upliftRange(12, 40, 0, 3).low < 0, "a tiny kept-aside group gives a wide range");
+  ok(upliftRange(300, 1000, 150, 1000).low > 0.1, "big groups give a tight one");
 }
 
 {

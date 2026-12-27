@@ -133,6 +133,7 @@ export async function listPreparedOffers(business: BusinessRow, supabase: Supaba
               heldReturned: res.held_returned,
               offeredSales: Number(res.offered_sales),
               ended: (r.valid_to as DateKey) < addDaysToDateKey(today, -1),
+              discountPercent: Number(r.discount_percent) || 0,
             })
           : null,
     };

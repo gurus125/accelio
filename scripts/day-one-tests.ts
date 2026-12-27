@@ -535,6 +535,13 @@ function threeWeeks() {
   eq(opportunityFromInsight(fromRegister)?.type ?? null, null, "a register customer is not thanked for a 'first visit' (the follow-up automation used to message them)");
   eq(opportunityFromInsight(firstWeeks)?.type ?? null, null, "nor is an old regular billed here for the first time");
   eq(opportunityFromInsight(regularInRegister)?.type ?? null, null, "nor someone with 20 visits in the register and one bill");
+  const bigSpender = analyzeCustomer({ customer: cust("t5", { register: { visits: 30, spend: 60000 } }), visits: [imported("t5", 75, "Hair colour")], ctx: { ...ctx, history: settled }, learned });
+  const o = opportunityFromInsight(bigSpender)!;
+  eq([o.visitCount, o.totalSpent], [30, 60000], "an opportunity shows what the register knows: 30 visits, ₹60,000 (not '1 visit, ₹0')");
+  ok((bigSpender.status === "due" || bigSpender.status === "overdue") && o.type === "service_reminder", `30 visits on record, 75 days after a colour: due for it, not written off (${bigSpender.status})`);
+  const gone = opportunityFromInsight(analyzeCustomer({ customer: cust("t6", { register: { visits: 30, spend: 60000 } }), visits: [imported("t6", 260, "Hair colour")], ctx: { ...ctx, history: settled }, learned }));
+  eq(gone?.type, "high_value_inactive", "the same customer 260 days on: a big spender gone quiet");
+  eq(bigSpender.totalSpent, 0, "while Accelio's own bills for them are still ₹0");
 }
 
 /* --------------------------------- Offers -------------------------------- */

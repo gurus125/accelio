@@ -194,6 +194,8 @@ export interface CustomerInsight {
   tenure?: Tenure;
   /** Visits known in total: seen by Accelio plus the count in the register. */
   knownVisits?: number;
+  /** Lifetime spend the register recorded before Accelio (not part of totalSpent, which is Accelio's own bills). */
+  registerSpend?: number;
 }
 
 /** ₹ a visit to use for money figures (their own bills, else Accelio's estimate). */
@@ -201,6 +203,11 @@ export function ticketOf(c: Pick<CustomerInsight, "averageTicket" | "valueTicket
   if (c.valueTicket != null && c.valueTicket > 0) return c.valueTicket;
   if (c.averageTicket != null && c.averageTicket > 0) return c.averageTicket;
   return fallback;
+}
+
+/** Everything they are known to have spent: Accelio's bills plus the register's lifetime figure. */
+export function lifetimeSpent(c: Pick<CustomerInsight, "totalSpent" | "registerSpend">): number {
+  return c.totalSpent + (c.registerSpend ?? 0);
 }
 
 /** Visits to judge loyalty by: what Accelio saw, or the register's count if larger. */
@@ -791,6 +798,7 @@ export function analyzeCustomerWithOccasions({ customer, visits, ctx, learned }:
     tenure,
   };
   if (knownVisits > occasions.length) insight.knownVisits = knownVisits;
+  if (register?.spend && register.spend > 0) insight.registerSpend = register.spend;
   return { insight, occasions };
 }
 

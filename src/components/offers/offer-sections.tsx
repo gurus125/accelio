@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BarChart3, CheckCircle2, CircleSlash, Hourglass, Lightbulb, Microscope, Scale } from "lucide-react";
+import { BarChart3, CheckCircle2, CircleSlash, HelpCircle, Hourglass, Lightbulb, Microscope, Scale, TrendingDown } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { formatINR } from "@/lib/utils";
@@ -44,6 +44,8 @@ export function StudyStrip({ study }: { study: OfferPlanResult["study"] }) {
 
 const VERDICT: Record<string, { label: string; variant: "success" | "muted" | "warning"; Icon: React.ComponentType<{ className?: string }> }> = {
   worked: { label: "Worked", variant: "success", Icon: CheckCircle2 },
+  cost_more: { label: "Cost more than it earned", variant: "warning", Icon: TrendingDown },
+  unclear: { label: "Promising, not proven", variant: "muted", Icon: HelpCircle },
   no_effect: { label: "No clear effect", variant: "warning", Icon: CircleSlash },
   too_early: { label: "Running", variant: "muted", Icon: Hourglass },
   too_few: { label: "Too few to judge", variant: "muted", Icon: Hourglass },
@@ -58,7 +60,10 @@ export function PastOffers({ prepared }: { prepared: PreparedOffer[] }) {
         <CardTitle className="flex items-center gap-2 text-base">
           <BarChart3 className="h-4 w-4 text-brand-600" /> Your offers and what they really did
         </CardTitle>
-        <p className="text-sm text-muted-foreground">Each offer is compared with customers kept aside, so you see what the offer itself brought. Accelio learns from every result.</p>
+        <p className="text-sm text-muted-foreground">
+          Each offer is compared with customers kept aside, so you see what the offer itself brought, after the discount and the messages. Accelio only says
+          &quot;worked&quot; when the groups are big enough to rule out chance, and it learns from every result.
+        </p>
       </CardHeader>
       <CardContent className="space-y-2">
         {prepared.map((p) => {
