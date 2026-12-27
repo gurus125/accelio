@@ -282,6 +282,19 @@ export function monthName(month: string, language: "en" | "hi" | "hinglish" | "b
 }
 
 /** The "Reminders: …" part of the monthly WhatsApp. */
+/**
+ * Added to the monthly WhatsApp report in a salon's first weeks. The approved
+ * template says "{{n}} new customers" and can't be reworded, so the note
+ * rides on the free-text part that follows it (no full stop at the end: the
+ * template supplies it).
+ */
+export function firstWeeksNote(language: "en" | "hi" | "hinglish" | "bn"): string {
+  if (language === "hi") return "। ध्यान दें: शुरुआती हफ़्तों में ज़्यादातर 'नए' ग्राहक आपके पुराने ग्राहक हैं, जिनका Accelio में पहला बिल बना";
+  if (language === "bn") return "। মনে রাখুন: প্রথম কয়েক সপ্তাহে বেশিরভাগ 'নতুন' গ্রাহক আপনার পুরনো গ্রাহক, যাদের Accelio-তে প্রথম বিল হয়েছে";
+  if (language === "hinglish") return ". Dhyan dein: shuruaati hafton mein zyadatar 'naye' customers aapke purane customers hain, jinka Accelio mein pehla bill bana";
+  return ". Note: in your first weeks most of the 'new' customers are your old customers, billed in Accelio for the first time";
+}
+
 export function recoveredText(amount: number | null, confidence: "none" | "low" | "ok", language: "en" | "hi" | "hinglish" | "bn"): string {
   const money = amount != null ? `₹${Math.round(amount).toLocaleString("en-IN")}` : null;
   if (money == null || confidence === "none") {

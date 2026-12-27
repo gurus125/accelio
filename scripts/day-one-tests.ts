@@ -40,7 +40,7 @@ import { growthLevers, newCustomerKeeping, salesBridge, simBase } from "@/lib/in
 import { pickReminders } from "@/lib/intelligence/reminders";
 import { customerAdvice } from "@/lib/intelligence/advice";
 import { realNumber } from "@/lib/proof/real-number";
-import { monthlyReport, type PeriodSummary } from "@/lib/intelligence/monthly";
+import { firstWeeksNote, monthlyReport, recoveredText, type PeriodSummary } from "@/lib/intelligence/monthly";
 import { IMPORTED_VISIT_NOTE, buildImportedEvents, isImportedVisit, parseImportSummary } from "@/lib/import/events";
 import { draftOffers } from "@/lib/offers/planner";
 import { opportunityFromInsight } from "@/lib/opportunities/calculate";
@@ -816,6 +816,24 @@ function threeWeeks() {
   eq([rep("2026-11").newIncludesOld, rep("2026-12").newIncludesOld], [true, true], "the months after bills started again");
   eq(rep("2025-08").newCustomers.pct, null, "August isn't compared with July's inflated count");
   eq(rep("2025-09").newCustomers.pct, 0, "September compares with August as usual");
+}
+
+/* The monthly WhatsApp report: its template says "new customers" and can't be reworded, so a note follows. */
+{
+  const bodies: Record<"en" | "hi" | "hinglish" | "bn", string> = {
+    en: "Hi {{1}}, {{2}} at {{3}} in short: ₹{{4}} in sales and {{5}} new customers. Reminders: {{6}}. See the full monthly report in Accelio.",
+    hi: "नमस्ते {{1}}, {{2}} का {{3}} का हिसाब: ₹{{4}} की बिक्री और {{5}} नए ग्राहक। रिमाइंडर: {{6}}। पूरी मासिक रिपोर्ट Accelio में देखें।",
+    hinglish: "Hi {{1}}, {{2}} ka {{3}} ka hisaab: ₹{{4}} ki sale aur {{5}} naye customers. Reminders: {{6}}. Poori monthly report Accelio mein dekhiye.",
+    bn: "নমস্কার {{1}}, {{2}}-এর {{3}} মাসের হিসাব: ₹{{4}} বিক্রি আর {{5}} জন নতুন গ্রাহক। রিমাইন্ডার: {{6}}। পুরো মাসিক রিপোর্ট Accelio-তে দেখুন।",
+  };
+  for (const lang of ["en", "hi", "hinglish", "bn"] as const) {
+    const value = `${recoveredText(null, "none", lang)}${firstWeeksNote(lang)}`;
+    ok(value.length <= 300 && !/[\r\n\t]/.test(value) && !/ {2,}/.test(value), `${lang}: the note fits a WhatsApp template value (${value.length} characters)`);
+    const text = bodies[lang].replace("{{6}}", value);
+    ok(!/[.।]\s*[.।]/.test(text), `${lang}: reads as sentences, no doubled full stop`);
+  }
+  ok(/[\u0900-\u097F]/.test(firstWeeksNote("hi")) && /[\u0980-\u09FF]/.test(firstWeeksNote("bn")), "Hindi and Bengali notes are in their own script");
+  ok(firstWeeksNote("en").includes("old customers") && firstWeeksNote("hinglish").includes("purane customers"), "and say most 'new' customers are old ones");
 }
 
 /* "A regular" counts the register's visits everywhere. */
