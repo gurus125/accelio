@@ -293,19 +293,38 @@ function ticketOf(c: CustomerInsight, fallback: number): number {
   return valueTicketOf(c, fallback);
 }
 
-/** This salon's measured effect for a type, blended with the default (20 sends of weight). */
+/**
+ * How much a salon's own result counts against the default, as a number of
+ * customers. A comparison is only as good as its smaller group: 100 offered
+ * against 5 kept aside tells you little, so it is counted as about 24, not
+ * 100. (For the usual 80/20 split this equals the number offered.)
+ */
+export function evidenceWeight(offered: number, heldBack: number): number {
+  if (offered <= 0 || heldBack <= 0) return 0;
+  return 5 / (1 / offered + 1 / heldBack);
+}
+
+/** This salon's measured effect for a type, blended with the default (20 customers of weight). */
 export function typeFactor(type: OfferType, past: PastOfferResult[], measuredUplift: number | null): { factor: number; measured: boolean; evidence: string | null } {
   const runs = past.filter((p) => p.type === type && p.offered >= 1 && p.heldBack >= 1);
   const offered = sum(runs.map((r) => r.offered));
   const held = sum(runs.map((r) => r.heldBack));
   const def = DEFAULT_TYPE_UPLIFT[type];
   if (offered >= 20 && held >= 5) {
-    const measured = sum(runs.map((r) => r.offeredReturned)) / offered - sum(runs.map((r) => r.heldReturned)) / held;
-    const blended = (offered * measured + 20 * def) / (offered + 20);
+    const offeredReturned = sum(runs.map((r) => r.offeredReturned));
+    const heldReturned = sum(runs.map((r) => r.heldReturned));
+    const measured = offeredReturned / offered - heldReturned / held;
+    const weight = evidenceWeight(offered, held);
+    const blended = (weight * measured + 20 * def) / (weight + 20);
+    // "Measured" (a tighter ₹ range, higher confidence) only when the groups are big enough to rule out chance, either way.
+    const range = upliftRange(offeredReturned, offered, heldReturned, held);
+    const settled = range.low > 0 || range.high - range.low <= 0.3;
     return {
       factor: clamp(blended / def, 0.3, 2.5),
-      measured: true,
-      evidence: `Your last ${runs.length === 1 ? "offer" : `${runs.length} offers`} of this kind: ${Math.round((sum(runs.map((r) => r.offeredReturned)) / offered) * 100)}% came back vs ${Math.round((sum(runs.map((r) => r.heldReturned)) / held) * 100)}% of those held back.`,
+      measured: settled,
+      evidence:
+        `Your last ${runs.length === 1 ? "offer" : `${runs.length} offers`} of this kind: ${Math.round((offeredReturned / offered) * 100)}% came back vs ${Math.round((heldReturned / held) * 100)}% of those held back` +
+        (settled ? "." : ` (only ${held} kept aside, so Accelio gives this little weight).`),
     };
   }
   if (measuredUplift != null && (type === "win_back" || type === "second_visit" || type === "revive_service")) {
@@ -1165,7 +1184,11 @@ export interface OfferResultSummary {
   extraVisits: number | null;
   /** ₹ from the extra visits (what those customers paid). */
   extraSales: number | null;
-  /** ₹ of discount that went to customers who would have come anyway (estimated). */
+  /**
+   * What the offer gave away for nothing (estimated), counted the way the
+   * plan counted it for this kind of offer: a discount to customers who'd
+   * have come anyway, gifts, or free sessions. An add-on offer has none.
+   */
   discountToAnyway: number | null;
   /** ₹ spent on the messages. */
   messageCost: number | null;
@@ -1197,6 +1220,26 @@ export function upliftRange(offeredReturned: number, offered: number, heldReturn
 const inr0 = (n: number) => `₹${round(Math.max(0, n)).toLocaleString("en-IN")}`;
 
 /**
+ * What "the discount cost" of a finished offer is, per kind of offer, the
+ * same way expect() models it when planning:
+ *  - a % off the bill: the discount used by customers who'd have come anyway;
+ *  - an add-on offer: nothing (nobody was buying the add-on anyway);
+ *  - a combo: the plan's cost per customer coming anyway (some switch to the combo);
+ *  - a gift: the plan's cost per customer who came;
+ *  - a pack: the plan's cost per extra taker (their free session).
+ */
+const RESULT_COST: Record<OfferType, { kind: "bill_percent" | "none" | "per_anyway" | "per_returned" | "per_extra"; label: string }> = {
+  win_back: { kind: "bill_percent", label: "discount to customers who'd have come anyway" },
+  second_visit: { kind: "bill_percent", label: "discount to customers who'd have come anyway" },
+  slow_day: { kind: "bill_percent", label: "discount to customers who'd have come anyway" },
+  revive_service: { kind: "bill_percent", label: "discount to customers who'd have come anyway" },
+  cross_sell: { kind: "none", label: "discount" },
+  festival: { kind: "per_anyway", label: "combo discount to customers who'd have come anyway" },
+  gold_thanks: { kind: "per_returned", label: "gifts" },
+  prepaid_pack: { kind: "per_extra", label: "free sessions" },
+};
+
+/**
  * Offered vs held back, for one launched offer. Counted the same way the
  * plan was: extra visits × what they paid, minus the discount that went to
  * customers who would have come anyway, minus the messages. A result is
@@ -1215,6 +1258,10 @@ export function summarizeOfferResult(r: {
   discountPercent?: number;
   /** ₹ per message. Default: the marketing rate with GST. */
   messageCost?: number;
+  /** The kind of offer: decides what "the discount cost" means. Default: a % off the whole bill. */
+  offerType?: OfferType;
+  /** What the plan expected when the offer was prepared (its own cost model, reused for the result). */
+  planned?: Partial<Pick<OfferExpectation, "comingAnyway" | "extraVisits" | "discountCost">> | null;
 }): OfferResultSummary {
   const offeredRate = r.offered ? r.offeredReturned / r.offered : null;
   const heldRate = r.heldBack ? r.heldReturned / r.heldBack : null;
@@ -1229,14 +1276,28 @@ export function summarizeOfferResult(r: {
   const extraVisits = Math.max(0, uplift * r.offered);
   const perVisit = r.offeredReturned ? r.offeredSales / r.offeredReturned : 0;
   const extraSales = round(extraVisits * perVisit);
-  // Customers who would have come anyway, and used the discount: that part of the discount bought nothing.
+  // What the offer gave away for nothing, counted the way the plan counted it for this kind of offer.
   const pct = clamp(r.discountPercent ?? 0, 0, 90) / 100;
   const anywayVisits = Math.min(r.offeredReturned, (heldRate ?? 0) * r.offered);
-  const discountToAnyway = round(pct > 0 ? anywayVisits * ANYWAY_REDEEM_SHARE * perVisit * (pct / (1 - pct)) : 0);
+  const cost = RESULT_COST[r.offerType ?? "win_back"];
+  const plan = r.planned ?? null;
+  const share = (part: number | undefined, of: number | undefined) => (part != null && of != null && of > 0 && part > 0 ? part / of : 0);
+  let given = 0;
+  if (cost.kind === "bill_percent") {
+    // Customers who'd have come anyway and used the discount: what they paid is after it, so the discount was paid × % ÷ (1 − %).
+    given = pct > 0 ? anywayVisits * ANYWAY_REDEEM_SHARE * perVisit * (pct / (1 - pct)) : 0;
+  } else if (cost.kind === "per_anyway") {
+    given = anywayVisits * share(plan?.discountCost, plan?.comingAnyway);
+  } else if (cost.kind === "per_returned") {
+    given = r.offeredReturned * share(plan?.discountCost, (plan?.comingAnyway ?? 0) + (plan?.extraVisits ?? 0));
+  } else if (cost.kind === "per_extra") {
+    given = extraVisits * share(plan?.discountCost, plan?.extraVisits);
+  }
+  const discountToAnyway = round(given);
   const messageCost = round(r.offered * (r.messageCost ?? DEFAULT_MESSAGE_COST));
   const net = extraSales - discountToAnyway - messageCost;
   const rates = `${Math.round((offeredRate ?? 0) * 100)}% came back vs ${Math.round((heldRate ?? 0) * 100)}% kept aside`;
-  const costs = `${discountToAnyway > 0 ? `${inr0(discountToAnyway)} of discount to customers who'd have come anyway and ` : ""}${inr0(messageCost)} of messages`;
+  const costs = `${discountToAnyway > 0 ? `${inr0(discountToAnyway)} of ${cost.label} and ` : ""}${inr0(messageCost)} of messages`;
   const numbers = { uplift, upliftLow: range.low, sure, extraVisits, extraSales, discountToAnyway, messageCost, net };
   if (!r.ended) {
     return { ...base, ...numbers, verdict: "too_early", text: `So far ${rates}. Still running.` };
@@ -1254,7 +1315,7 @@ export function summarizeOfferResult(r: {
       ...base,
       ...numbers,
       verdict: "cost_more",
-      text: `Brought people, but cost more than it earned: ${rates}, about ${Math.round(extraVisits)} extra visits and ₹${extraSales.toLocaleString("en-IN")}, against ${costs}. A smaller discount next time.`,
+      text: `Brought people, but cost more than it earned: ${rates}, about ${Math.round(extraVisits)} extra visits and ₹${extraSales.toLocaleString("en-IN")}, against ${costs}. ${cost.kind === "bill_percent" ? "A smaller discount next time." : "Accelio will plan this kind of offer more carefully."}`,
     };
   }
   if (uplift >= 0.03) {
@@ -1262,7 +1323,7 @@ export function summarizeOfferResult(r: {
       ...base,
       ...numbers,
       verdict: "unclear",
-      text: `Promising, not proven: ${rates} (${r.heldReturned} of ${r.heldBack}). The groups are too small to rule out chance, so Accelio counts this as weak evidence.`,
+      text: `Promising, not proven: ${rates} (${r.heldReturned} of ${r.heldBack}). The groups are too small to rule out chance, so it counts for little when Accelio plans the next offer.`,
     };
   }
   return {

@@ -45,6 +45,7 @@ import { realNumber } from "@/lib/proof/real-number";
 import { expectedToday } from "@/lib/intelligence/expected";
 import { guardPage } from "@/lib/auth/page-guard";
 import { DashboardBrief, DashboardBriefPlaceholder } from "@/components/offers/dashboard-brief";
+import { visitsKnown } from "@/lib/intelligence/engine";
 
 export default async function DashboardPage() {
   await guardPage("/dashboard");
@@ -133,7 +134,7 @@ export default async function DashboardPage() {
 
   const withVisits = insight?.customers.filter((c) => c.occasions > 0) ?? [];
   const slippingNames = withVisits
-    .filter((c) => c.occasions >= 3 && (c.status === "slipping" || c.status === "overdue"))
+    .filter((c) => visitsKnown(c) >= 3 && (c.status === "slipping" || c.status === "overdue"))
     .sort((a, b) => b.monthlyAtRisk - a.monthlyAtRisk)
     .slice(0, 3)
     .map((c) => c.customer.name.split(/\s+/)[0]);

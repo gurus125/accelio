@@ -19,6 +19,7 @@ import {
   estimateTicket,
   groupOccasions,
   learnTickets,
+  lifetimeSpent,
   priceFor,
   serviceKeyFor,
   ticketBasisText,
@@ -30,7 +31,9 @@ import {
   type IntelVisit,
   type Occasion,
 } from "@/lib/intelligence/engine";
-import { MAX_GAP_DAYS, WARMUP_DAYS, maturity, newIsMeaningful, salonHistory, tenureOf, type SalonHistory } from "@/lib/intelligence/history";
+import { MAX_GAP_DAYS, WARMUP_DAYS, WARMUP_DAYS_LONG, maturity, newIsMeaningful, salonHistory, tenureOf, warmupDaysFor, warmupWindows, type SalonHistory } from "@/lib/intelligence/history";
+import { expectedToday } from "@/lib/intelligence/expected";
+import { eveningInsightLine } from "@/lib/intelligence/owner-lines";
 import { SEGMENT_LABELS, computeSalonSignals, customerSegment, isLegacySegment } from "@/lib/intelligence/signals";
 import { dailySeries, forecast, newKnown, serviceTrends, weeklyHealth, type DailyPoint, type ServiceLine } from "@/lib/intelligence/owner";
 import { growthLevers, newCustomerKeeping, salesBridge, simBase } from "@/lib/intelligence/levers";
@@ -114,7 +117,8 @@ const occ = (date: DateKey, extra: Partial<Occasion> = {}): Occasion => ({ date,
   eq(tenureOf([], h), "unknown", "no visits: unknown");
   eq(tenureOf([occ(day(50), { imported: true })], h), "existing", "in the register: an existing customer");
   eq(tenureOf([occ(day(50), { imported: true }), occ(day(3))], h), "existing", "register + a bill: still existing");
-  eq(tenureOf([occ(day(50), { imported: true })], h, 1), "new", "the register itself says they came once: a one-visit customer");
+  eq(tenureOf([occ(day(50), { imported: true })], h, 1), "existing", "even one the register shows once: Accelio never saw their first visit");
+  eq(tenureOf([occ(day(5), { registered: true })], h), "existing", "a bill on the register's own last-visit day: still a register customer");
   eq(tenureOf([occ(day(10))], h, 14), "existing", "14 visits in the register (no last-visit date): existing");
   eq(tenureOf([occ(day(40))], h), "unknown", "first bill in the salon's first weeks: can't tell");
   eq(tenureOf([occ(day(40)), occ(day(5))], h), "unknown", "…and a second bill doesn't make their first one a first visit");
@@ -193,9 +197,13 @@ const occ = (date: DateKey, extra: Partial<Occasion> = {}): Occasion => ({ date,
   ok(plain.reasons.some((r) => r.startsWith("From your register")), "the reasons say it's from the register");
 
   const once = analyzeCustomer({ customer: cust("r3", { register: { visits: 1, spend: 200 } }), visits: [imported("r3", 12)], ctx: base, learned: new Map() });
-  eq(once.tenure, "new", "the register says one visit: a new customer");
-  eq(once.segment, "new", "so they are in the new group");
-  ok(once.secondVisit != null, "and get a second-visit plan");
+  eq(once.tenure, "existing", "the register says one visit: still a register customer (Accelio didn't see that visit)");
+  eq(once.segment, "from_register", "so they are 'From your register', not 'new'");
+  eq(once.secondVisit, null, "and get a normal reminder when due, not a new-customer nudge");
+  // The register says one visit but gives no date, and they have been billed once since: that bill is their second visit.
+  const third = analyzeCustomer({ customer: cust("r3b", { register: { visits: 1, spend: null } }), visits: [bill("r3b", 12)], ctx: base, learned: new Map() });
+  eq([third.tenure, third.knownVisits, third.segment], ["existing", 2, "regular"], "one visit in the register + one bill: a returning customer");
+  eq(third.secondVisit, null, "no '% off your second visit' for what would be their third");
 
   const back = analyzeCustomer({ customer: cust("r4", { register: { visits: 6, spend: null } }), visits: [imported("r4", 33), bill("r4", 3, 260)], ctx: base, learned: new Map() });
   eq(back.occasions, 2, "register date + a bill: two visits seen");
@@ -575,7 +583,10 @@ function threeWeeks() {
   const firstBills = Array.from({ length: 50 }, () => ({ occasions: 1, status: "overdue", monthlyAtRisk: 200, tenure: "unknown" }));
   eq([realNumber([], firstBills).ready, realNumber([], firstBills).overdueRegulars], [false, 0], "one-bill customers of unknown tenure are not 'regulars overdue'");
   const twoWeeks: DailyPoint[] = Array.from({ length: 14 }, (_, i) => ({ date: day(14 - i), sales: 1000, visits: 5, newCustomers: 0 }));
-  eq(realNumber(twoWeeks, many).basis, "bills", "with 14 days of bills the number is 'from your own bills'");
+  eq(realNumber(twoWeeks, many).basis, "both", "14 days of bills but the late customers are known only from the register: 'from your bills and your register'");
+  const billed = Array.from({ length: 5 }, () => ({ occasions: 3, status: "overdue", monthlyAtRisk: 300, tenure: "unknown" }));
+  eq(realNumber(twoWeeks, billed).basis, "bills", "late customers Accelio has billed itself: 'from your own bills'");
+  eq(realNumber(twoWeeks, [...billed, ...many]).basis, "both", "a mix says both");
 }
 
 /* ------------------------------ Monthly report --------------------------- */
@@ -661,6 +672,164 @@ function threeWeeks() {
   const two = describeRhythm(analyzeCustomer({ customer: cust("w2"), visits: [bill("w2", 40, 260), bill("w2", 12, 260)], ctx: { ...ctx, history: settled }, learned: new Map() }));
   ok(two.every?.startsWith("Usually every") ?? false, "two visits: 'Usually every N days'");
   ok(two.value?.startsWith("₹260 a visit") ?? false, "their own bills: no 'about', no 'estimated'");
+}
+
+/* ============== Findings from the independent review ==================== */
+
+/* Register one-timers must not drag down "do new customers come back?" */
+{
+  // Day 20 of billing. 150 register rows that say "1 visit on record" (visits months ago); 10 of them came in again.
+  const customers: IntelCustomer[] = [];
+  const visits: IntelVisit[] = [];
+  for (let i = 0; i < 150; i++) {
+    customers.push(cust(`o${i}`, { register: { visits: 1, spend: 200 } }));
+    visits.push(imported(`o${i}`, 100 + (i % 80)));
+    if (i < 10) visits.push(bill(`o${i}`, 1 + i));
+  }
+  for (let i = 0; i < 40; i++) {
+    customers.push(cust(`w${i}`));
+    visits.push(bill(`w${i}`, 1 + (i % 20)));
+  }
+  const b = analyzeBusiness({ customers, visits, ctx });
+  eq(b.salon.firstReturn, null, "150 register one-timers teach nothing about new customers (it said '7% of new customers return')");
+  eq(newCustomerKeeping(b.customers, TODAY).months.length, 0, "no 'keeping new customers' cohorts from months before Accelio");
+  eq(salonMaturity(b, TODAY)?.capabilities.find((c) => c.key === "new_customers")?.ready, false, "the learning card doesn't claim it has measured new customers");
+  ok(b.customers.filter((c) => c.customer.id.startsWith("o")).every((c) => c.tenure === "existing" && c.segment !== "new" && !c.secondVisit), "none of them is 'new'");
+  eq(b.daily.reduce((s2, p) => s2 + p.newCustomers, 0), 0, "and none is counted as a new customer on any day");
+}
+{
+  // Day 150. 60 customers Accelio saw arrive 70+ days ago, half came back; plus 150 register one-timers who never did.
+  const customers: IntelCustomer[] = [];
+  const visits: IntelVisit[] = [];
+  for (let d = 150; d >= 1; d--) {
+    customers.push(cust(`k${d}`));
+    visits.push(bill(`k${d}`, d, 200, "Haircut", 5));
+    if (d % 28 > 0 && d > 28) for (let again = d - 28; again >= 1; again -= 28) visits.push(bill(`k${d}`, again, 200, "Haircut", 5));
+  }
+  for (let i = 0; i < 60; i++) {
+    customers.push(cust(`g${i}`));
+    visits.push(bill(`g${i}`, 100 - (i % 30)));
+    if (i % 2 === 0) visits.push(bill(`g${i}`, 70 - (i % 30)));
+  }
+  for (let i = 0; i < 150; i++) {
+    customers.push(cust(`o${i}`, { register: { visits: 1, spend: 200 } }));
+    visits.push(imported(`o${i}`, 200 + i));
+  }
+  const b = analyzeBusiness({ customers, visits, ctx });
+  const rate = b.salon.firstReturn?.returnRate ?? 0;
+  const g = b.customers.filter((c) => c.customer.id.startsWith("g"));
+  ok(g.every((c) => c.tenure === "new"), "the 60 customers first billed after the warm-up are new");
+  ok(rate > 0.4, `their return rate is not diluted by the register one-timers (${Math.round(rate * 100)}%; it read 22% with them counted)`);
+}
+
+/* Visits Accelio holds from before the register's date are the register's own visits, not extra ones. */
+{
+  const history: SalonHistory = { observedFrom: day(400), observedDays: 400, warmupUntil: addDaysToDateKey(day(400), WARMUP_DAYS), importedCustomers: 1, stretches: [day(400)], warmupDays: WARMUP_DAYS };
+  // The register says 12 visits, ₹6,000, last visit 30 days ago. Then the salon uploads those same 12 visits from its billing software.
+  const uploaded: IntelVisit[] = Array.from({ length: 12 }, (_, i) => ({ customerId: "d1", at: iso(30 + i * 28), service: "Haircut", amount: 500, billId: null, staff: null }));
+  const dup = analyzeCustomer({ customer: cust("d1", { register: { visits: 12, spend: 6000 } }), visits: [imported("d1", 30), ...uploaded], ctx: { ...ctx, history }, learned: new Map() });
+  eq(dup.occasions, 12, "12 visit days (the register's date is one of them)");
+  eq(visitsKnown(dup), 12, "12 visits known, not 24");
+  eq(lifetimeSpent(dup), 6000, "₹6,000 spent, not ₹12,000");
+  eq(dup.tenure, "existing", "still a register customer");
+  // And two more bills after the register's date do add.
+  const more = analyzeCustomer({ customer: cust("d2", { register: { visits: 12, spend: 6000 } }), visits: [imported("d2", 60), bill("d2", 30, 500), bill("d2", 2, 500)], ctx: { ...ctx, history }, learned: new Map() });
+  eq([visitsKnown(more), lifetimeSpent(more)], [14, 7000], "12 in the register + 2 bills since = 14 visits, ₹7,000");
+  // A partial overlap: the register knows 12; Accelio holds 3 of them and 1 since.
+  const part = analyzeCustomer({ customer: cust("d3", { register: { visits: 12, spend: 6000 } }), visits: [imported("d3", 40), bill("d3", 96, 500), bill("d3", 68, 500), bill("d3", 40, 500), bill("d3", 10, 500)], ctx: { ...ctx, history }, learned: new Map() });
+  eq([visitsKnown(part), lifetimeSpent(part)], [13, 6500], "12 in the register (3 of them also in Accelio) + 1 since = 13 visits, ₹6,500");
+}
+
+/* A long closure must not wipe what Accelio knows about customers. */
+{
+  const customers: IntelCustomer[] = [];
+  const visits: IntelVisit[] = [];
+  // 500 days of bills, closed for 50 days, reopened 3 days ago.
+  for (let i = 0; i < 100; i++) {
+    customers.push(cust(`a${i}`)); // old regulars, first billed in the first weeks
+    for (let ago = 553 - (i % 28); ago >= 54; ago -= 28) visits.push(bill(`a${i}`, ago));
+  }
+  for (let i = 0; i < 100; i++) {
+    customers.push(cust(`n${i}`)); // seen arriving, long after the first warm-up
+    const first = 400 - i * 3;
+    visits.push(bill(`n${i}`, first));
+    if (i % 2 === 0 && first - 30 >= 54) visits.push(bill(`n${i}`, first - 30));
+  }
+  for (let i = 0; i < 6; i++) {
+    customers.push(cust(`z${i}`)); // first billed since reopening
+    visits.push(bill(`z${i}`, 1 + (i % 3)));
+  }
+  const b = analyzeBusiness({ customers, visits, ctx });
+  const h = b.salon.history!;
+  eq(h.stretches, [day(553), day(3)], "two stretches of bills: before the closure and since reopening");
+  eq(h.observedFrom, day(3), "day-by-day numbers start again at the reopening (the closure is not 50 days of zero sales)");
+  eq(b.daily.length, 3, "3 days in the daily series");
+  ok(b.customers.filter((c) => c.customer.id.startsWith("n")).every((c) => c.tenure === "new"), "customers seen arriving before the closure are still known to be new (they all became 'unknown' before)");
+  ok(b.customers.filter((c) => c.customer.id.startsWith("a")).every((c) => c.tenure === "unknown"), "the first weeks' customers are still 'unknown'");
+  ok(b.customers.filter((c) => c.customer.id.startsWith("z")).every((c) => c.tenure === "unknown" && !c.secondVisit), "customers first billed just after reopening: can't tell yet");
+  ok(b.salon.firstReturn != null && Math.abs(b.salon.firstReturn.returnRate - 0.5) < 0.1, `what it learned about new customers is kept (${b.salon.firstReturn ? Math.round(b.salon.firstReturn.returnRate * 100) + "%" : "lost"})`);
+  const m = salonMaturity(b, TODAY)!;
+  ok(m.headline.startsWith("Day 4 since your bills started again"), `the learning card says bills started again, not 'Day 4 with Accelio' (${m.headline})`);
+  eq(m.capabilities.find((c) => c.key === "new_customers")?.ready, true, "new customers: still measured");
+  eq(m.capabilities.find((c) => c.key === "rhythm")?.ready, true, "customers' rhythms: still known");
+  eq(m.capabilities.find((c) => c.key === "weekly_compare")?.ready, false, "weekly comparison waits for 5 weeks of bills after the break");
+  const windows = warmupWindows(h);
+  eq(windows, [{ from: day(553), until: addDaysToDateKey(day(553), 45) }, { from: day(3), until: addDaysToDateKey(day(3), 45) }], "two warm-up windows");
+}
+
+/* Warm-up length by salon type; the learning card never shows a date in the past. */
+{
+  eq([warmupDaysFor("salon"), warmupDaysFor("parlour"), warmupDaysFor("unisex"), warmupDaysFor(null)], [WARMUP_DAYS, WARMUP_DAYS_LONG, WARMUP_DAYS_LONG, WARMUP_DAYS_LONG], "45 days for a men's salon, 60 where a haircut or colour comes round every 6 weeks or more");
+  const mk = (salonType: "salon" | "parlour") => {
+    const customers: IntelCustomer[] = [];
+    const visits: IntelVisit[] = [];
+    for (let d = 100; d >= 1; d--) {
+      customers.push(cust(`p${d}`, { gender: "female" }));
+      visits.push(bill(`p${d}`, d, 300, salonType === "parlour" ? "Threading" : "Haircut"));
+    }
+    return analyzeBusiness({ customers, visits, ctx: { ...ctx, salonType } });
+  };
+  const day50 = (b: ReturnType<typeof mk>) => b.customers.find((c) => c.customer.id === "p50")!.tenure; // first billed on day 50 of the salon
+  eq([day50(mk("salon")), day50(mk("parlour"))], ["new", "unknown"], "first billed on day 50: new in a men's salon, still unknown in a parlour");
+  eq(mk("parlour").salon.history?.warmupDays, 60, "the parlour's history records its 60-day warm-up");
+
+  const late = maturity({ today: TODAY, history: { observedFrom: day(150), observedDays: 150, warmupUntil: addDaysToDateKey(day(150), 45), importedCustomers: 0, stretches: [day(150)], warmupDays: 45 }, customersWithVisits: 300, repeatCustomers: 120, firstReturnMeasured: false, upliftMeasured: false });
+  const nc = late.capabilities.find((c) => c.key === "new_customers")!;
+  eq([nc.ready, nc.readyOn], [false, null], "day 151, new customers not measured yet: no date (the estimate has passed)");
+  ok(nc.detail.startsWith("Needs a few more new customers"), `it says what it needs instead (${nc.detail})`);
+  ok(!late.headline.includes("Next:"), `and the headline doesn't point at a date in the past (${late.headline})`);
+  const early = maturity({ today: TODAY, history: { observedFrom: day(20), observedDays: 20, warmupUntil: addDaysToDateKey(day(20), 60), importedCustomers: 0, stretches: [day(20)], warmupDays: 60 }, customersWithVisits: 90, repeatCustomers: 3, firstReturnMeasured: false, upliftMeasured: false });
+  ok(early.capabilities.find((c) => c.key === "new_customers")!.detail.includes("In the 60 days after your first bills"), "a parlour's card says 60 days");
+}
+
+/* Monthly report: every warm-up window counts, also after a break. */
+{
+  const sum = (over: Partial<PeriodSummary>): PeriodSummary => ({ sales: 90000, bills: 400, customers: 300, new_customers: 80, returning_customers: 220, discount: 0, fixed_bills: 0, by_staff: [], top_services: [], ...over });
+  const base = { today: TODAY, recovered: { amount: null, customers: null, confidence: "none" as const }, atRisk: { regulars: 0, monthlyAmount: 0 }, nextMonthSales: null, target: null };
+  const warmups = [
+    { from: "2025-06-10" as DateKey, until: "2025-07-25" as DateKey },
+    { from: "2026-11-20" as DateKey, until: "2027-01-04" as DateKey },
+  ];
+  const rep = (month: string) => monthlyReport({ ...base, month, current: sum({}), previous: sum({}), warmupUntil: "2027-01-04" as DateKey, warmups });
+  eq([rep("2025-06").newIncludesOld, rep("2025-07").newIncludesOld], [true, true], "the first warm-up's months");
+  eq([rep("2025-09").newIncludesOld, rep("2026-08").newIncludesOld], [false, false], "the settled months between are reported as usual (they would all be flagged with only the latest date)");
+  eq([rep("2026-11").newIncludesOld, rep("2026-12").newIncludesOld], [true, true], "the months after bills started again");
+  eq(rep("2025-08").newCustomers.pct, null, "August isn't compared with July's inflated count");
+  eq(rep("2025-09").newCustomers.pct, 0, "September compares with August as usual");
+}
+
+/* "A regular" counts the register's visits everywhere. */
+{
+  const settled: SalonHistory = { observedFrom: day(200), observedDays: 200, warmupUntil: addDaysToDateKey(day(200), WARMUP_DAYS), importedCustomers: 2, stretches: [day(200)], warmupDays: WARMUP_DAYS };
+  const regular = analyzeCustomer({ customer: cust("x1", { name: "Meena Kumari", register: { visits: 14, spend: 7000 } }), visits: [imported("x1", 31)], ctx: { ...ctx, history: settled }, learned: new Map() });
+  ok(regular.status === "due" || regular.status === "overdue", `a 14-visit register regular, 31 days after a haircut: ${regular.status}`);
+  eq(expectedToday([regular]).map((e) => e.name), ["Meena Kumari"], "'expected today' at the counter includes her (it needed 2 bills in Accelio before)");
+  // 80 days on, she is drifting away: the evening WhatsApp line names regulars like her.
+  const b = analyzeBusiness({ customers: [cust("x2", { name: "Asha Rao", register: { visits: 14, spend: 7000 } })], visits: [imported("x2", 80)], ctx: { ...ctx, history: settled } });
+  const asha = b.customers[0];
+  ok(asha.status === "overdue" || asha.status === "slipping", `80 days after a haircut: ${asha.status}`);
+  const line = eveningInsightLine(b, "en", 1);
+  ok(line != null && line.includes("Asha"), `the evening WhatsApp line names her as a regular drifting away (${line})`);
 }
 
 /* ------------------------------ Import markers --------------------------- */

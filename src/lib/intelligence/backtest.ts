@@ -14,7 +14,7 @@
 import { addDaysToDateKey, businessDateKeyFast as businessDateKey, daysBetweenDateKeys, type DateKey } from "@/lib/dates";
 import { analyzeBusiness } from "./business";
 import { returnWithin } from "./models";
-import type { CustomerInsight, IntelContext, IntelCustomer, IntelVisit } from "./engine";
+import { visitsKnown, type CustomerInsight, type IntelContext, type IntelCustomer, type IntelVisit } from "./engine";
 
 export interface CalibrationBucket {
   /** e.g. "40–60%" */
@@ -134,7 +134,7 @@ export function runBacktest({ customers, visits, ctx, horizonDays = 60, toleranc
   for (const insight of past.customers) {
     if (insight.occasions === 0 || !insight.cycle || insight.daysSince == null) continue;
     const real = firstAfter.get(insight.customer.id) ?? null;
-    const p = returnWithin(insight.daysSince, horizonDays, insight.cycle, insight.occasions);
+    const p = returnWithin(insight.daysSince, horizonDays, insight.cycle, visitsKnown(insight));
     const y = real !== null;
     scored.push({ p, y });
     brierSum += (p - (y ? 1 : 0)) ** 2;

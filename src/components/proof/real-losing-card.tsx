@@ -4,6 +4,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { DAYS_FOR_REAL_NUMBER, type RealNumber } from "@/lib/proof/real-number";
 import { formatINR } from "@/lib/utils";
 
+const SOURCE = { bills: "From your own bills", register: "From your register", both: "From your bills and your register" } as const;
+
 /** Dashboard: the example until 2 weeks of bills (or a register import), then "From your own bills: …". */
 export function RealLosingCard({ data }: { data: RealNumber }) {
   return (
@@ -13,7 +15,7 @@ export function RealLosingCard({ data }: { data: RealNumber }) {
         {data.ready && data.overdueRegulars === 0 ? (
           <div>
             <p className="font-semibold text-rose-800">
-              {data.basis === "register" ? "From your register" : "From your own bills"}: no known regular is overdue right now.
+              {SOURCE[data.basis]}: no known regular is overdue right now.
             </p>
             <p className="mt-0.5 text-rose-800/80">
               Accelio shows who is late, and what they are worth, as customers come due.{" "}
@@ -25,10 +27,9 @@ export function RealLosingCard({ data }: { data: RealNumber }) {
         ) : data.ready ? (
           <div>
             <p className="font-semibold text-rose-800">
-              {data.basis === "register" ? "From your register" : "From your own bills"}: {data.overdueRegulars}{" "}
-              {data.basis === "register" ? "customer" : "regular"}
+              {SOURCE[data.basis]}: {data.overdueRegulars} {data.basis === "bills" ? "regular" : "customer"}
               {data.overdueRegulars === 1 ? " is" : "s are"} overdue, about {formatINR(data.monthlyAtRisk)} a month (estimated
-              {data.basis === "register" ? " from last-visit dates and your prices" : ""}).
+              {data.basis === "register" ? " from last-visit dates and your prices" : data.basis === "both" ? "; for register customers from their last-visit date and your prices" : ""}).
             </p>
             <p className="mt-0.5 text-rose-800/80">
               <Link href="/insights" className="font-medium underline">

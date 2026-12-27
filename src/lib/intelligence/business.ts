@@ -26,7 +26,7 @@ import { effectiveUplift, median, type ReturnStatus } from "./models";
 import { computeSalonSignals, staffLoyalty, type SalonSignals, type StaffLoyalty } from "./signals";
 import type { StoredLearning } from "./learning";
 import { dailySeries, serviceTrends, visitsPerStaffDay, type DailyPoint, type ServiceTrend, type ServiceLine } from "./owner";
-import { maturity, salonHistory, type Maturity, type SalonHistory, type Tenure } from "./history";
+import { maturity, salonHistory, warmupDaysFor, type Maturity, type SalonHistory, type Tenure } from "./history";
 
 export interface StaffInsight {
   staff: string;
@@ -159,7 +159,7 @@ export function analyzeBusiness({ customers, visits, ctx, remindLimit = 20 }: An
   const learned = learnSalonCycles(occasionsByCustomer, ctx.ownerReturnDays ?? {}, originalNames);
   const today = businessDateKey(ctx.now, ctx.timeZone);
   // Where the salon's real data starts, and what its visits are worth: every customer is read against these.
-  const history = ctx.history ?? ctx.salon?.history ?? salonHistory(occasionsByCustomer.values(), today);
+  const history = ctx.history ?? ctx.salon?.history ?? salonHistory(occasionsByCustomer.values(), today, warmupDaysFor(ctx.salonType));
   const tickets = ctx.tickets ?? ctx.salon?.tickets ?? learnTickets(occasionsByCustomer.values());
   const baseCtx: IntelContext = { ...ctx, history, tickets };
 

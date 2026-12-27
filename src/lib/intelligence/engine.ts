@@ -113,6 +113,8 @@ export interface Occasion {
   discounted?: boolean;
   /** The whole day came from the register import (no bill, no amount). */
   imported?: boolean;
+  /** The register's last-visit date is this day (it may also have a real bill: then `imported` is not set). */
+  registered?: boolean;
 }
 
 export interface ServiceInsight {
@@ -194,7 +196,7 @@ export interface CustomerInsight {
   tenure?: Tenure;
   /** Visits known in total: seen by Accelio plus the count in the register. */
   knownVisits?: number;
-  /** Lifetime spend the register recorded before Accelio (not part of totalSpent, which is Accelio's own bills). */
+  /** Lifetime spend in the register that Accelio's own bills don't already cover (so it adds to totalSpent without counting anything twice). */
   registerSpend?: number;
 }
 
@@ -254,8 +256,11 @@ export function groupOccasions(visits: IntelVisit[], timeZone: string, keyFor: (
       if (v.imported) occ.imported = true;
       byGroup.set(date, occ);
     } else if (!v.imported && occ.imported) {
-      // A real bill on the same day: the day is real.
+      // A real bill on the same day: the day is real, and still the register's last-visit date.
       delete occ.imported;
+      occ.registered = true;
+    } else if (v.imported && !occ.imported) {
+      occ.registered = true;
     }
     const key = keyFor(v);
     if (!occ.services.includes(key)) occ.services.push(key);
@@ -624,11 +629,22 @@ export function analyzeCustomerWithOccasions({ customer, visits, ctx, learned }:
   const paid = occasions.filter((o) => o.amount > 0);
   const averageTicket = paid.length ? paid.reduce((a, o) => a + o.amount, 0) / paid.length : null;
   // What the register knew before Accelio: its visit count stands in for the visits Accelio never saw.
+  // The register covers everything up to its last-visit date. A visit Accelio holds on or before that
+  // date (an upload of old bills, say) is one the register already counted, not an extra one.
   const register = customer.register ?? null;
   const importedCount = occasions.filter((o) => o.imported).length;
-  const before = Math.max(importedCount, register?.visits && register.visits > 0 ? Math.round(register.visits) : 0);
-  const knownVisits = occasions.length - importedCount + before;
-  const registerExtra = before - importedCount;
+  let registerDate: DateKey | null = null;
+  for (const o of occasions) if (o.imported || o.registered) registerDate = o.date;
+  const seen = occasions.filter((o) => !o.imported);
+  const seenBefore = registerDate ? seen.filter((o) => o.date <= (registerDate as DateKey)) : [];
+  const seenAfter = seen.length - seenBefore.length;
+  const registerVisits = register?.visits && register.visits > 0 ? Math.round(register.visits) : 0;
+  const before = Math.max(importedCount + seenBefore.length, registerVisits);
+  const knownVisits = seenAfter + before;
+  /** Visits the register knows of that Accelio holds no day for. */
+  const registerExtra = before - importedCount - seenBefore.length;
+  /** The register's lifetime spend that isn't already in Accelio's own bills. */
+  const registerSpendExtra = register?.spend && register.spend > 0 ? Math.max(0, register.spend - seenBefore.reduce((a, o) => a + o.amount, 0)) : 0;
 
   const empty: CustomerInsight = {
     customer,
@@ -674,7 +690,7 @@ export function analyzeCustomerWithOccasions({ customer, visits, ctx, learned }:
       .map((v) => v.amount as number);
     const knowledge = getServiceKnowledge(key);
     // The register's count belongs to the service it named (their usual one).
-    const known = withService.length + (registerExtra > 0 && withService.some((o) => o.imported) ? registerExtra : 0);
+    const known = withService.length + (registerExtra > 0 && withService.some((o) => o.imported || o.registered) ? registerExtra : 0);
     const alive = cycle ? stillWithUs(daysSince, cycle, known) : 0;
     const service: ServiceInsight = {
       key,
@@ -729,7 +745,7 @@ export function analyzeCustomerWithOccasions({ customer, visits, ctx, learned }:
   const ticket = worth.ticket;
   const tenure: Tenure = ctx.history
     ? tenureOf(occasions, ctx.history, register?.visits)
-    : importedCount > 0 || (register?.visits ?? 0) > 0
+    : registerDate != null || (register?.visits ?? 0) > 0
       ? tenureOf(occasions, { warmupUntil: null }, register?.visits)
       : "new";
 
@@ -764,7 +780,7 @@ export function analyzeCustomerWithOccasions({ customer, visits, ctx, learned }:
   else reasons.push(`A visit is worth about ${rupees(ticket)} (${ticketBasisText(worth.basis)})`);
   if (occasions.length >= 5) reasons.push(`Regular: ${occasions.length} visits`);
   else if (importedCount === occasions.length) reasons.push(before > 1 ? `${before} visits in your register; no bill in Accelio yet` : "From your register; no bill in Accelio yet");
-  else if (registerExtra > 0) reasons.push(`${before} visits in your register before Accelio`);
+  else if (registerExtra > 0) reasons.push(`${registerVisits} visits in your register before Accelio`);
   else if (occasions.length === 1) reasons.push(tenure === "unknown" ? "One bill in Accelio so far (may be an old customer)" : "Came once so far");
   if (weekday != null) reasons.push(`Usually comes on ${WEEKDAY_NAMES[weekday]}s`);
 
@@ -798,7 +814,7 @@ export function analyzeCustomerWithOccasions({ customer, visits, ctx, learned }:
     tenure,
   };
   if (knownVisits > occasions.length) insight.knownVisits = knownVisits;
-  if (register?.spend && register.spend > 0) insight.registerSpend = register.spend;
+  if (registerSpendExtra > 0) insight.registerSpend = registerSpendExtra;
   return { insight, occasions };
 }
 

@@ -3,7 +3,7 @@
  * walk in today, so staff can tap instead of typing. Pure.
  */
 
-import type { CustomerInsight } from "./engine";
+import { visitsKnown, type CustomerInsight } from "./engine";
 import { STATUS_LABELS } from "./models";
 
 export interface ExpectedCustomer {
@@ -17,7 +17,7 @@ export interface ExpectedCustomer {
 /** Up to `limit` customers most likely to come in this week who are due now-ish and still customers. */
 export function expectedToday(insights: CustomerInsight[], limit = 6): ExpectedCustomer[] {
   return insights
-    .filter((i) => i.occasions >= 2 && i.stillWithUs >= 0.5)
+    .filter((i) => visitsKnown(i) >= 2 && i.stillWithUs >= 0.5)
     .filter((i) => i.status === "due_soon" || i.status === "due" || i.status === "overdue")
     .sort((a, b) => b.returnThisWeek - a.returnThisWeek)
     .slice(0, limit)

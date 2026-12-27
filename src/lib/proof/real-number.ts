@@ -16,8 +16,12 @@ export interface RealNumber {
   daysSoFar: number;
   overdueRegulars: number;
   monthlyAtRisk: number;
-  /** bills: from the salon's own bills · register: from the imported register (last-visit dates, estimated ₹). */
-  basis: "bills" | "register";
+  /**
+   * bills: from the salon's own bills · register: from the imported register
+   * (last-visit dates, estimated ₹) · both: some of the late customers are
+   * known only from the register.
+   */
+  basis: "bills" | "register" | "both";
 }
 
 export function realNumber(
@@ -32,11 +36,13 @@ export function realNumber(
   const fromRegister = customers.filter((c) => c.tenure === "existing" && c.occasions > 0).length;
   const byBills = daysSoFar >= DAYS_FOR_REAL_NUMBER;
   const byRegister = !byBills && fromRegister >= REGISTER_CUSTOMERS_FOR_REAL_NUMBER;
+  // Late customers Accelio has not billed twice: it knows them from the register, not from its own bills.
+  const registerOnlyLate = atRisk.filter((c) => c.occasions < 2).length;
   return {
     ready: byBills || byRegister,
     daysSoFar: Math.min(daysSoFar, DAYS_FOR_REAL_NUMBER),
     overdueRegulars: atRisk.length,
     monthlyAtRisk: Math.round(atRisk.reduce((a, c) => a + c.monthlyAtRisk, 0) / 10) * 10,
-    basis: byRegister ? "register" : "bills",
+    basis: byRegister ? "register" : registerOnlyLate > 0 ? "both" : "bills",
   };
 }

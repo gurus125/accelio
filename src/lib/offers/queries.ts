@@ -57,7 +57,7 @@ interface SmartOfferRow {
   valid_to: string;
   created_at: string;
   campaign_id: string | null;
-  expected: { net?: number } | null;
+  expected: { net?: number; comingAnyway?: number; extraVisits?: number; discountCost?: number } | null;
   status: string;
   campaigns?: { status: string } | { status: string }[] | null;
 }
@@ -134,6 +134,8 @@ export async function listPreparedOffers(business: BusinessRow, supabase: Supaba
               offeredSales: Number(res.offered_sales),
               ended: (r.valid_to as DateKey) < addDaysToDateKey(today, -1),
               discountPercent: Number(r.discount_percent) || 0,
+              offerType: r.offer_type,
+              planned: r.expected,
             })
           : null,
     };

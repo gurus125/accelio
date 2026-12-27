@@ -17,7 +17,7 @@ import { loadLearnedCycles, saveLearnedCycles } from "./cycle-store";
 import { applyServiceAliases, checkDataQuality } from "./data-quality";
 import { RATING_REPLIES, parseRating, type SalonSignals } from "./signals";
 import { IMPORTED_VISIT_NOTE, IMPORT_SUMMARY_PREFIX, isImportedVisit, parseImportSummary } from "@/lib/import/events";
-import { WARMUP_DAYS, type SalonHistory } from "./history";
+import { warmupDaysFor, type SalonHistory } from "./history";
 import { runBacktest, shouldAdjustRanges, type BacktestReport } from "./backtest";
 import {
   emptyInsight,
@@ -633,8 +633,8 @@ export async function refreshCustomerInsight(business: BusinessRow, customerId: 
       aliases
     );
     const storedSalon = (snapshot?.summary as { salon?: SalonSignals } | undefined)?.salon;
-    // Where the salon's real data starts: from today's stored answers, else looked up (a salon's very first bills).
-    const history = storedSalon?.history ?? (await loadHistoryStart(supabase, business.id, timeZone, now));
+    // Where the salon's real data starts: from today's stored answers, else the latest stored ones, else looked up.
+    const history = storedSalon?.history ?? (await loadSalonHistory(supabase, business, now));
     const insight = analyzeCustomer({
       customer: toIntelCustomer(customer as CustomerRow, (lastMsg as { sent_at: string } | null)?.sent_at ?? null, register.get(customerId) ?? null),
       visits,
@@ -675,14 +675,38 @@ export async function refreshCustomerInsight(business: BusinessRow, customerId: 
 }
 
 /**
- * Where a salon's real data starts, when today's stored answers don't say
- * (its first bills, or the day before the nightly run): the day of its
- * first visit that isn't a register import.
+ * Where a salon's real data starts, without running the full analysis: from
+ * the latest stored answers that say (today's, else the most recent day's),
+ * else from the day of its first visit that isn't a register import (a
+ * salon's very first bills). For the per-bill refresh and the monthly report.
  */
-async function loadHistoryStart(supabase: SupabaseClient, businessId: string, timeZone: string, now: Date): Promise<SalonHistory> {
+export async function loadSalonHistory(supabase: SupabaseClient, business: BusinessRow, now: Date = new Date()): Promise<SalonHistory> {
+  const timeZone = getBusinessTimeZone(business);
   const today = businessDateKey(now, timeZone);
+  try {
+    const { data } = await supabase
+      .from("insight_snapshots")
+      .select("day, history:summary->salon->history")
+      .eq("business_id", business.id)
+      .not("summary->salon->history", "is", null)
+      .order("day", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    const stored = (data as { day: string; history: SalonHistory | null } | null)?.history ?? null;
+    if (stored && typeof stored === "object" && "observedFrom" in stored) {
+      // Stored on an earlier day: the dates stand, the day count moves on.
+      return { ...stored, observedDays: stored.observedFrom ? Math.max(0, daysBetweenDateKeys(stored.observedFrom, today)) : 0 };
+    }
+  } catch {
+    /* fall through to the first visit */
+  }
+  return loadHistoryStart(supabase, business, timeZone, today);
+}
+
+/** The day of the salon's first visit that isn't a register import, as a one-stretch history. */
+async function loadHistoryStart(supabase: SupabaseClient, business: BusinessRow, timeZone: string, today: string): Promise<SalonHistory> {
   // Two plain filters (notes empty, or notes that aren't the import marker): no OR syntax to get wrong.
-  const base = () => supabase.from("customer_events").select("occurred_at").eq("business_id", businessId).eq("event_type", "visit");
+  const base = () => supabase.from("customer_events").select("occurred_at").eq("business_id", business.id).eq("event_type", "visit");
   const [noNote, otherNote] = await Promise.all([
     base().is("notes", null).order("occurred_at", { ascending: true }).limit(1).maybeSingle(),
     base().neq("notes", IMPORTED_VISIT_NOTE).order("occurred_at", { ascending: true }).limit(1).maybeSingle(),
@@ -690,11 +714,14 @@ async function loadHistoryStart(supabase: SupabaseClient, businessId: string, ti
   const times = [noNote.data, otherNote.data].map((d) => (d as { occurred_at: string } | null)?.occurred_at).filter((t): t is string => Boolean(t));
   const first = times.length ? times.sort()[0] : null;
   const observedFrom = first ? businessDateKey(new Date(first), timeZone) : today;
+  const warmupDays = warmupDaysFor(business.salon_type ?? null);
   return {
     observedFrom,
     observedDays: Math.max(0, daysBetweenDateKeys(observedFrom, today)),
-    warmupUntil: addDaysToDateKey(observedFrom, WARMUP_DAYS),
+    warmupUntil: addDaysToDateKey(observedFrom, warmupDays),
     importedCustomers: 0,
+    stretches: [observedFrom],
+    warmupDays,
   };
 }
 

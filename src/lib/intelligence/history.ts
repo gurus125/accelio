@@ -22,22 +22,45 @@ import { addDaysToDateKey, daysBetweenDateKeys, type DateKey } from "@/lib/dates
 
 /**
  * How long after the first real bill a customer's first bill still says
- * nothing about whether they are new. Most regulars (haircut 4 weeks,
- * facial a month, colour 6 weeks) have been in once by then.
+ * nothing about whether they are new. Most regulars of a men's salon
+ * (haircut every 4 weeks, beard every 10 days) have been in once by then.
  */
 export const WARMUP_DAYS = 45;
-/** A break in activity longer than this starts the history again (a one-off old entry is not "history"). */
+/**
+ * Parlours and unisex salons: a women's haircut or a colour comes round
+ * every 6 weeks or more, so their regulars take longer to all show up.
+ */
+export const WARMUP_DAYS_LONG = 60;
+/** A break in bills longer than this starts a new stretch (and a new warm-up). */
 export const MAX_GAP_DAYS = 45;
 
+export function warmupDaysFor(salonType: "salon" | "parlour" | "unisex" | null | undefined): number {
+  return salonType === "salon" ? WARMUP_DAYS : WARMUP_DAYS_LONG;
+}
+
 export interface SalonHistory {
-  /** First day of real, day-by-day data (bills, uploaded visits, check-ins). Null until there is some. */
+  /**
+   * First day of the current unbroken stretch of real, day-by-day data
+   * (bills, uploaded visits, check-ins). Day-by-day numbers start here: a
+   * break of more than MAX_GAP_DAYS (a stray test bill months ago, or the
+   * salon closed) is not a run of zero-sales days to average over. Null
+   * until there is real data.
+   */
   observedFrom: DateKey | null;
-  /** Complete days of real data: from observedFrom up to yesterday. */
+  /** Complete days in the current stretch: from observedFrom up to yesterday. */
   observedDays: number;
-  /** Customers first seen before this day may be old customers (their first bill here is not their first visit). */
+  /** End of the current stretch's warm-up: a first bill before this day may be an old customer. */
   warmupUntil: DateKey | null;
   /** Customers who came from the register import. */
   importedCustomers: number;
+  /**
+   * First day of every stretch of bills, oldest first. What Accelio learned
+   * about customers in an earlier stretch is kept: someone first billed
+   * after an earlier warm-up is still a customer it knows was new.
+   */
+  stretches?: DateKey[];
+  /** Length of the warm-up used (45 days for a men's salon, 60 where services come round more slowly). */
+  warmupDays?: number;
 }
 
 export const NO_HISTORY: SalonHistory = { observedFrom: null, observedDays: 0, warmupUntil: null, importedCustomers: 0 };
@@ -47,10 +70,12 @@ export interface HistoryOccasion {
   date: DateKey;
   /** The whole day came from the register import. */
   imported?: boolean;
+  /** The register's last-visit date falls on this day (which may also have a real bill). */
+  registered?: boolean;
 }
 
 /** Works out where the salon's real data starts, from every customer's visit days. */
-export function salonHistory(occasionsByCustomer: Iterable<HistoryOccasion[]>, today: DateKey): SalonHistory {
+export function salonHistory(occasionsByCustomer: Iterable<HistoryOccasion[]>, today: DateKey, warmupDays: number = WARMUP_DAYS): SalonHistory {
   const active = new Set<DateKey>();
   let importedCustomers = 0;
   for (const occs of occasionsByCustomer) {
@@ -58,40 +83,65 @@ export function salonHistory(occasionsByCustomer: Iterable<HistoryOccasion[]>, t
     for (const o of occs) {
       if (o.imported) imported = true;
       else if (o.date <= today) active.add(o.date);
+      if (o.registered) imported = true;
     }
     if (imported) importedCustomers++;
   }
-  if (active.size === 0) return { ...NO_HISTORY, importedCustomers };
-  // The latest unbroken stretch of activity: walk back from the newest day until a long gap.
-  const days = Array.from(active).sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
-  let observedFrom = days[0];
+  if (active.size === 0) return { ...NO_HISTORY, importedCustomers, warmupDays };
+  // Stretches of activity: a new one starts after every long break.
+  const days = Array.from(active).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const stretches: DateKey[] = [days[0]];
   for (let i = 1; i < days.length; i++) {
-    if (daysBetweenDateKeys(days[i], observedFrom) > MAX_GAP_DAYS) break;
-    observedFrom = days[i];
+    if (daysBetweenDateKeys(days[i - 1], days[i]) > MAX_GAP_DAYS) stretches.push(days[i]);
   }
+  const observedFrom = stretches[stretches.length - 1];
   return {
     observedFrom,
     observedDays: Math.max(0, daysBetweenDateKeys(observedFrom, today)),
-    warmupUntil: addDaysToDateKey(observedFrom, WARMUP_DAYS),
+    warmupUntil: addDaysToDateKey(observedFrom, warmupDays),
     importedCustomers,
+    stretches,
+    warmupDays,
   };
 }
 
 /**
- * existing: a customer from before Accelio (in the register import).
- * new:      first seen after the warm-up, so their first bill really is their first visit.
- * unknown:  first billed in the salon's first weeks on Accelio: may be either.
+ * existing: in the register from before Accelio (whatever it says about them).
+ * new:      first billed outside every warm-up, so that bill really was their first visit.
+ * unknown:  first billed in the weeks after bills started (or started again): may be either.
+ *
+ * "new" means Accelio saw the first visit. A register customer never is:
+ * even one the register shows as a single visit was, by the time of the
+ * import, someone who had not come back, and counting them would drag
+ * every new-customer figure down.
  */
 export type Tenure = "existing" | "new" | "unknown";
 
-export function tenureOf(occasions: HistoryOccasion[], history: Pick<SalonHistory, "warmupUntil">, priorVisits?: number | null): Tenure {
+export function tenureOf(
+  occasions: HistoryOccasion[],
+  history: Pick<SalonHistory, "warmupUntil"> & Partial<Pick<SalonHistory, "observedFrom" | "stretches" | "warmupDays">>,
+  priorVisits?: number | null
+): Tenure {
   if (occasions.length === 0) return "unknown";
-  if (occasions.some((o) => o.imported) || (priorVisits ?? 0) > 0) {
-    // The register itself says they came exactly once: a one-visit customer, not an old regular.
-    return priorVisits === 1 ? "new" : "existing";
-  }
+  if (occasions.some((o) => o.imported || o.registered) || (priorVisits ?? 0) > 0) return "existing";
   if (!history.warmupUntil) return "unknown";
-  return occasions[0].date >= history.warmupUntil ? "new" : "unknown";
+  const first = occasions[0].date;
+  const stretches = history.stretches;
+  if (!stretches || stretches.length === 0) return first >= history.warmupUntil ? "new" : "unknown";
+  const days = history.warmupDays ?? WARMUP_DAYS;
+  // First billed in the warm-up after any start (the first one, or after a long break): can't tell.
+  for (const start of stretches) {
+    if (first >= start && first < addDaysToDateKey(start, days)) return "unknown";
+  }
+  return first < stretches[0] ? "unknown" : "new";
+}
+
+/** Every warm-up window of a salon's history, as [from, until): after its first bills, and after each long break. */
+export function warmupWindows(history: Pick<SalonHistory, "observedFrom" | "warmupUntil" | "stretches" | "warmupDays"> | null | undefined): { from: DateKey; until: DateKey }[] {
+  if (!history?.observedFrom || !history.warmupUntil) return [];
+  if (!history.stretches || history.stretches.length === 0) return [{ from: history.observedFrom, until: history.warmupUntil }];
+  const days = history.warmupDays ?? WARMUP_DAYS;
+  return history.stretches.map((from) => ({ from, until: addDaysToDateKey(from, days) }));
 }
 
 /** True when a window of the last `days` complete days lies wholly after the warm-up, so "new customer" means new in it. */
@@ -149,9 +199,16 @@ export function maturity(input: MaturityInput): Maturity {
   const { history, today } = input;
   const from = history.observedFrom;
   const days = history.observedDays;
+  const warmupDays = history.warmupDays ?? (from && history.warmupUntil ? daysBetweenDateKeys(from, history.warmupUntil) : WARMUP_DAYS);
+  // Bills stopped for a long while and started again: the day-by-day cards start over, what Accelio knows about customers doesn't.
+  const restarted = (history.stretches?.length ?? 0) > 1;
+  const firstBills = restarted ? "the first bills after your break" : "your first bills";
   const on = (needDays: number): DateKey | null => (from && days < needDays ? addDaysToDateKey(from, needDays) : null);
   const wait = (needDays: number, what: string) =>
     !from ? `Starts with your first bills. ${what}` : `Ready on ${shortDay(addDaysToDateKey(from, needDays))}. ${what}`;
+  // New customers are measured, not just waited for: the date is a best guess and is dropped once it has passed.
+  const newReadyOn = from ? addDaysToDateKey(from, warmupDays + 75) : null;
+  const newDateAhead = newReadyOn != null && newReadyOn > today;
 
   const caps: Capability[] = [];
   caps.push({
@@ -211,8 +268,10 @@ export function maturity(input: MaturityInput): Maturity {
       ? "Measured from customers whose first visit Accelio saw."
       : !from
         ? "Starts with your first bills."
-        : `From about ${shortDay(addDaysToDateKey(from, WARMUP_DAYS + 75))}. In your first ${WARMUP_DAYS} days most first bills are old customers, so Accelio waits before calling anyone new.`,
-    readyOn: !input.firstReturnMeasured && from ? addDaysToDateKey(from, WARMUP_DAYS + 75) : null,
+        : newDateAhead
+          ? `From about ${shortDay(newReadyOn as DateKey)}. In the ${warmupDays} days after ${firstBills} most first bills are old customers, so Accelio waits before calling anyone new.`
+          : "Needs a few more new customers who have had two months to come back (10 of them, 5 returning).",
+    readyOn: !input.firstReturnMeasured && newDateAhead ? newReadyOn : null,
   });
   caps.push({
     key: "trends",
@@ -237,7 +296,7 @@ export function maturity(input: MaturityInput): Maturity {
   const percent = Math.round((ready / caps.length) * 100);
   const complete = ready === caps.length;
   // What unlocks next: the nearest date.
-  const next = caps.filter((c) => !c.ready && c.readyOn).sort((a, b) => ((a.readyOn as DateKey) < (b.readyOn as DateKey) ? -1 : 1))[0] ?? null;
+  const next = caps.filter((c) => !c.ready && c.readyOn && c.readyOn > today).sort((a, b) => ((a.readyOn as DateKey) < (b.readyOn as DateKey) ? -1 : 1))[0] ?? null;
   const day = from ? days + 1 : 0;
   const headline = complete
     ? "Accelio knows your salon well."
@@ -245,13 +304,13 @@ export function maturity(input: MaturityInput): Maturity {
       ? history.importedCustomers > 0
         ? `Your register is in (${history.importedCustomers} customers). Accelio starts learning your sales with your first bill.`
         : "Accelio starts learning with your first bill."
-      : `Day ${day} with Accelio: ${ready} of ${caps.length} ready.${next ? ` Next: ${next.title.charAt(0).toLowerCase()}${next.title.slice(1)} on ${shortDay(next.readyOn as DateKey)}.` : ""}`;
+      : `${restarted ? `Day ${day} since your bills started again` : `Day ${day} with Accelio`}: ${ready} of ${caps.length} ready.${next ? ` Next: ${next.title.charAt(0).toLowerCase()}${next.title.slice(1)} on ${shortDay(next.readyOn as DateKey)}.` : ""}`;
   const headlineHi = complete
     ? "Accelio आपके सैलून को अच्छी तरह जानता है।"
     : !from
       ? history.importedCustomers > 0
         ? `आपका रजिस्टर आ गया (${history.importedCustomers} customers)। पहले बिल से Accelio आपकी बिक्री सीखना शुरू करेगा।`
         : "Accelio आपके पहले बिल से सीखना शुरू करेगा।"
-      : `Accelio के साथ दिन ${day}: ${caps.length} में से ${ready} तैयार।`;
+      : `${restarted ? `बिल दोबारा शुरू हुए, दिन ${day}` : `Accelio के साथ दिन ${day}`}: ${caps.length} में से ${ready} तैयार।`;
   return { day, percent, capabilities: caps, headline, headlineHi, complete };
 }

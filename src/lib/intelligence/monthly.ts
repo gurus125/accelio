@@ -54,6 +54,12 @@ export interface MonthlyReportInput {
    * can't report "new customers".
    */
   warmupUntil?: DateKey | null;
+  /**
+   * Every warm-up (after the first bills, and after bills started again
+   * following a long break), as [from, until). When given, a month can't
+   * report "new customers" if it overlaps one.
+   */
+  warmups?: { from: DateKey; until: DateKey }[];
 }
 
 export interface Change {
@@ -112,9 +118,11 @@ export function monthlyReport(input: MonthlyReportInput): MonthlyReport {
   const staff = [...(cur.by_staff ?? [])].filter((s) => s.staff && s.staff !== "Not assigned").sort((a, b) => b.amount - a.amount);
   const { start } = monthDateKeys(input.month);
   const prevStart = monthDateKeys(addMonths(input.month, -1)).start;
-  const newIncludesOld = input.warmupUntil != null && start < input.warmupUntil;
+  const inWarmup = (from: DateKey, to: DateKey) =>
+    input.warmups && input.warmups.length > 0 ? input.warmups.some((w) => from < w.until && to > w.from) : input.warmupUntil != null && from < input.warmupUntil;
+  const newIncludesOld = inWarmup(start, end);
   // Last month's "new" was inflated by old customers' first bills: comparing against it would show a false drop.
-  const prevNewIncludesOld = input.warmupUntil != null && prevStart < input.warmupUntil;
+  const prevNewIncludesOld = inWarmup(prevStart, start);
   const report: MonthlyReport = {
     month: input.month,
     label: monthLabel(input.month),

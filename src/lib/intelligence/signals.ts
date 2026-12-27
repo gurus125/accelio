@@ -349,8 +349,12 @@ export function customerSegment(s: SegmentInput): CustomerSegment | null {
   if (s.status === "slipping") return "slipping";
   if (n === 1) {
     const tenure = s.tenure ?? "new";
-    // In the register before Accelio: not new, whatever Accelio has seen. Three visits on record make a regular.
-    if (tenure === "existing") return (s.knownVisits ?? 1) >= 3 ? "regular" : "from_register";
+    // In the register before Accelio: not new, whatever Accelio has seen. Three visits on record make a
+    // regular; so does a bill on top of an earlier register visit (they came back).
+    if (tenure === "existing") {
+      const known = s.knownVisits ?? 1;
+      return known >= 3 || (known >= 2 && !s.occasions[0].imported) ? "regular" : "from_register";
+    }
     const window = Math.max(30, Math.round((s.salon.firstReturn?.days ?? 30) * 1.5));
     if ((s.daysSince ?? 0) > window) return "one_time";
     // First billed in the salon's first weeks on Accelio: could be a regular of ten years.

@@ -12,6 +12,7 @@ import { generateMessage, generateLeadMessage } from "@/lib/ai/generate-message"
 import { assertCanGenerateAiMessage, getAiGenerationReservationContext, reserveAiGeneration, releaseAiGeneration } from "@/lib/billing/limits";
 import type { MessageLanguage, MessageTone } from "@/lib/ai/types";
 import type { LeadRow } from "@/types/database";
+import { lifetimeSpent, visitsKnown } from "@/lib/intelligence/engine";
 
 // Never cache — this always reflects the current, live opportunity/lead.
 export const dynamic = "force-dynamic";
@@ -194,10 +195,10 @@ export async function POST(request: Request) {
       },
       customer: {
         firstName: customer.name.split(" ")[0] || customer.name,
-        visitCount: insight.occasions,
+        visitCount: visitsKnown(insight),
         daysSinceLastVisit: insight.daysSince,
         averageReturnDays: insight.occasions >= 3 && insight.cycle ? insight.cycle.days : null,
-        totalSpent: insight.totalSpent,
+        totalSpent: lifetimeSpent(insight),
       },
       opportunity: {
         type: opportunity.type,
