@@ -6,13 +6,27 @@ import { Menu, Sparkles, X } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
+/** The bar on a computer. */
 const NAV_LINKS = [
-  { href: "/#how-it-works", label: "How it works" },
-  { href: "/#features", label: "Features" },
+  { href: "/how-it-works", label: "How it works" },
+  { href: "/features", label: "Features" },
+  { href: "/intelligence", label: "Intelligence" },
   { href: "/smart-offers", label: "Smart offers" },
-  { href: "/#for-your-shop", label: "For your salon" },
-  { href: "/#pricing", label: "Pricing" },
+  { href: "/why-accelio", label: "Why Accelio" },
+  { href: "/pricing", label: "Pricing" },
   { href: "/check", label: "Free ₹ check" },
+];
+
+/** The phone menu has room for more. */
+const MENU_LINKS = [
+  ...NAV_LINKS.slice(0, 2),
+  { href: "/features/billing-counter", label: "Billing counter" },
+  { href: "/features/whatsapp-reminders", label: "WhatsApp reminders" },
+  { href: "/features/proof-of-money", label: "Proof of money" },
+  ...NAV_LINKS.slice(2),
+  { href: "/#for-your-shop", label: "For your salon" },
+  { href: "/faq", label: "Questions" },
+  { href: "/trust", label: "Trust and privacy" },
   { href: "/help", label: "Help" },
 ];
 
@@ -42,7 +56,7 @@ export function SiteNavbar() {
           <span className="text-lg font-semibold tracking-tight">Accelio</span>
         </Link>
 
-        <nav className="hidden items-center gap-8 text-sm font-medium text-muted-foreground md:flex">
+        <nav className="hidden items-center gap-5 text-sm font-medium text-muted-foreground lg:flex xl:gap-7">
           {NAV_LINKS.map((link) => (
             <Link prefetch={false}
               key={link.href}
@@ -54,7 +68,7 @@ export function SiteNavbar() {
           ))}
         </nav>
 
-        <div className="hidden items-center gap-3 md:flex">
+        <div className="hidden items-center gap-3 lg:flex">
           <Link prefetch={false} href="/login" className="inline-flex min-h-11 items-center text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">
             Log in
           </Link>
@@ -63,7 +77,7 @@ export function SiteNavbar() {
           </Link>
         </div>
 
-        <div className="flex items-center gap-1 md:hidden">
+        <div className="flex items-center gap-1 lg:hidden">
         <Link prefetch={false} href="/signup" onClick={() => setOpen(false)} className={buttonVariants({ size: "sm", className: "min-h-10" })}>
           Start free
         </Link>
@@ -80,9 +94,9 @@ export function SiteNavbar() {
       </div>
 
       {open && (
-        <div className="animate-fade-in-up border-t border-border/80 bg-white md:hidden">
+        <div className="animate-fade-in-up max-h-[calc(100vh-4rem)] overflow-y-auto border-t border-border/80 bg-white lg:hidden">
           <nav className="container flex flex-col gap-1 py-3 text-sm font-medium">
-            {NAV_LINKS.map((link) => (
+            {MENU_LINKS.map((link) => (
               <Link prefetch={false}
                 key={link.href}
                 href={link.href}

@@ -165,3 +165,156 @@ textarea:focus-visible,
     animation: none;
   }
 }
+
+/*
+ * Website motion (public pages only). An <InView> wrapper says whether its
+ * section has been reached; elements with an "mv-*" class inside it animate
+ * once, when it has. The nearest wrapper decides (custom properties are
+ * inherited), so a picture inside a long section waits for its own turn.
+ *
+ * Everything is transform/opacity only (cheap on low-end phones). The page
+ * is sent with every wrapper "reached", so with no JavaScript, or before it
+ * loads, nothing is hidden; JavaScript then holds back only the sections
+ * that are still below the screen. The reduced-motion rule at the end
+ * switches all of it off.
+ */
+[data-inview="false"] {
+  --mv-name: none; /* no animation yet */
+  --mv-o: 0; /* hidden meanwhile */
+  --mv-s: 0; /* bars at zero */
+}
+[data-inview="true"] {
+  --mv-name: initial; /* each class falls back to its own animation */
+  --mv-o: 1;
+  --mv-s: 1;
+}
+.mv-up,
+.mv-left,
+.mv-right,
+.mv-pop {
+  opacity: var(--mv-o, 1);
+  animation-duration: 0.6s;
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  animation-fill-mode: both;
+  animation-delay: var(--d, 0ms);
+}
+.mv-up {
+  animation-name: var(--mv-name, mv-up);
+}
+.mv-left {
+  animation-name: var(--mv-name, mv-left);
+}
+.mv-right {
+  animation-name: var(--mv-name, mv-right);
+}
+.mv-pop {
+  animation-name: var(--mv-name, mv-pop);
+  animation-duration: 0.45s;
+  animation-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.mv-bar {
+  transform-origin: left center;
+  transform: scaleX(var(--mv-s, 1));
+  animation: 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-name: var(--mv-name, mv-grow-x);
+  animation-duration: var(--t, 0.9s);
+  animation-delay: var(--d, 0ms);
+}
+/* A bar that fills at a steady pace (the 8-second bill is timed with it). */
+.mv-bar.mv-steady {
+  animation-timing-function: linear;
+}
+/*
+ * Only the start is given: each animation ends at the element's own style,
+ * so a card that lifts on hover still can once it has arrived.
+ */
+@keyframes mv-up {
+  from { opacity: 0; transform: translateY(18px); }
+}
+@keyframes mv-left {
+  from { opacity: 0; transform: translateX(-22px); }
+}
+@keyframes mv-right {
+  from { opacity: 0; transform: translateX(22px); }
+}
+@keyframes mv-pop {
+  from { opacity: 0; transform: scale(0.85); }
+}
+@keyframes mv-grow-x {
+  from { transform: scaleX(0); }
+}
+
+/*
+ * The loop (bill -> learn -> remind -> return -> proof): each step lifts
+ * and lights up in turn. Only transform and opacity move: the glow is a
+ * ready-made ring over the card that fades in and out.
+ */
+.loop-step {
+  animation: loop-lift 12.5s ease-in-out infinite;
+  animation-delay: calc(var(--i, 0) * 2.5s);
+}
+.loop-step::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  border: 2px solid rgb(99 102 241);
+  box-shadow: 0 14px 30px -12px rgb(79 70 229 / 0.45);
+  opacity: 0;
+  pointer-events: none;
+  animation: loop-glow 12.5s ease-in-out infinite;
+  animation-delay: calc(var(--i, 0) * 2.5s);
+}
+@keyframes loop-lift {
+  0%, 22%, 100% { transform: translateY(0); }
+  4%, 16% { transform: translateY(-6px); }
+}
+@keyframes loop-glow {
+  0%, 22%, 100% { opacity: 0; }
+  4%, 16% { opacity: 1; }
+}
+/* A slow, endless row of short claims. Pauses under the finger or pointer. */
+.marquee {
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to right, transparent, black 8%, black 92%, transparent);
+  mask-image: linear-gradient(to right, transparent, black 8%, black 92%, transparent);
+}
+.marquee-track {
+  display: flex;
+  width: max-content;
+  gap: 0.75rem;
+  animation: marquee 48s linear infinite;
+}
+.marquee:hover .marquee-track,
+.marquee:active .marquee-track {
+  animation-play-state: paused;
+}
+@keyframes marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marquee-track {
+    animation: none;
+    flex-wrap: wrap;
+    width: auto;
+  }
+  .marquee-track > [aria-hidden="true"] {
+    display: none;
+  }
+  .loop-step,
+  .loop-step::after {
+    animation: none;
+  }
+  /* No movement and no waiting: a delayed animation would keep its element hidden until its turn. */
+  .mv-up,
+  .mv-pop,
+  .mv-left,
+  .mv-right,
+  .mv-bar {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}

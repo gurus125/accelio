@@ -50,8 +50,28 @@ function matchesPrefix(pathname: string, prefixes: string[]) {
  * Public website pages: nobody needs to be logged in, so they skip the
  * session check entirely (no round trip to Supabase Auth on every visit).
  */
-const PUBLIC_EXACT = new Set(["/", "/pricing", "/smart-offers", "/about", "/contact", "/privacy", "/terms", "/check", "/help", "/manifest.webmanifest", "/sw.js", "/robots.txt", "/sitemap.xml"]);
-const PUBLIC_PREFIXES = ["/help/", "/studio", "/i/", "/marketing/", "/icons/", "/for/"];
+const PUBLIC_EXACT = new Set([
+  "/",
+  "/pricing",
+  "/smart-offers",
+  "/how-it-works",
+  "/features",
+  "/intelligence",
+  "/why-accelio",
+  "/faq",
+  "/trust",
+  "/about",
+  "/contact",
+  "/privacy",
+  "/terms",
+  "/check",
+  "/help",
+  "/manifest.webmanifest",
+  "/sw.js",
+  "/robots.txt",
+  "/sitemap.xml",
+]);
+const PUBLIC_PREFIXES = ["/help/", "/studio", "/i/", "/marketing/", "/icons/", "/for/", "/features/"];
 
 export function isPublicPath(pathname: string): boolean {
   return PUBLIC_EXACT.has(pathname) || PUBLIC_PREFIXES.some((p) => pathname.startsWith(p));

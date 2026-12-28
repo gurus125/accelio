@@ -276,6 +276,33 @@ exact text that will go out, and why.
 - **Salon-type pages**: `/for/mens-salon`, `/for/unisex-salon`, `/for/beauty-parlour` (content in `src/lib/marketing/segments.ts`; return days come from the counter's presets). Linked from the homepage cards, the menu and the footer.
 - **Real stories**: add them to `src/lib/marketing/stories.ts` (with the owner's permission and their money-back numbers, labelled estimated). The homepage section stays hidden while the list is empty. Never invent one.
 
+## Website pages, claims and worked examples
+
+The website is several pages, each explaining one part of Accelio with animations and worked examples.
+
+| Page | What it is for |
+|---|---|
+| `/how-it-works` | The whole loop in five steps (bill, learn, remind, return, proof), the owner's two WhatsApp messages a day, and what Accelio knows on day 1, day 14, week 5, day 45 to 60. |
+| `/features` | Every feature in one line, grouped like the app's menu, each tagged Free / Paid / Growth. |
+| `/features/billing-counter`, `/features/whatsapp-reminders`, `/features/proof-of-money` | One page each, in detail. |
+| `/intelligence` | "Accelio's mind": live examples (below). |
+| `/why-accelio` | What makes it different, what it will not do, who it is for, and every claim with its reason. |
+| `/faq` | 33 questions in six groups, with search-engine data. |
+| `/trust` | Consent, STOP, message limits, who sees what, where data is kept. |
+
+Three rules keep it honest, each enforced by a test (`npm test`):
+
+1. **Every claim has a reason and its numbers come from the product.** All claims live in `src/lib/marketing/claims.ts`, each with a "how we can say this", built from the product's own constants (bill-time targets, plan prices and message counts, the 7-day gap, 3 tries, 20% kept aside, warm-up days). Change the product and the website changes; `scripts/claims-tests.ts` fails if they drift, or if any website file uses a word Accelio can't back up (`UNBACKED_WORDS`: "guarantee", "trusted by", "#1"…). The number of automated checks quoted on `/trust` is compared by `scripts/run-tests.js` with the checks that really ran.
+2. **Examples are worked out by the real code.** `src/lib/marketing/examples.ts` runs made-up salons through the same functions the app uses, when the page is built: a customer's rhythm, today's due list, the leak finder (on a salon with one hidden pattern it has to find), the forecast check (a simulated salon run week by week, shown with its bad weeks), "what Accelio knows" on day 10, and the money-back sum. WhatsApp messages on the pages are the real templates filled with example names. Where the product sends no reply (after STOP, after the Yes / No buttons) the pages show a note of what Accelio saved, not an invented message. `scripts/website-tests.ts` checks all of it.
+3. **No invented proof.** No customer counts, testimonials, percentage promises or awards. Real stories still go in `src/lib/marketing/stories.ts` when there are some.
+
+Other things to know:
+
+- **Animations** are CSS only (`globals.css`, "Website motion"; no library), move only `transform` and `opacity`, and are off for people who ask for reduced motion. An `<InView>` wrapper (`src/components/marketing/motion/in-view.tsx`) starts them when a section is reached. The page is sent with everything visible, so nothing is hidden without JavaScript.
+- **Shared pieces**: `src/components/marketing/blocks.tsx` (page shell, hero, bands, claim cards, the loop, WhatsApp chat, FAQ list, page links) and `visuals.tsx` (the 8-second bill, rhythm chart, money-back sum, day report, comparison table).
+- **New page?** Add it to `SITE_PAGES` in `src/lib/marketing/site.ts` (sitemap, footer check), to `PUBLIC_EXACT` or `PUBLIC_PREFIXES` in `src/lib/supabase/middleware.ts`, and to the `PUBLIC` list in `scripts/page-budget.mjs`. The website test fails until all three are done.
+- `/sitemap.xml` and `/robots.txt` are generated (`src/app/sitemap.ts`, `robots.ts`): the website is open to search engines; the app, private invoice links and the API are not. They use `NEXT_PUBLIC_APP_URL`, else Vercel's production address.
+
 ## Speed
 
 **Trying it on your own computer?** `npm run dev` is the *development* mode: the first time you open each page it is built on the spot (5–10 seconds), and the page code isn't minified. That is normal and doesn't happen for real users. To see real speed locally, run:
@@ -430,6 +457,19 @@ Also:
 
 Migration `0048_day_one_groups.sql` lets hold-back records keep the two new group names; until it is applied the app saves them as "no group" (nothing breaks). No other schema change: imports are recognised by the note they already write.
 
+## Where customers are lost, and a forecast that checks itself (no migration)
+
+Two things an owner can't see from a day report (`src/lib/intelligence/leaks.ts`, `owner.ts`; tests: `scripts/round4-tests.ts`).
+
+| What | How it works |
+|---|---|
+| **Where customers are being lost** (Insights, owner only) | For each customer, their latest visit old enough for a no-show to be visible is one trial: did they come back? Accelio compares the customers lost after one staff member, one service, the salon's busiest days or a discounted bill with *similar* customers (matched by how many visits they had before, so a new stylist is not blamed for getting the first-timers). A value in more than 70% of visits (the staple haircut) has no fair comparison and is skipped. It says **Clear** only when the gap is too big to be chance and **Worth watching** when it could still be; otherwise "No place stands out". A clear one is also a move in Accelio's plan for the week. |
+| **The forecast checks itself** | Each morning's forecast for the next 7 days is kept with the day's stored answers (`insight_snapshots.summary.forecast7`, as the owner saw it, with any correction in it). A week later it is compared with the customers who came: "expected 61, came 58". The card shows how close it usually is. If the forecast, before any correction, leaned the same way for 3 or more weeks, new forecasts are moved part of the way back (half after 3 checks, about three quarters after 8, never by more than about a quarter). |
+| **Every visit in the days ahead** | The forecast used to count each customer once however long the period, so someone who comes every 10 days was one visit in "the next 30 days". It now adds the visits after the next one, and follows a customer service by service when their services never share a day (a beard trim every 10 days, a haircut every month). On two simulated salons the 30-day forecast went from about 74% low to about 18% low. |
+| **Staff needed** | Goes by the last 12 weeks (not the salon's whole history) and never asks for more people than have worked on one day in that time. A day that needs more is shown as "(all)". |
+
+None of this needs a migration: the stored forecast lives in a JSON column that already exists, and answers stored before this read as "nothing yet".
+
 ## Roles and the department menu (migration 0046)
 
 The menu is grouped by department, and each person sees only their part. One list, `src/lib/auth/page-access.ts`, drives both the menu (sidebar, phone tabs, "More" sheet) and the page guard (`guardPage()` at the top of each page), so a hidden page is also closed when typed in.
@@ -477,7 +517,7 @@ What the database and server now enforce, whatever a browser sends:
 
 ## Environment variables
 
-`NEXT_PUBLIC_APP_URL` (optional): your public address (e.g. `https://accelio.in`) for links inside WhatsApp messages.
+`NEXT_PUBLIC_APP_URL` (optional): your public address (e.g. `https://accelio.in`) for links inside WhatsApp messages, and for the website's sitemap, robots.txt and canonical links (Vercel's production address is used when it is not set).
 
 `NEXT_PUBLIC_SUPPORT_WHATSAPP` (optional): your support WhatsApp number for the "Stuck? WhatsApp us" button (or set `SITE.whatsapp` in `src/lib/site-config.ts`).
 
@@ -519,6 +559,8 @@ gitignored, and `.env.example` only ever holds placeholders.
 | Route | Description |
 | --- | --- |
 | `/` | Marketing landing page |
+| `/how-it-works`, `/features`, `/features/*`, `/intelligence`, `/why-accelio`, `/faq`, `/trust` | Website pages (see "Website pages, claims and worked examples") |
+| `/sitemap.xml`, `/robots.txt` | Generated for search engines |
 | `/login` | Login screen (visual only) |
 | `/signup` | Signup screen (visual only) |
 | `/onboarding` | 4-step onboarding flow |

@@ -5,10 +5,22 @@ const FOOTER_COLUMNS = [
   {
     heading: "Product",
     links: [
-      { href: "/#how-it-works", label: "How it works" },
-      { href: "/#features", label: "Features" },
+      { href: "/how-it-works", label: "How it works" },
+      { href: "/features", label: "All features" },
+      { href: "/features/billing-counter", label: "Billing counter" },
+      { href: "/features/whatsapp-reminders", label: "WhatsApp reminders" },
+      { href: "/features/proof-of-money", label: "Proof of money" },
+      { href: "/intelligence", label: "Accelio's mind" },
       { href: "/smart-offers", label: "Smart offers" },
       { href: "/pricing", label: "Pricing" },
+    ],
+  },
+  {
+    heading: "Learn",
+    links: [
+      { href: "/why-accelio", label: "Why Accelio" },
+      { href: "/faq", label: "Questions and answers" },
+      { href: "/trust", label: "Trust and privacy" },
       { href: "/check", label: "Free ₹ loss check" },
       { href: "/help", label: "Help & how-to videos" },
     ],
@@ -41,7 +53,7 @@ export function SiteFooter() {
   return (
     <footer className="py-12">
       <div className="container">
-        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid gap-10 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6">
           <div>
             <div className="flex items-center gap-2">
               <div className="flex h-7 w-7 items-center justify-center rounded-md bg-brand-500 text-white">
