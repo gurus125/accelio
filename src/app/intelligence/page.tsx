@@ -101,7 +101,6 @@ export default function IntelligencePage() {
   const earlyMiss = avg(misses.slice(-3));
   const lateMiss = avg(misses.slice(0, 3));
   const lean = check.track.ownLean ?? 0;
-  const otherSalonLeaks = salon.insight.leaks;
   const accuracy = runBacktest({ customers: salon.customers, visits: salon.visits, ctx: { now: salon.now, timeZone: "Asia/Kolkata", salonType: "unisex" } });
   return (
     <PageShell>
@@ -177,12 +176,12 @@ export default function IntelligencePage() {
               <LeaksCard report={leaks} />
             </ExampleFrame>
           }
-          facts={["After one staff member, one service, the busiest days, or a discount.", "Compared with similar customers, so a new stylist is not blamed for getting the hardest customers.", "“Clear” only when the gap is too big to be chance. Otherwise “Worth watching”."]}
+          facts={["After one staff member, one service, the busiest days, or a discount.", "Compared with similar customers, so a new stylist is not blamed for getting the hardest customers.", "Each visit is compared with visits in the same months, and the bar rises with the number of things compared. “Clear” only when the gap is too big to be chance."]}
         >
           <p>
             We built a salon with one hidden pattern: new customers who first come on its packed Sundays return less. We did not tell Accelio. It found it, sized it in ₹, and said how sure it is.
           </p>
-          {otherSalonLeaks?.enough && otherSalonLeaks.leaks.length === 0 && <p>On our other sample salon, which has no such pattern, the same check says: “{otherSalonLeaks.note.split(":")[0]}.” Saying nothing is also an answer.</p>}
+          <p>When nothing stands out, the card says so. Saying nothing is also an answer.</p>
         </Step>
 
         <Step

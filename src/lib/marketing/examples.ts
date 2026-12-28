@@ -127,17 +127,17 @@ export function exampleLeakCustomers(today: DateKey): LeakCustomer[] {
     for (let k = start + (stopped ? 84 : 0); k < 260; k += 28) occasions.unshift(visit(k, i, i % 5 === 0 ? "beard_trim" : "haircut"));
     customers.push({ id: `r${n++}`, occasions, windowDays: 40, tenure: "existing", earlierVisits: 0, monthly: 260 });
   }
-  // New customers who first came on a Sunday, 2 to 8 months ago: 12 of 36 came back.
-  for (let i = 0; i < 36; i++) {
+  // New customers who first came on a Sunday, 2 to 8 months ago: 12 of 40 were back within three weeks.
+  for (let i = 0; i < 40; i++) {
     const first = sundays[i % sundays.length] + 28 * (2 + (Math.floor(i / sundays.length) % 6));
-    const back = i % 3 === 0;
-    customers.push({ id: `s${n++}`, occasions: back ? [visit(first, i), visit(normal[(i * 3) % normal.length], i)] : [visit(first, i)], windowDays: 40, tenure: "new", earlierVisits: 0, monthly: 240 });
+    const back = i % 10 < 3;
+    customers.push({ id: `s${n++}`, occasions: back ? [visit(first, i), visit(first - 22, i)] : [visit(first, i)], windowDays: 40, tenure: "new", earlierVisits: 0, monthly: 240 });
   }
-  // New customers who first came on any other day: 42 of 60 came back.
-  for (let i = 0; i < 60; i++) {
+  // New customers who first came on any other day: 50 of 72 were back within three weeks.
+  for (let i = 0; i < 72; i++) {
     const first = normal[i % normal.length] + 28 * (2 + (Math.floor(i / normal.length) % 6));
-    const back = i % 10 < 7;
-    customers.push({ id: `n${n++}`, occasions: back ? [visit(first, i), visit(normal[(i * 7) % normal.length], i)] : [visit(first, i)], windowDays: 40, tenure: "new", earlierVisits: 0, monthly: 240 });
+    const back = i % 36 < 25;
+    customers.push({ id: `n${n++}`, occasions: back ? [visit(first, i), visit(first - 22, i)] : [visit(first, i)], windowDays: 40, tenure: "new", earlierVisits: 0, monthly: 240 });
   }
   return customers;
 }

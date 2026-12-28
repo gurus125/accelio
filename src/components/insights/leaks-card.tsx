@@ -12,10 +12,10 @@ function Compare({ leak }: { leak: Leak }) {
   const max = Math.max(leak.rate, leak.usualRate, 0.01);
   const rows = [
     { label: leak.factor === "busy_day" ? "Busiest days" : leak.factor === "discounted" ? "On a discount" : leak.value, rate: leak.rate, n: `${leak.lost} of ${leak.n}`, tone: "bg-danger-500" },
-    { label: "Similar customers", rate: leak.usualRate, n: "usual", tone: "bg-slate-400" },
+    { label: "Similar visits", rate: leak.usualRate, n: "usual", tone: "bg-slate-400" },
   ];
   return (
-    <div className="mt-2 space-y-1.5" role="img" aria-label={`${pct(leak.rate)} did not come back, against ${pct(leak.usualRate)} usually for similar customers`}>
+    <div className="mt-2 space-y-1.5" role="img" aria-label={`${pct(leak.rate)} did not come back in their usual time, against ${pct(leak.usualRate)} usually for similar visits`}>
       {rows.map((r) => (
         <div key={r.label} className="flex items-center gap-2 text-xs">
           <span className="w-24 shrink-0 truncate text-muted-foreground">{r.label}</span>
@@ -53,8 +53,11 @@ export function LeaksCard({ report }: { report: LeakReport | null }) {
         ) : (
           <>
             <p>
-              Of {report.judged.regulars} regulars Accelio can judge, {report.usual.regulars != null ? pct(report.usual.regulars) : "—"} did not come back
-              {report.judged.firstVisits > 0 && report.usual.firstVisits != null ? `; of ${report.judged.firstVisits} new customers, ${pct(report.usual.firstVisits)}` : ""}. {report.note}
+              {report.judged.regulars > 0 && report.usual.regulars != null
+                ? `After ${report.judged.regulars.toLocaleString("en-IN")} visits by regulars that Accelio can judge, the customer did not come back in their usual time ${pct(report.usual.regulars)} of the time. `
+                : ""}
+              {report.judged.firstVisits > 0 && report.usual.firstVisits != null ? `Of ${report.judged.firstVisits} new customers, ${pct(report.usual.firstVisits)} did not come back in the usual time. ` : ""}
+              {report.note}
             </p>
             {report.leaks.length > 0 && (
               <ul className="space-y-3">
@@ -68,12 +71,16 @@ export function LeaksCard({ report }: { report: LeakReport | null }) {
                       {leak.headlineHi}
                     </p>
                     <Compare leak={leak} />
-                    {leak.monthly > 0 && (
-                      <p className="mt-2">
-                        About <strong>{Math.round(leak.excess)}</strong> more customers lost than usual, worth about <strong>{formatINR(leak.monthly)}</strong> a month
-                        (estimated).
-                      </p>
-                    )}
+                    <p className="mt-2">
+                      About <strong>{leak.excess}</strong> more than usual
+                      {leak.stillAway === leak.lost ? "; none has been back since" : `; ${leak.stillAway} of the ${leak.lost} have not been back since`}.
+                      {leak.monthly > 0 && (
+                        <>
+                          {" "}
+                          If they stay away: about <strong>{formatINR(leak.monthly)}</strong> a month (estimated).
+                        </>
+                      )}
+                    </p>
                     <p className="mt-1 text-muted-foreground">{leak.advice}</p>
                   </li>
                 ))}
@@ -83,18 +90,20 @@ export function LeaksCard({ report }: { report: LeakReport | null }) {
         )}
         <Why>
           <p>
-            Each customer is judged once, by their latest visit that is old enough for a no-show to be visible. If they came again after it, that visit kept them;
-            if not, it lost them. Regulars and first visits are compared separately.
+            Every visit old enough to judge gets the same question: did the customer come back within their own usual time after it? A regular is judged
+            once per visit; a new customer&apos;s first visit is judged on its own. &quot;Did not come back in time&quot; covers both customers who are gone
+            and customers who came late; the card says how many have not been back at all.
           </p>
           <p>
             Accelio then compares like with like: visits with one staff member against visits with the others, one service against the rest, your busiest days
-            against normal days, discounted bills against full-price ones. A customer of 20 visits is far less likely to leave than one of 2, so each customer
-            is compared with others who had a similar number of visits before. A service that nearly every visit includes can&apos;t be compared with &quot;the
-            rest&quot;, and is left out.
+            against normal days, and (for new customers) a discounted first bill against a full-price one. Each visit is compared only with visits in the same
+            two months, by customers who had a similar number of visits before. A service that nearly every visit includes can&apos;t be compared with &quot;the
+            rest&quot;, and is left out. So are customers you marked as moved away.
           </p>
           <p>
-            &quot;Clear&quot; means the gap is too big to be chance. &quot;Worth watching&quot; means it could still be chance, because many things are compared at once.
-            It shows where customers are lost, not why.
+            {report.compared ? `${report.compared} comparisons were made. ` : ""}The more things are compared, the more likely one looks bad by luck, so the bar
+            rises with the number of comparisons. &quot;Clear&quot; means about a 1 in 100 chance that anything listed is a fluke; &quot;Worth watching&quot; about 1
+            in 10. It shows where customers are lost, not why.
           </p>
         </Why>
       </CardContent>

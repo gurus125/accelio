@@ -166,7 +166,8 @@ export function brainBrief(input: BrainInput): BrainBrief {
           kind: "leak",
           title: leak.headline,
           titleHi: leak.headlineHi,
-          impact: leak.monthly > 0 ? leak.monthly : null,
+          // Not money to win this week: these customers are already late or gone. The ₹ is in the text.
+          impact: null,
           urgency: "this_week",
           effort: "a few calls",
           confidence: "medium",
@@ -177,7 +178,7 @@ export function brainBrief(input: BrainInput): BrainBrief {
       );
     } else {
       const watch1 = (insight.leaks?.leaks ?? [])[0];
-      if (watch1) watch.push(`Worth watching: ${watch1.headline.charAt(0).toLowerCase()}${watch1.headline.slice(1)} (${watch1.lost} of ${watch1.n}; could still be chance).`);
+      if (watch1) watch.push(`Worth watching: ${watch1.headline.charAt(0).toLowerCase()}${watch1.headline.slice(1)} (about ${watch1.excess} more than usual; could still be chance).`);
     }
   }
 

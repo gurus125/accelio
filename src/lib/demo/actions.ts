@@ -157,7 +157,8 @@ export async function seedDemoSalon(): Promise<{ error?: string; customers?: num
       if (error) throw new Error(error.message);
     }
 
-    await invalidateInsightCache(business.id, supabase);
+    // The salon's data was replaced: forecasts made for the old data must not be checked against the new.
+    await invalidateInsightCache(business.id, supabase, { keepForecasts: false });
     revalidatePath("/", "layout");
     return { customers: customerIds.size, bills: bills.length };
   } catch (err) {
