@@ -26,7 +26,7 @@ import {
 import { effectiveUplift, median, type ReturnStatus } from "./models";
 import { computeSalonSignals, staffLoyalty, type SalonSignals, type StaffLoyalty } from "./signals";
 import type { StoredLearning } from "./learning";
-import { dailySeries, forecast, serviceTrends, visitsPerStaffDay, type DailyPoint, type Forecast, type ForecastTrack, type ServiceTrend, type ServiceLine } from "./owner";
+import { STAFFING_LOOKBACK_DAYS, dailySeries, forecast, serviceTrends, teamSize, visitsPerStaffDay, type DailyPoint, type Forecast, type ForecastTrack, type ServiceTrend, type ServiceLine } from "./owner";
 import { maturity, salonHistory, warmupDaysFor, type Maturity, type SalonHistory, type Tenure } from "./history";
 import { findLeaks, type LeakReport } from "./leaks";
 
@@ -119,8 +119,10 @@ export interface BusinessInsight {
   daily: DailyPoint[];
   /** Per service: growing/fading, brings people back, price changes. */
   serviceTrends: ServiceTrend[];
-  /** Visits one staff member handles on a normal day. */
+  /** Visits one staff member handles on a normal day (last 12 weeks). */
   perStaff: number | null;
+  /** The most staff seen billing on one day in the last 12 weeks. */
+  team?: number | null;
   /** Where more customers than usual never come back (by staff, service, busy days, discounts). */
   leaks?: LeakReport | null;
   /** Past 7-day forecasts against what happened (filled by the loader, which reads the stored forecasts). */
@@ -128,8 +130,8 @@ export interface BusinessInsight {
 }
 
 /** The forecast for a salon's screens: the engine's forecast, corrected by how past ones turned out. */
-export function insightForecast(insight: Pick<BusinessInsight, "customers" | "daily" | "perStaff" | "forecastTrack">, today: DateKey, days?: number): Forecast {
-  return forecast({ customers: insight.customers, daily: insight.daily ?? [], today, days, perStaff: insight.perStaff, correction: insight.forecastTrack?.correction ?? 1 });
+export function insightForecast(insight: Pick<BusinessInsight, "customers" | "daily" | "perStaff" | "forecastTrack"> & Pick<Partial<BusinessInsight>, "team">, today: DateKey, days?: number): Forecast {
+  return forecast({ customers: insight.customers, daily: insight.daily ?? [], today, days, perStaff: insight.perStaff, team: insight.team ?? null, correction: insight.forecastTrack?.correction ?? 1 });
 }
 
 /* ---------------------------------------------------------------------- */
@@ -285,7 +287,7 @@ function ownerSeries(
   today: DateKey,
   history: SalonHistory,
   tenures: Map<string, Tenure>
-): Pick<BusinessInsight, "daily" | "serviceTrends" | "perStaff"> {
+): Pick<BusinessInsight, "daily" | "serviceTrends" | "perStaff" | "team"> {
   const lines: ServiceLine[] = [];
   const staffDays = new Map<DateKey, { staff: Set<string>; visits: number }>();
   const seen = new Set<string>();
@@ -312,7 +314,8 @@ function ownerSeries(
   return {
     daily: dailySeries(occasionsByCustomer, today, 120, { history, tenures }),
     serviceTrends: serviceTrends(lines, firstVisitKeys, today, history),
-    perStaff: visitsPerStaffDay(staffDays),
+    perStaff: visitsPerStaffDay(staffDays, addDaysToDateKey(today, -STAFFING_LOOKBACK_DAYS)),
+    team: teamSize(staffDays, addDaysToDateKey(today, -STAFFING_LOOKBACK_DAYS)),
   };
 }
 

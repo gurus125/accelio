@@ -480,7 +480,7 @@ export async function refreshInsightCache(
     insight.forecastTrack = forecastTrack(await loadStoredForecasts(supabase, business.id, day), insight.daily, day);
     // Kept as the owner sees it (with the correction just worked out), and the correction with it.
     const correction = insight.forecastTrack.correction;
-    const forecast7 = stored?.forecast7 ?? forecastToKeep(forecast({ customers: insight.customers, daily: insight.daily, today: day, perStaff: insight.perStaff, correction }), correction);
+    const forecast7 = stored?.forecast7 ?? forecastToKeep(forecast({ customers: insight.customers, daily: insight.daily, today: day, perStaff: insight.perStaff, team: insight.team ?? null, correction }), correction);
     const snapshot = toSnapshotRow(business.id, day, insight, computedAt, { dataQualityScore: quality.score, backtest: keepBacktest, forecast7 });
     const { error } = await supabase.from("insight_snapshots").upsert(snapshot, { onConflict: "business_id,day" });
     if (error) throw new Error(error.message);

@@ -7,7 +7,7 @@
 import { analyzeBusiness, insightForecast } from "@/lib/intelligence/business";
 import type { IntelContext, IntelCustomer, IntelVisit } from "@/lib/intelligence/engine";
 import { LEAK_MIN_REGULARS, findLeaks, type LeakCustomer } from "@/lib/intelligence/leaks";
-import { customerVisits, expectedVisits, forecast, forecastToKeep, forecastTrack, type DailyPoint, type ForecastCustomer, type StoredForecast } from "@/lib/intelligence/owner";
+import { customerVisits, expectedVisits, forecast, forecastToKeep, forecastTrack, teamSize, visitsPerStaffDay, type DailyPoint, type ForecastCustomer, type StoredForecast } from "@/lib/intelligence/owner";
 import { median, proportionGap } from "@/lib/intelligence/stats";
 import { brainBrief } from "@/lib/intelligence/brain";
 import { rebuildBusinessInsight, toSnapshotRow } from "@/lib/intelligence/cache";
@@ -397,6 +397,43 @@ const series = (days: number, f: (ago: number) => { visits: number; sales: numbe
   eq(sum(customerVisits({ ...apart, services: undefined }, 30)).toFixed(4), sum(expectedVisits(4, overall, 0.97, 17, 30)).toFixed(4), "without the services, the overall rhythm");
   // The register's count makes a customer a known regular.
   ok(sum(customerVisits({ ...apart, services: undefined, occasions: 1, knownVisits: 20 }, 60)) > sum(customerVisits({ ...apart, services: undefined, occasions: 1 }, 60)), "20 visits in the register count for more than 1 bill");
+}
+
+/* -------------------- Staff needed: this year's salon, this team --------- */
+{
+  // A salon that was quiet a year ago (2 staff, 6 visits a day) and is busy now (3 staff, 18 a day).
+  const staffDays = new Map<string, { staff: Set<string>; visits: number }>();
+  for (let ago = 300; ago > 84; ago--) staffDays.set(day(ago), { staff: new Set(["Sonu", "Raju"]), visits: 6 });
+  for (let ago = 84; ago >= 1; ago--) staffDays.set(day(ago), { staff: new Set(["Sonu", "Raju", "Imran"]), visits: 18 });
+  eq(visitsPerStaffDay(staffDays), 3, "over all its history one person seems to handle 3 customers a day");
+  eq(visitsPerStaffDay(staffDays, day(84)), 6, "going by the last 12 weeks it is 6: that is the salon next week's staffing is for");
+  eq(teamSize(staffDays, day(84)), 3, "and the team is 3");
+  // Too few recent days with staff on the bills: fall back to all of them rather than say nothing.
+  const fewRecent = new Map(staffDays);
+  for (let ago = 84; ago >= 6; ago--) fewRecent.delete(day(ago));
+  eq(visitsPerStaffDay(fewRecent, day(84)), 3, "five recent days are too few to go by: the whole history is used");
+  eq(teamSize(fewRecent, day(84)), null, "and the team size is not guessed from five days");
+  eq(teamSize(new Map(), day(84)), null, "no staff on any bill: no team size");
+
+  // The forecast never asks for more staff than the team has.
+  const daily = series(60, (ago) => ({ visits: ago % 7 === 0 ? 30 : 16, sales: ago % 7 === 0 ? 7500 : 4000 })).map((p) => ({ ...p, warmup: true }));
+  const plain = forecast({ customers: [], daily, today: TODAY, perStaff: 6 });
+  const capped = forecast({ customers: [], daily, today: TODAY, perStaff: 6, team: 3 });
+  const busiest = plain.days.slice(0, 7).reduce((a, d) => ((d.staffNeeded ?? 0) > (a.staffNeeded ?? 0) ? d : a));
+  ok((busiest.staffNeeded ?? 0) >= 5, `without the team size the busiest day asks for ${busiest.staffNeeded} staff`);
+  const same = capped.days.find((d) => d.date === busiest.date)!;
+  eq([same.staffNeeded, same.full], [3, true], "with a team of 3 it says 3, and marks the day as needing everyone");
+  ok(capped.days.every((d) => (d.staffNeeded ?? 0) <= 3), "no day asks for more people than the salon has");
+  const normal = capped.days.find((d) => !d.full)!;
+  ok(normal.staffNeeded === 3 || normal.staffNeeded === 2 ? normal.full === undefined : true, "a day the team can handle is not marked");
+  eq(capped.next7, plain.next7, "the customers and ₹ expected are the same: only the staffing advice changes");
+  eq(forecast({ customers: [], daily, today: TODAY, perStaff: 6, team: 0 }).days[0].staffNeeded, plain.days[0].staffNeeded, "a nonsense team size is ignored");
+  eq(insightForecast({ customers: [], daily, perStaff: 6, team: 3 }, TODAY).days.every((d) => (d.staffNeeded ?? 0) <= 3), true, "screens get the capped figure");
+  // The team size survives being stored and read back.
+  const b = analyzeBusiness({ customers: [], visits: [], ctx: { now: NOW, timeZone: "Asia/Kolkata", salonType: "salon" } });
+  const row = toSnapshotRow("biz", TODAY, { ...b, team: 4 }, NOW.toISOString(), {});
+  eq(rebuildBusinessInsight(b.customers, JSON.parse(JSON.stringify(row.summary))).team, 4, "the team size is kept with the stored answers");
+  eq(rebuildBusinessInsight(b.customers, { ...JSON.parse(JSON.stringify(row.summary)), team: undefined }).team, null, "answers stored before this read as 'not known'");
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

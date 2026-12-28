@@ -178,7 +178,7 @@ export function answerQuestion(question: string, insight: BusinessInsight, today
       return {
         intent,
         text: `Next 7 days: about ${f.next7.customers} customers and ${rupees(f.next7.sales)} (estimated).`,
-        items: f.days.map((d) => ({ label: `${d.weekday} ${d.date.slice(8)}`, detail: `~${Math.round(d.customers)} customers${d.staffNeeded ? ` · ${d.staffNeeded} staff` : ""}` })),
+        items: f.days.map((d) => ({ label: `${d.weekday} ${d.date.slice(8)}`, detail: `~${Math.round(d.customers)} customers${d.staffNeeded ? ` · ${d.staffNeeded} staff${d.full ? " (all)" : ""}` : ""}` })),
       };
     }
     case "at_risk": {

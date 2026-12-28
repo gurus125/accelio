@@ -197,8 +197,10 @@ export interface ForecastDay {
   weekday: string;
   customers: number;
   sales: number;
-  /** Staff to have in, from customers per staff on a normal day. */
+  /** Staff to have in, from customers per staff on a normal day. Never more than the team. */
   staffNeeded: number | null;
+  /** The day needs more hands than the team has: everyone in, and it will be a stretch. */
+  full?: boolean;
 }
 
 export interface Forecast {
@@ -207,6 +209,8 @@ export interface Forecast {
   next30: { customers: number; sales: number };
   /** Customers one staff member usually handles in a day (from your busy days). */
   perStaff: number | null;
+  /** The most staff seen working on one day lately: "staff needed" never goes above it. */
+  team?: number | null;
   /**
    * How it was worked out. rhythm: each customer's own chance of coming.
    * pattern: what the salon's days have looked like so far (its first
@@ -295,6 +299,8 @@ export function forecast(input: {
   days?: number;
   /** Visits per staff-day on a normal day, if known. */
   perStaff?: number | null;
+  /** The salon's team size, if known: no day asks for more staff than there are. */
+  team?: number | null;
   /**
    * From the forecast check: a factor near 1 that corrects a steady lean in
    * past forecasts (they ran low or high several weeks in a row).
@@ -363,18 +369,21 @@ export function forecast(input: {
     const byPatternSales = countByWd[wd] >= 2 ? salesByWd[wd] / countByWd[wd] : avgSales;
     const customers = (rhythmWeight * byRhythm + (1 - rhythmWeight) * byPattern) * correction;
     const sales = (rhythmWeight * byRhythmSales + (1 - rhythmWeight) * byPatternSales) * correction;
+    const wanted = input.perStaff && input.perStaff > 0 ? Math.max(1, Math.ceil(customers / input.perStaff)) : null;
+    const team = input.team && input.team > 0 ? input.team : null;
     days.push({
       date,
       weekday: WEEKDAYS[wd],
       customers: Math.round(customers * 10) / 10,
       sales: Math.round(sales),
-      staffNeeded: input.perStaff && input.perStaff > 0 ? Math.max(1, Math.ceil(customers / input.perStaff)) : null,
+      staffNeeded: wanted != null && team != null ? Math.min(wanted, team) : wanted,
+      ...(wanted != null && team != null && wanted > team ? { full: true } : {}),
     });
   }
   const total = (n: number) => days.slice(0, n).reduce((a, d) => ({ customers: a.customers + d.customers, sales: a.sales + d.sales }), { customers: 0, sales: 0 });
   const r = (x: { customers: number; sales: number }) => ({ customers: Math.round(x.customers), sales: Math.round(x.sales) });
   const basis: Forecast["basis"] = rhythmWeight >= 0.999 ? "rhythm" : rhythmWeight <= 0.001 ? "pattern" : "blend";
-  return { days, next7: r(total(Math.min(7, horizon))), next30: r(total(horizon)), perStaff: input.perStaff ?? null, basis };
+  return { days, next7: r(total(Math.min(7, horizon))), next30: r(total(horizon)), perStaff: input.perStaff ?? null, team: input.team ?? null, basis };
 }
 
 /* ---------------------- Accelio checks its own forecast ------------------ */
@@ -495,13 +504,33 @@ export function forecastTrack(stored: StoredForecast[], daily: DailyPoint[], tod
   return { checks, typicalMiss, lean, ownLean, correction, text };
 }
 
-/** Visits one staff member handles on a normal day: median over days with 2+ staff working. */
-export function visitsPerStaffDay(staffDays: Map<DateKey, { staff: Set<string>; visits: number }>): number | null {
-  const rates: number[] = [];
-  for (const d of staffDays.values()) if (d.staff.size >= 1 && d.visits >= 3) rates.push(d.visits / d.staff.size);
+/** Staffing is judged on the last 12 weeks: what the salon was a year ago says little about next week. */
+export const STAFFING_LOOKBACK_DAYS = 84;
+
+/**
+ * Visits one staff member handles on a normal day: the median over days
+ * with staff recorded. With `since`, only days from then on count, unless
+ * there are too few of them.
+ */
+export function visitsPerStaffDay(staffDays: Map<DateKey, { staff: Set<string>; visits: number }>, since?: DateKey): number | null {
+  const ratesFrom = (from?: DateKey) => {
+    const rates: number[] = [];
+    for (const [date, d] of staffDays) if ((!from || date >= from) && d.staff.size >= 1 && d.visits >= 3) rates.push(d.visits / d.staff.size);
+    return rates;
+  };
+  let rates = ratesFrom(since);
+  if (since && rates.length < 10) rates = ratesFrom();
   if (rates.length < 10) return null;
   const m = median(rates) as number;
   return Math.max(2, Math.round(m * 10) / 10);
+}
+
+/** The salon's team: the most staff seen billing on one day lately. Null until 10 days have staff recorded. */
+export function teamSize(staffDays: Map<DateKey, { staff: Set<string>; visits: number }>, since?: DateKey): number | null {
+  const sizes: number[] = [];
+  for (const [date, d] of staffDays) if ((!since || date >= since) && d.staff.size >= 1) sizes.push(d.staff.size);
+  if (sizes.length < 10) return null;
+  return Math.max(...sizes);
 }
 
 /* ---------------------------- Service insights --------------------------- */

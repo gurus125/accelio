@@ -84,7 +84,7 @@ export function ForecastCard({ forecast, track = null }: { forecast: Forecast; t
                 <span className="block h-full rounded-full bg-brand-500" style={{ width: `${Math.round((d.customers / max) * 100)}%` }} />
               </span>
               <span className="w-28 shrink-0 text-right tabular-nums">
-                ~{Math.round(d.customers)} · {d.staffNeeded != null ? `${d.staffNeeded} staff` : formatINR(d.sales)}
+                ~{Math.round(d.customers)} · {d.staffNeeded != null ? `${d.staffNeeded} staff${d.full ? " (all)" : ""}` : formatINR(d.sales)}
               </span>
             </li>
           ))}
@@ -124,7 +124,12 @@ export function ForecastCard({ forecast, track = null }: { forecast: Forecast; t
               {forecast.basis === "blend" ? " While Accelio is still getting to know your regulars, this is mixed with what your days usually look like." : ""}
             </p>
           )}
-          {forecast.perStaff != null && <p>Staff needed assumes one person handles about {forecast.perStaff} customers a day, as on your normal days.</p>}
+          {forecast.perStaff != null && (
+            <p>
+              Staff needed assumes one person handles about {forecast.perStaff} customers a day, as on your normal days in the last 12 weeks
+              {forecast.team ? `, and is never more than the ${forecast.team} who have worked on one day. “(all)” means the day needs everyone and will still be a stretch.` : "."}
+            </p>
+          )}
           <p>A forecast, not a promise: festivals, weather and walk-ins change it.</p>
           <p>
             Every morning Accelio keeps its forecast for the 7 days that follow and later compares it with the customers who came. If it runs low or high for
