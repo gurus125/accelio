@@ -41,7 +41,7 @@ export type StoredSummary = Pick<
   "learnedCycles" | "staff" | "weekdays" | "slowDays" | "pulse" | "pairs" | "upliftUsed" | "upliftMeasured" | "salon" | "staffLoyalty" | "learning" | "daily" | "serviceTrends" | "perStaff" | "leaks" | "forecastTrack"
 > & {
   /** The 7-day forecast made that morning, kept so Accelio can check itself against what happened. */
-  forecast7?: { customers: number; sales: number } | null;
+  forecast7?: { customers: number; sales: number; factor?: number } | null;
 };
 
 export interface InsightSnapshotRow {
@@ -148,7 +148,7 @@ export function toSnapshotRow(
   day: string,
   insight: BusinessInsight,
   computedAt: string,
-  extras: { dataQualityScore?: number | null; backtest?: BacktestReport | null; forecast7?: { customers: number; sales: number } | null } = {}
+  extras: { dataQualityScore?: number | null; backtest?: BacktestReport | null; forecast7?: { customers: number; sales: number; factor?: number } | null } = {}
 ): InsightSnapshotRow {
   return {
     business_id: businessId,

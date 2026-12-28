@@ -7,7 +7,7 @@
 import { analyzeBusiness, insightForecast } from "@/lib/intelligence/business";
 import type { IntelContext, IntelCustomer, IntelVisit } from "@/lib/intelligence/engine";
 import { LEAK_MIN_REGULARS, findLeaks, type LeakCustomer } from "@/lib/intelligence/leaks";
-import { forecast, forecastToKeep, forecastTrack, type DailyPoint, type StoredForecast } from "@/lib/intelligence/owner";
+import { customerVisits, expectedVisits, forecast, forecastToKeep, forecastTrack, type DailyPoint, type ForecastCustomer, type StoredForecast } from "@/lib/intelligence/owner";
 import { median, proportionGap } from "@/lib/intelligence/stats";
 import { brainBrief } from "@/lib/intelligence/brain";
 import { rebuildBusinessInsight, toSnapshotRow } from "@/lib/intelligence/cache";
@@ -250,13 +250,17 @@ const series = (days: number, f: (ago: number) => { visits: number; sales: numbe
   ok(t.text != null && t.text.includes("last 3 weeks") && t.text.includes("within 9%"), `plain text (${t.text})`);
 }
 {
-  // Forecasts ran 20% low four weeks in a row: the next ones are raised half-way.
-  const daily = series(60, () => ({ visits: 12, sales: 3000 }));
+  // Forecasts ran 20% low week after week: the next ones are raised part of the way, more as the checks add up.
+  const daily = series(70, () => ({ visits: 12, sales: 3000 }));
   const stored: StoredForecast[] = [8, 15, 22, 29].map((ago) => ({ day: day(ago), customers: 70, sales: 17500 }));
+  const three = forecastTrack(stored.slice(0, 3), daily, TODAY);
+  eq(three.correction, 1.1, "after 3 checks new forecasts are raised 10% (half-way)");
   const t = forecastTrack(stored, daily, TODAY);
   eq(t.checks.length, 4, "4 checks");
   eq(Math.round((t.lean ?? 0) * 100), 20, "20% more came than forecast");
-  eq(t.correction, 1.1, "new forecasts are raised 10% (half-way)");
+  eq(Math.round(t.correction * 1000), 1114, "after 4, a little more (4 parts in 7 of the lean)");
+  const eight = forecastTrack([8, 15, 22, 29, 36, 43, 50, 57].map((ago) => ({ day: day(ago), customers: 70, sales: 17500 })), daily, TODAY);
+  eq(Math.round(eight.correction * 1000), 1145, "after 8, about three quarters: never the whole lean on a few weeks' evidence");
   ok(t.text!.includes("ran 20% low") && t.text!.includes("raised"), `and it says so (${t.text})`);
   // Ran high: lowered, but never by more than a fifth.
   const high = forecastTrack([8, 15, 22, 29].map((ago) => ({ day: day(ago), customers: 200, sales: 50000 })), daily, TODAY);
@@ -292,6 +296,35 @@ const series = (days: number, f: (ago: number) => { visits: number; sales: numbe
   eq(mixed.correction, 1, "a mix of high and low weeks is not corrected");
 }
 {
+  // The loop as it really runs: each morning's forecast is kept as the owner saw it, with the correction in it.
+  // The engine on its own says 70 a week; 84 come, week after week.
+  const daily = series(120, () => ({ visits: 12, sales: 3000 }));
+  const kept: StoredForecast[] = [];
+  const corrections: number[] = [];
+  const shownMiss: number[] = [];
+  for (let ago = 71; ago >= 1; ago -= 7) {
+    // "Today" moves forward a week at a time; what was kept before is judged.
+    const today = day(ago);
+    const t = forecastTrack(kept, daily, today);
+    corrections.push(t.correction);
+    if (t.typicalMiss != null) shownMiss.push(t.typicalMiss);
+    kept.push({ day: today, customers: Math.round(70 * t.correction * 10) / 10, sales: Math.round(17500 * t.correction), factor: t.correction });
+  }
+  const last = corrections[corrections.length - 1];
+  eq(corrections.slice(0, 3), [1, 1, 1], "nothing is corrected until three forecasts have been judged");
+  ok(last > 1.12 && last <= 1.16, `the correction settles near three quarters of the 20% lean (${corrections.map((c) => c.toFixed(3)).join(", ")})`);
+  const tail = corrections.slice(-4);
+  ok(Math.max(...tail) - Math.min(...tail) < 0.02, "and stays there: a corrected forecast is not mistaken for a good one and un-corrected again");
+  ok(corrections.every((c, i) => i === 0 || c >= corrections[i - 1] - 0.001), "it never swings back and forth on the way");
+  ok(shownMiss[0] > 0.15 && shownMiss[shownMiss.length - 1] < 0.08, `what the owner sees gets closer (usually within ${Math.round(shownMiss[0] * 100)}% → ${Math.round(shownMiss[shownMiss.length - 1] * 100)}%)`);
+  const now = forecastTrack(kept, daily, day(-6));
+  ok(now.text!.includes("On its own the forecast runs about 20% low") && now.text!.includes("raises it to match"), `and the card explains the standing correction (${now.text})`);
+  eq(Math.round((now.ownLean ?? 0) * 100), 20, "the lean is always measured on the forecast before its correction");
+  // A forecast stored before corrections were kept (no factor) is read as uncorrected.
+  eq(forecastTrack([8, 15, 22].map((ago) => ({ day: day(ago), customers: 70, sales: 17500 })), daily, TODAY).correction, 1.1, "old stored forecasts still work");
+  eq(forecastTrack([8, 15, 22].map((ago) => ({ day: day(ago), customers: 70, sales: 17500, factor: 0 })), daily, TODAY).correction, 1.1, "a nonsense factor is read as none");
+}
+{
   // What is kept each morning: the 7 days after today.
   // A salon in its first weeks: the forecast goes by what its days have looked like.
   const daily = series(40, (ago) => ({ visits: ago % 7 === 0 ? 14 : 9, sales: ago % 7 === 0 ? 3500 : 2250 })).map((p) => ({ ...p, warmup: true }));
@@ -300,6 +333,7 @@ const series = (days: number, f: (ago: number) => { visits: number; sales: numbe
   const keep = forecastToKeep(f)!;
   const sum = f.days.slice(1, 8).reduce((a, d) => a + d.customers, 0);
   eq(keep.customers, Math.round(sum * 10) / 10, "days 1 to 7 are kept (today is not: it is partly over when the run is late)");
+  eq([keep.factor, forecastToKeep(f, 1.1234567)!.factor, forecastToKeep(f, null)!.factor, forecastToKeep(f, -2)!.factor], [1, 1.123, 1, 1], "with the correction that was in it");
   ok(keep.sales > 0, "with the ₹");
   eq(forecastToKeep({ ...f, days: f.days.slice(0, 5) }), null, "a forecast shorter than 8 days can't be kept");
   // The correction scales every day of a new forecast.
@@ -309,6 +343,60 @@ const series = (days: number, f: (ago: number) => { visits: number; sales: numbe
   const viaInsight = insightForecast({ customers: [], daily, perStaff: null, forecastTrack: { checks: [], typicalMiss: null, lean: 0.2, correction: 1.1, text: null } }, TODAY);
   eq(viaInsight.next7, raised.next7, "screens use the corrected forecast");
   eq(insightForecast({ customers: [], daily, perStaff: null }, TODAY).next7, f.next7, "no check yet: the plain forecast");
+}
+
+/* ------------- A month has more than one visit in it (forecast) ---------- */
+{
+  const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
+  const tenDays = { days: 10, sigma: 0.25 };
+  const monthly = { days: 30, sigma: 0.25 };
+  // Someone who comes every 10 days and is due today.
+  const month = expectedVisits(10, tenDays, 0.97, 12, 30);
+  ok(sum(month) > 2.2 && sum(month) < 3.3, `every 10 days = 2 to 3 visits in the next 30 days, not 1 (${sum(month).toFixed(2)})`);
+  ok(month.every((v) => v >= 0), "never a negative chance");
+  // A monthly customer who came the day before yesterday: next to nothing this week, about a coin's toss this month.
+  const week = expectedVisits(2, monthly, 0.97, 8, 7);
+  ok(sum(week) < 0.02, `a monthly customer who just came is not expected this week (${sum(week).toFixed(3)})`);
+  const theirMonth = sum(expectedVisits(2, monthly, 0.97, 8, 30));
+  ok(theirMonth > 0.4 && theirMonth < 0.75, `and once, maybe, in the next 30 days (${theirMonth.toFixed(2)})`);
+  // The first 7 days of a 30-day forecast are the 7-day forecast: what is kept each morning doesn't depend on the horizon.
+  const first7 = expectedVisits(10, tenDays, 0.97, 12, 30).slice(0, 7);
+  eq(first7.map((v) => v.toFixed(6)), expectedVisits(10, tenDays, 0.97, 12, 7).map((v) => v.toFixed(6)), "a longer horizon doesn't change the nearer days");
+  // More days can only add visits.
+  ok(sum(expectedVisits(10, tenDays, 0.97, 12, 60)) > sum(month), "60 days hold more visits than 30");
+  eq(sum(expectedVisits(10, tenDays, 0, 12, 30)), 0, "someone who is surely gone is expected never");
+  ok(sum(expectedVisits(400, monthly, 0.05, 8, 30)) < 0.05, "a monthly customer not seen for 400 days adds next to nothing");
+  eq(sum(expectedVisits(-3, tenDays, 0.97, 12, 7)) > 0, true, "a bad 'days since' doesn't break it");
+  // A one-time visitor is less sure to keep coming than a regular, visit after visit.
+  ok(sum(expectedVisits(10, tenDays, 0.9, 1, 60)) < sum(expectedVisits(10, tenDays, 0.9, 12, 60)), "after each return a regular is likelier to come again than a newcomer");
+
+  // The forecast for a salon whose regulars come every 10 days.
+  const cycle = { days: 10, low: 8, high: 13, sigma: 0.25, confidence: "high" as const, source: "personal" as const, gaps: 8 };
+  const regulars: ForecastCustomer[] = Array.from({ length: 40 }, (_, i) => ({ occasions: 9, daysSince: 1 + (i % 10), cycle, stillWithUs: 0.96, averageTicket: 150, valueTicket: 150, status: "early" as const }));
+  const f30 = forecast({ customers: regulars, daily: [], today: TODAY });
+  ok(f30.next30.customers > 90 && f30.next30.customers < 125, `40 regulars every 10 days = about 100 visits in 30 days (${f30.next30.customers}); counting each once would say 40`);
+  ok(f30.next7.customers > 20 && f30.next7.customers < 32, `and about 26 in the next 7 (${f30.next7.customers})`);
+  ok(Math.abs(f30.next30.sales - f30.next30.customers * 150) < 150 * 2, "₹ follow the visits");
+  eq(forecast({ customers: regulars, daily: [], today: TODAY, days: 7 }).next7, f30.next7, "the 7-day number is the same whichever horizon is asked for");
+
+  // Services that never share a day are followed one by one, once each has been had twice.
+  const beard = { key: "beard_trim", label: "Beard trim", discreet: false, occasions: 12, lastDate: day(9), daysSince: 9, cycle: { ...cycle }, status: "due" as const, averageAmount: 100 };
+  const haircut = { key: "haircut", label: "Haircut", discreet: false, occasions: 5, lastDate: day(4), daysSince: 4, cycle: { ...cycle, days: 30, low: 24, high: 38 }, status: "early" as const, averageAmount: 250 };
+  const overall = { ...cycle, days: 8, low: 4, high: 12, sigma: 0.45 };
+  const apart: ForecastCustomer = { occasions: 17, daysSince: 4, cycle: overall, stillWithUs: 0.97, averageTicket: 150, valueTicket: 150, status: "early", services: [beard, haircut] };
+  const beardOnly = sum(expectedVisits(9, beard.cycle, 0.97, 12, 30));
+  const haircutOnly = sum(expectedVisits(4, haircut.cycle, 0.97, 5, 30));
+  ok(Math.abs(sum(customerVisits(apart, 30)) - (beardOnly + haircutOnly)) < 0.01, `beard trims and haircuts on different days: both rhythms are counted (${sum(customerVisits(apart, 30)).toFixed(2)} = ${beardOnly.toFixed(2)} + ${haircutOnly.toFixed(2)})`);
+  // The same two services always had together are one visit, not two.
+  const together: ForecastCustomer = { ...apart, occasions: 12, services: [beard, { ...haircut, occasions: 12 }] };
+  eq(sum(customerVisits(together, 30)).toFixed(4), sum(expectedVisits(4, overall, 0.97, 12, 30)).toFixed(4), "always together: one rhythm, their own");
+  // A service had once is not a rhythm yet.
+  const once: ForecastCustomer = { ...apart, occasions: 13, services: [beard, { ...haircut, occasions: 1 }] };
+  eq(sum(customerVisits(once, 30)).toFixed(4), sum(expectedVisits(4, overall, 0.97, 13, 30)).toFixed(4), "a service had once doesn't split the customer in two");
+  // No services known (older stored answers): the customer's own rhythm.
+  eq(sum(customerVisits({ ...apart, services: undefined }, 30)).toFixed(4), sum(expectedVisits(4, overall, 0.97, 17, 30)).toFixed(4), "without the services, the overall rhythm");
+  // The register's count makes a customer a known regular.
+  ok(sum(customerVisits({ ...apart, services: undefined, occasions: 1, knownVisits: 20 }, 60)) > sum(customerVisits({ ...apart, services: undefined, occasions: 1 }, 60)), "20 visits in the register count for more than 1 bill");
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

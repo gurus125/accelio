@@ -474,11 +474,13 @@ export async function refreshInsightCache(
     let keepBacktest: BacktestReport | null = backtest;
     // Today's first forecast is the one to check later: a run in the evening already knows who came today.
     const { data: todays } = await supabase.from("insight_snapshots").select("backtest, forecast7:summary->forecast7").eq("business_id", business.id).eq("day", day).maybeSingle();
-    const stored = todays as { backtest: BacktestReport | null; forecast7: { customers: number; sales: number } | null } | null;
+    const stored = todays as { backtest: BacktestReport | null; forecast7: { customers: number; sales: number; factor?: number } | null } | null;
     if (!keepBacktest) keepBacktest = stored?.backtest ?? null;
     // Accelio checks itself: past forecasts against what happened, and a gentle correction if they leaned one way.
     insight.forecastTrack = forecastTrack(await loadStoredForecasts(supabase, business.id, day), insight.daily, day);
-    const forecast7 = stored?.forecast7 ?? forecastToKeep(forecast({ customers: insight.customers, daily: insight.daily, today: day, perStaff: insight.perStaff }));
+    // Kept as the owner sees it (with the correction just worked out), and the correction with it.
+    const correction = insight.forecastTrack.correction;
+    const forecast7 = stored?.forecast7 ?? forecastToKeep(forecast({ customers: insight.customers, daily: insight.daily, today: day, perStaff: insight.perStaff, correction }), correction);
     const snapshot = toSnapshotRow(business.id, day, insight, computedAt, { dataQualityScore: quality.score, backtest: keepBacktest, forecast7 });
     const { error } = await supabase.from("insight_snapshots").upsert(snapshot, { onConflict: "business_id,day" });
     if (error) throw new Error(error.message);
@@ -503,10 +505,11 @@ export async function loadStoredForecasts(supabase: SupabaseClient, businessId: 
       .limit(days + 5);
     if (error || !data) return [];
     const out: StoredForecast[] = [];
-    for (const row of data as { day: string; forecast7: { customers?: number; sales?: number } | null }[]) {
+    for (const row of data as { day: string; forecast7: { customers?: number; sales?: number; factor?: number } | null }[]) {
       const customers = Number(row.forecast7?.customers);
       const sales = Number(row.forecast7?.sales);
-      if (Number.isFinite(customers) && Number.isFinite(sales)) out.push({ day: row.day, customers, sales });
+      const factor = Number(row.forecast7?.factor);
+      if (Number.isFinite(customers) && Number.isFinite(sales)) out.push({ day: row.day, customers, sales, factor: Number.isFinite(factor) && factor > 0 ? factor : 1 });
     }
     return out;
   } catch {

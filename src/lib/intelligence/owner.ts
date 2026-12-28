@@ -9,7 +9,7 @@
  */
 
 import { addDaysToDateKey, daysBetweenDateKeys, parseDateKey, type DateKey } from "@/lib/dates";
-import { returnCdf } from "./models";
+import { loyaltyPrior, returnCdf, type Cycle } from "./models";
 import { ticketOf, type CustomerInsight, type Occasion } from "./engine";
 import type { SalonHistory, Tenure } from "./history";
 
@@ -217,12 +217,79 @@ export interface Forecast {
 
 /**
  * Expected customers and ₹ per day for the next `days` days: each known
- * customer's chance of coming that day (from their rhythm and how likely
- * they're still yours), plus the usual number of new customers for that
- * weekday, shaped by how busy each weekday usually is.
+ * customer's expected visits that day (their next visit and the ones after
+ * it, from their rhythm and how likely they're still yours), plus the usual
+ * number of new customers for that weekday, shaped by how busy each weekday
+ * usually is.
  */
+/**
+ * Expected visits on each of the next `horizon` days for one rhythm: the
+ * chance their next visit falls on that day, plus the visits after that
+ * one (someone who comes every 10 days comes three times in a month, not
+ * once). After each return they stay a customer with a high but not
+ * certain chance.
+ */
+export function expectedVisits(daysSince: number, cycle: Pick<Cycle, "days" | "sigma">, alive: number, visits: number, horizon: number): number[] {
+  const m = new Array(horizon).fill(0);
+  const since = Math.max(0, daysSince);
+  const base = 1 - returnCdf(since, cycle);
+  if (base <= 1e-6 || !(alive > 0)) return m;
+  // first[t]: chance the next visit is on day t. gap[k]: chance the visit after a visit comes k days later.
+  const first = new Array(horizon).fill(0);
+  const gap = new Array(horizon).fill(0);
+  let prevFirst = 1 - base;
+  let prevGap = returnCdf(1, cycle);
+  for (let t = 0; t < horizon; t++) {
+    const f = returnCdf(since + t + 1, cycle);
+    first[t] = (alive * (f - prevFirst)) / base;
+    prevFirst = f;
+    const g = returnCdf(t + 2, cycle);
+    gap[t] = g - prevGap; // a gap of t + 1 days
+    prevGap = g;
+  }
+  const stays = Math.min(0.97, loyaltyPrior(visits + 1));
+  for (let t = 0; t < horizon; t++) {
+    let v = first[t];
+    for (let s = 0; s < t; s++) if (m[s] > 0) v += stays * m[s] * gap[t - s - 1];
+    m[t] = v;
+  }
+  return m;
+}
+
+/** A customer's services come on different days when their visit days add up to (nearly) the days each service was had. */
+const SEPARATE_DAYS_SHARE = 0.8;
+
+/**
+ * Expected visits per day for one customer. Someone whose services come on
+ * the same day (haircut and beard together) is one rhythm. Someone whose
+ * services come on different days (a beard trim every 10 days, a haircut
+ * every month) is several rhythms at once, and following only "their next
+ * visit" would miss the others. A service counts as a rhythm of its own
+ * only once they have had it twice.
+ */
+export function customerVisits(c: ForecastCustomer, horizon: number): number[] {
+  const known = Math.max(c.occasions, c.knownVisits ?? 0);
+  const one = () => expectedVisits(c.daysSince as number, c.cycle as Cycle, c.stillWithUs, known, horizon);
+  const services = (c.services ?? []).filter((s) => s.cycle);
+  if (services.length < 2) return one();
+  const serviceDays = services.reduce((a, s) => a + s.occasions, 0);
+  // 1 when no two services ever shared a day; 0.5 when two services always come together.
+  const separate = serviceDays > 0 ? Math.min(1, c.occasions / serviceDays) : 0;
+  const streams = services.filter((s) => s.occasions >= 2);
+  if (separate < SEPARATE_DAYS_SHARE || streams.length < 2) return one();
+  const out = new Array(horizon).fill(0);
+  for (const s of streams) {
+    const m = expectedVisits(s.daysSince, s.cycle as Cycle, c.stillWithUs, s.knownVisits ?? s.occasions, horizon);
+    for (let t = 0; t < horizon; t++) out[t] += separate * m[t];
+  }
+  return out;
+}
+
+export type ForecastCustomer = Pick<CustomerInsight, "occasions" | "daysSince" | "cycle" | "stillWithUs" | "averageTicket" | "status" | "valueTicket"> &
+  Partial<Pick<CustomerInsight, "services" | "knownVisits">>;
+
 export function forecast(input: {
-  customers: Pick<CustomerInsight, "occasions" | "daysSince" | "cycle" | "stillWithUs" | "averageTicket" | "status" | "valueTicket">[];
+  customers: ForecastCustomer[];
   daily: DailyPoint[];
   today: DateKey;
   days?: number;
@@ -240,13 +307,11 @@ export function forecast(input: {
   const expectedSales = new Array(horizon).fill(0);
   for (const c of input.customers) {
     if (c.occasions === 0 || !c.cycle || c.daysSince == null || c.status === "lost") continue;
-    const base = 1 - returnCdf(c.daysSince, c.cycle);
-    if (base <= 1e-6) continue;
     const ticket = ticketOf(c);
+    const visits = customerVisits(c, horizon);
     for (let d = 0; d < horizon; d++) {
-      const p = (c.stillWithUs * (returnCdf(c.daysSince + d + 1, c.cycle) - returnCdf(c.daysSince + d, c.cycle))) / base;
-      expected[d] += p;
-      expectedSales[d] += p * ticket;
+      expected[d] += visits[d];
+      expectedSales[d] += visits[d] * ticket;
     }
   }
   // New customers and weekday shape from the last 8 weeks.
@@ -314,11 +379,13 @@ export function forecast(input: {
 
 /* ---------------------- Accelio checks its own forecast ------------------ */
 
-/** The forecast kept each morning: customers and ₹ expected over the 7 days after that day. */
+/** The forecast kept each morning: customers and ₹ expected over the 7 days after that day, as the owner saw it. */
 export interface StoredForecast {
   day: DateKey;
   customers: number;
   sales: number;
+  /** The correction that was already in it (absent or 1 = none). */
+  factor?: number;
 }
 
 export interface ForecastCheck {
@@ -337,8 +404,10 @@ export interface ForecastTrack {
   checks: ForecastCheck[];
   /** The usual size of the miss (median, as a share). Null until there are 2 checks. */
   typicalMiss: number | null;
-  /** How much more (+) or fewer (−) came than forecast over all checks. Null until 3. */
+  /** How much more (+) or fewer (−) came than the forecast the owner saw, over all checks. Null until 3. */
   lean: number | null;
+  /** The same for the forecast before any correction: what the correction is worked out from. Null until 3. */
+  ownLean?: number | null;
   /** Applied to new forecasts: 1 unless past ones leaned the same way week after week. */
   correction: number;
   text: string | null;
@@ -349,26 +418,37 @@ export const FORECAST_CHECK_WEEKS = 8;
 const MIN_FORECAST_TO_CHECK = 5;
 
 /** What the forecast made today should be remembered as: the 7 days after today (complete days, whenever in the day it runs). */
-export function forecastToKeep(f: Forecast): { customers: number; sales: number } | null {
+export function forecastToKeep(f: Forecast, factor: number | null = 1): { customers: number; sales: number; factor: number } | null {
   const week = f.days.slice(1, 8);
   if (week.length < 7) return null;
   return {
     customers: Math.round(week.reduce((a, d) => a + d.customers, 0) * 10) / 10,
     sales: Math.round(week.reduce((a, d) => a + d.sales, 0)),
+    factor: usableFactor(factor),
   };
+}
+
+function usableFactor(factor: number | null | undefined): number {
+  return factor != null && Number.isFinite(factor) && factor > 0 ? Math.round(factor * 1000) / 1000 : 1;
 }
 
 /**
  * Compares past forecasts with what happened. One check a week (the
  * forecast made 8, 15, 22… days ago against the 7 days that followed), so
- * no day is counted twice. If forecasts leaned the same way for weeks, new
- * ones are nudged half-way back: enough to fix a steady lean, not enough to
- * chase one odd week.
+ * no day is counted twice.
+ *
+ * Two things are measured. How close the forecast the owner saw was: that
+ * is what the card shows. And how far the forecast leans before any
+ * correction: if it leaned the same way for weeks, new forecasts are moved
+ * part of the way back, half after 3 checks and more as the checks add up
+ * (enough to fix a steady lean, not enough to chase one odd week).
  */
 export function forecastTrack(stored: StoredForecast[], daily: DailyPoint[], today: DateKey): ForecastTrack {
   const byDay = new Map(daily.map((p) => [p.date, p]));
   const storedByDay = new Map(stored.map((f) => [f.day, f]));
   const checks: ForecastCheck[] = [];
+  /** What each checked forecast was before its correction. */
+  const own: number[] = [];
   for (let w = 0; w < FORECAST_CHECK_WEEKS; w++) {
     const target = addDaysToDateKey(today, -(8 + 7 * w));
     // The morning run can be missed on a day: the day before or after will do.
@@ -388,20 +468,31 @@ export function forecastTrack(stored: StoredForecast[], daily: DailyPoint[], tod
     }
     if (!complete) continue;
     checks.push({ day: f.day, expectedCustomers: Math.round(f.customers), cameCustomers: came, expectedSales: Math.round(f.sales), actualSales: Math.round(sales), miss: (came - f.customers) / f.customers });
+    own.push(f.customers / usableFactor(f.factor));
   }
-  if (checks.length < 2) return { checks, typicalMiss: null, lean: null, correction: 1, text: checks.length ? "One forecast checked so far. Accelio shows how close it usually is after two." : null };
+  if (checks.length < 2) return { checks, typicalMiss: null, lean: null, ownLean: null, correction: 1, text: checks.length ? "One forecast checked so far. Accelio shows how close it usually is after two." : null };
   const typicalMiss = median(checks.map((c) => Math.abs(c.miss))) as number;
-  const expected = checks.reduce((a, c) => a + c.expectedCustomers, 0);
+  const n = checks.length;
   const came = checks.reduce((a, c) => a + c.cameCustomers, 0);
-  const lean = checks.length >= 3 && expected > 0 ? came / expected - 1 : null;
+  const expected = checks.reduce((a, c) => a + c.expectedCustomers, 0);
+  const expectedOwn = own.reduce((a, b) => a + b, 0);
+  const lean = n >= 3 && expected > 0 ? came / expected - 1 : null;
+  const ownLean = n >= 3 && expectedOwn > 0 ? came / expectedOwn - 1 : null;
   // A steady lean: 3+ checks, 10%+ overall, and at least 3 in 4 of them on the same side.
-  const sameSide = lean != null ? checks.filter((c) => Math.sign(c.miss) === Math.sign(lean)).length / checks.length : 0;
-  const correction = lean != null && Math.abs(lean) >= 0.1 && sameSide >= 0.75 ? Math.max(0.8, Math.min(1.25, 1 + lean * 0.5)) : 1;
-  const within = Math.round(typicalMiss * 100);
-  const text =
-    `Checked against the last ${checks.length} weeks: the 7-day forecast was usually within ${within}% of the customers who came.` +
-    (correction !== 1 ? ` It ran ${Math.round(Math.abs(lean as number) * 100)}% ${(lean as number) > 0 ? "low" : "high"}, so the forecast is now ${(lean as number) > 0 ? "raised" : "lowered"} a little.` : "");
-  return { checks, typicalMiss, lean, correction, text };
+  const sameSide = ownLean != null ? checks.filter((c, i) => Math.sign(c.cameCustomers - own[i]) === Math.sign(ownLean)).length / n : 0;
+  const steady = ownLean != null && Math.abs(ownLean) >= 0.1 && sameSide >= 0.75;
+  const correction = steady ? Math.max(0.8, Math.min(1.25, 1 + (ownLean as number) * (n / (n + 3)))) : 1;
+  const pct = (x: number) => Math.round(Math.abs(x) * 100);
+  let text = `Checked against the last ${n} weeks: the 7-day forecast was usually within ${pct(typicalMiss)}% of the customers who came.`;
+  if (correction !== 1) {
+    const low = (ownLean as number) > 0;
+    // Did the forecasts the owner saw lean too, or is the correction already doing its work?
+    const sawIt = lean != null && Math.abs(lean) >= 0.1 && Math.sign(lean) === Math.sign(ownLean as number);
+    text += sawIt
+      ? ` It ran ${pct(lean as number)}% ${low ? "low" : "high"}, so the forecast is now ${low ? "raised" : "lowered"} a little.`
+      : ` On its own the forecast runs about ${pct(ownLean as number)}% ${low ? "low" : "high"} for your salon, so Accelio ${low ? "raises" : "lowers"} it to match.`;
+  }
+  return { checks, typicalMiss, lean, ownLean, correction, text };
 }
 
 /** Visits one staff member handles on a normal day: median over days with 2+ staff working. */
