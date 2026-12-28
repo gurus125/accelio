@@ -17,21 +17,21 @@ import { TEMPLATE_LANGUAGES, TEMPLATE_LANGUAGE_LABELS } from "@/lib/templates/ca
 export const metadata: Metadata = {
   title: "WhatsApp reminders for salons: each customer, when they are due",
   description:
-    "Accelio reminds each customer on WhatsApp when they are due by their own rhythm, in English, Hindi, Hinglish or Bengali, only if they said yes, never more than one reminder or offer in 7 days. With discreet wording for beauty parlours.",
+    "Accelio reminds each customer on WhatsApp when they are due by their own rhythm, in English, Hindi, Hinglish or Bengali, only if they said yes, and not to a number messaged in the last 7 days. With discreet wording for beauty parlours.",
   alternates: { canonical: "/features/whatsapp-reminders" },
   openGraph: { title: "WhatsApp reminders | Accelio", description: "The right customer, on the right day, in their language, and never too often." },
 };
 
 const LIMITS = [
-  { icon: UserCheck, big: "Only if they said yes", text: "The WhatsApp bill asks every customer. No answer means no reminders." },
-  { icon: Hand, big: `1 in ${RECOMMENDATION_CONTACT_COOLDOWN_DAYS} days`, text: "At most one reminder or offer to a number in a week. A bill is separate: it goes with each bill." },
-  { icon: BellRing, big: `${WIN_BACK_MAX_TRIES} tries, then stop`, text: "For a regular who stopped coming. After the third, Accelio leaves them alone until they visit." },
-  { icon: ShieldCheck, big: "STOP means stop", text: "A customer who replies STOP is never sent a reminder or offer again." },
+  { icon: UserCheck, big: "Only if they said yes", text: "By tapping Yes on the bill, messaging you, or telling your staff. No yes, no reminders." },
+  { icon: Hand, big: `1 in ${RECOMMENDATION_CONTACT_COOLDOWN_DAYS} days`, text: "Accelio's own reminders never go to a number messaged in the last 7 days. Campaigns you send yourself are separate." },
+  { icon: BellRing, big: `${WIN_BACK_MAX_TRIES} tries, then stop`, text: "For a regular who stopped coming. After the third reminder, Accelio's reminders stop until they visit." },
+  { icon: ShieldCheck, big: "STOP means stop", text: "A customer who replies STOP gets no more reminders or offers, unless they opt in again." },
 ];
 
 const LADDER = [
   { day: "When they are late", title: "A friendly reminder", text: "The normal reminder. Many regulars only needed the nudge." },
-  { day: "14 or more days later", title: "A small offer", text: "The smallest discount that has worked in your salon. You approve it in the morning update." },
+  { day: "14 or more days later", title: "A small offer", text: "A small offer, 10% to begin with. It goes out with that morning's reminders when you tap Send." },
   { day: "21 or more days after that", title: "A last message", text: "Says it is the last one. Then Accelio stops until they visit again." },
 ];
 
@@ -50,10 +50,10 @@ export default function WhatsappRemindersPage() {
         eyebrow="WhatsApp reminders"
         title="The right customer, on the right day,"
         accent="and never too often."
-        sub="A haircut customer is due in four weeks; a threading customer in under three. Accelio keeps each customer's own clock for each service and reminds them on WhatsApp when it runs out. Only customers who said yes, and never more than one reminder or offer in a week."
+        sub="A haircut customer is due in four weeks; a threading customer in under three. Accelio keeps each customer's own clock for each service and reminds them on WhatsApp when it runs out. Only customers who said yes, and never to a number Accelio messaged in the last week."
         hi={claim("own-rhythm").hi}
         aside={<ChatMock title="Style Studio" lines={[{ from: "salon", text: exampleMessage("return_reminder", "en").text, time: "10:02 am" }, { from: "customer", text: "Sunday morning works?", time: "10:20 am" }, { from: "salon", text: "Yes, Sunday 11 am. See you!", time: "10:21 am" }]} />}
-        points={["Sent from your salon's number", `${TEMPLATE_LANGUAGES.length} languages`, "Customers reply to you"]}
+        points={["Sent from your salon's number", `${TEMPLATE_LANGUAGES.length} languages`, "Replies saved in Accelio"]}
         secondary={{ href: "/how-it-works", label: "How Accelio works" }}
       />
 
@@ -76,7 +76,7 @@ export default function WhatsappRemindersPage() {
           title="Each customer has their own clock"
           hi="हर सर्विस का अपना समय।"
           visual={<RhythmChart example={rhythm} />}
-          facts={["Learnt from the gaps between their own visits, per service.", "Moved for the weekday they usually come, salary week and the season.", "New to Accelio? It starts from the usual gap for that service."]}
+          facts={["Learnt from the gaps between their own visits, per service.", "A reminder for someone just due waits up to 3 days for the day before their usual weekday.", "New to Accelio? It starts from the usual gap for that service."]}
         >
           <p>
             A reminder on a fixed date for everyone reaches most people on the wrong day. Accelio measures the gaps between each customer&apos;s visits, so the message arrives when that person is actually due.
@@ -88,8 +88,8 @@ export default function WhatsappRemindersPage() {
           n={3}
           title="You approve with one tap each morning"
           hi="सुबह एक टैप, और रिमाइंडर चले जाते हैं।"
-          visual={<ChatMock title="Accelio" lines={[{ from: "salon", text: digest.text, buttons: digest.buttons, picked: digest.buttons[0], time: "9:00 am" }, { from: "salon", text: "✅ Reminders sent to 12 customers.", time: "9:01 am" }]} />}
-          facts={["Who is due today and what their visits are worth, on your WhatsApp.", "Send reminders, or Not today.", "Or switch on automations and they go by themselves, inside the same limits."]}
+          visual={<ChatMock title="Accelio" lines={[{ from: "salon", text: digest.text, buttons: digest.buttons, picked: digest.buttons[0], time: "9:00 am" }, { from: "salon", text: "✅ Reminders sent to 12 customers.", time: "9:10 am" }]} />}
+          facts={["How many are due today and what their visits are worth, on your WhatsApp.", "Send reminders, or Not today.", "Nothing goes out to customers until you tap."]}
         >
           <p>You do not open an app to run reminders. The morning message comes to the owner&apos;s phone with the number of customers due and what they are worth. Tap once.</p>
         </Step>
@@ -101,7 +101,7 @@ export default function WhatsappRemindersPage() {
           title="Accelio picks who is worth a message"
           hi="किसे संदेश भेजना फ़ायदेमंद है, यह Accelio चुनता है।"
           visual={<DueList rows={due} />}
-          facts={["Ranked by what the visit is worth and how much a reminder helps.", "Customers who would come anyway are skipped.", "When your month's messages run short, the best ones go first."]}
+          facts={["Ranked by what the visit is worth and how much a reminder helps.", "Once enough customers are measured, a group that returns just as often without a reminder stops getting them.", "When your month's messages run short, the best ones go first."]}
         >
           <p>Messages cost money, so they should go where they bring someone back. Accelio ranks the due list and tells you which reminders are worth sending.</p>
         </Step>
@@ -159,7 +159,7 @@ export default function WhatsappRemindersPage() {
           ))}
         </ol>
         <p className="mv-up mx-auto mt-6 max-w-2xl text-center text-sm text-muted-foreground" style={delay(4)}>
-          Customers kept aside get none of the three, so the money-back report can say what the ladder really brought.
+          Customers kept aside get none of Accelio&apos;s three reminders, so the money-back report can compare the two groups.
         </p>
       </Band>
 
@@ -168,9 +168,9 @@ export default function WhatsappRemindersPage() {
           <ChatMock title="Style Studio" lines={[{ from: "salon", text: review.text, time: "7:10 pm" }, { from: "customer", text: "5", time: "7:14 pm" }, { from: "salon", text: reviewLinkText("en", "Style Studio", "g.page/r/your-salon/review"), time: "7:14 pm" }]} />
           <ul className="space-y-3">
             {[
-              [Star, "Customers who agreed are asked", `A few hours after the bill: a rating from 1 to 5, by replying to one message. Not more than once in ${FEEDBACK_COOLDOWN_DAYS} days.`],
+              [Star, "Customers who agreed are asked", `When switched on: a few hours after the bill, a rating from 1 to 5 by replying to one message. Not more than once in ${FEEDBACK_COOLDOWN_DAYS} days.`],
               [MessageCircle, "Happy customers get your Google review link", "It goes only to those who rated you 4 or 5 (you can set the bar)."],
-              [ShieldCheck, "Low ratings come to you first", "The owner is told at once, and Accelio groups the comments into reasons: waiting time, price, staff behaviour, the result, cleanliness."],
+              [ShieldCheck, "Low ratings come to you first", "Low ratings are flagged in the app (and on WhatsApp when it can be delivered), and Accelio groups the comments into reasons: waiting time, price, staff behaviour, the result, cleanliness."],
             ].map(([Icon, title, text], i) => {
               const I = Icon as React.ComponentType<{ className?: string }>;
               return (

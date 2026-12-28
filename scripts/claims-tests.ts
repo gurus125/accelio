@@ -66,8 +66,8 @@ const mentions = (text: string, word: string) => (word === "#1" ? /#1(?![0-9a-f]
   eq(PLANS.free.priceInPaise, 0, "and really costs ₹0");
   ok(claim("languages").big.startsWith(String(TEMPLATE_LANGUAGES.length)) && MESSAGE_LANGUAGES.length === TEMPLATE_LANGUAGES.length, "number of message languages = the templates'");
   ok(MESSAGE_LANGUAGES.every((name) => claim("languages").text.includes(name)), `every language is named (${MESSAGE_LANGUAGES.join(", ")})`);
-  ok(all(claim("no-spam")).includes(`${RECOMMENDATION_CONTACT_COOLDOWN_DAYS} days`) && all(claim("no-spam")).includes(`${WIN_BACK_MAX_TRIES} tries`), "message gap and number of tries = the product's limits");
-  ok(all(claim("no-spam")).includes("reminder or offer") && all(claim("no-spam")).includes(`${FEEDBACK_COOLDOWN_DAYS} days`), "the gap is claimed for reminders and offers only (a bill goes with every bill), and the feedback limit is the product's");
+  ok(all(claim("no-spam")).includes(`${RECOMMENDATION_CONTACT_COOLDOWN_DAYS} days`) && all(claim("no-spam")).includes(`${WIN_BACK_MAX_TRIES} reminders`), "message gap and number of tries = the product's limits");
+  ok(all(claim("no-spam")).includes("own reminders") && all(claim("no-spam")).includes(`${FEEDBACK_COOLDOWN_DAYS} days`), "the gap is claimed for reminders and offers only (a bill goes with every bill), and the feedback limit is the product's");
   ok(all(claim("holdback")).includes(`${DEFAULT_HOLDOUT_PERCENT}%`) && claim("holdback").big.includes(`1 in ${Math.round(100 / DEFAULT_HOLDOUT_PERCENT)}`), "share kept aside = the product's default");
   ok(claim("offer-kinds").big.startsWith(String(Object.keys(OFFER_TYPE_LABELS).length)), "kinds of offer = the planner's");
   ok(all(claim("says-not-yet")).includes(`${WARMUP_DAYS} days`) && all(claim("says-not-yet")).includes(`${WARMUP_DAYS_LONG} for parlours`) && all(claim("says-not-yet")).includes(`${DAYS_FOR_REAL_NUMBER} days`), "waiting times = the engine's");

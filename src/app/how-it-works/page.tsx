@@ -24,7 +24,7 @@ const TIMELINE = [
   { when: "Week 1", title: "Reminders can start", text: "Until it knows your customers, Accelio uses the usual gap for each service (a haircut about every 4 weeks). The WhatsApp bill asks each customer if they want reminders." },
   { when: `Day ${DAYS_FOR_REAL_NUMBER}`, title: "Your own “₹ you're losing” number", text: "Two weeks of bills are enough to show what late regulars are costing you. With a register file it shows on day one." },
   { when: "Week 5", title: "This week against your usual week", text: "Comparisons start only when there are enough of your own weeks to compare with. Until then you see the date, not a guess." },
-  { when: `Day ${WARMUP_DAYS} to ${WARMUP_DAYS_LONG}`, title: "Accelio knows who is new", text: `In the first weeks most “first bills” are old customers. After ${WARMUP_DAYS} days (${WARMUP_DAYS_LONG} in a parlour) a first bill really is a new customer, and second-visit nudges begin.` },
+  { when: `Day ${WARMUP_DAYS} to ${WARMUP_DAYS_LONG}`, title: "Accelio knows who is new", text: `In the first weeks most “first bills” are old customers. After ${WARMUP_DAYS} days (${WARMUP_DAYS_LONG} in a parlour or unisex salon) Insights counts a first bill as a new customer, and second-visit nudges begin.` },
   { when: "Month 2 on", title: "Proof, in ₹", text: "Once enough reminded customers and customers kept aside have had time to return, the money-back report shows what reminders earned." },
 ];
 
@@ -62,9 +62,9 @@ export default function HowItWorksPage() {
           facts={[claim("bill-regular").text, claim("bill-new").text, claim("offline").text, claim("no-double-bills").text]}
         >
           <p>
-            Staff type four digits of the customer&apos;s phone number. Their card opens with their last visit and their usual services, each one tap. Choose cash, UPI or card, and save.
+            Staff type four digits of the customer&apos;s phone number. They tap the name, and the card opens with the last visit and the usual services, each one tap. Choose cash, UPI or card, and save.
           </p>
-          <p>That bill is the only work anyone does. Everything after this step happens by itself.</p>
+          <p>That bill is the only entry anyone makes. Accelio does the remembering from here.</p>
         </Step>
 
         <Step
@@ -73,7 +73,7 @@ export default function HowItWorksPage() {
           title="Accelio learns each customer's rhythm"
           hi="हर ग्राहक का अपना समय, हर सर्विस के लिए।"
           visual={<RhythmChart example={rhythm} />}
-          facts={["A separate rhythm for each service: a beard trim comes round faster than a haircut.", "Adjusted for the weekday they usually come, salary week and the season.", "Until it has seen someone twice, it uses the usual gap for that service."]}
+          facts={["A separate rhythm for each service: a beard trim comes round faster than a haircut.", "The expected range shifts for their usual weekday, salary week and the season.", "It starts from the usual gap for the service and relies mostly on their own from the fourth visit."]}
         >
           <p>
             Every visit is a dot on that customer&apos;s line. The gaps between the dots are their rhythm. {rhythm.name.split(" ")[0]} here comes every {rhythm.usualGap} days, so Accelio knows the days he should be back, not a date picked
@@ -90,9 +90,9 @@ export default function HowItWorksPage() {
           facts={[claim("consent").text, claim("no-spam").text, claim("languages").text]}
         >
           <p>
-            The message is short and in your salon&apos;s name. It asks the customer to reply to book, and their reply comes to you. The wording shown here is the real message Accelio sends, filled with example names.
+            The message is short and in your salon&apos;s name. It asks the customer to reply to book, and their reply is saved on their page in Accelio. The wording shown here is the real message Accelio sends, filled with example names.
           </p>
-          <p>You stay in charge: each morning Accelio tells you on WhatsApp how many customers are due, and you tap Send reminders.</p>
+          <p>You stay in charge: on mornings when someone is due, Accelio tells you on WhatsApp how many customers are due, and you tap Send reminders.</p>
         </Step>
 
         <Step
@@ -101,7 +101,7 @@ export default function HowItWorksPage() {
           title="They come back, and are billed again"
           hi="ग्राहक लौटता है, बिल बनता है, चक्र फिर शुरू।"
           visual={<DueList rows={due} />}
-          facts={["Customers who would come anyway are left alone, so messages are not wasted on them.", "A regular who stopped gets up to 3 tries: a reminder, then a small offer, then a last message. After that Accelio stops.", "A new customer gets a nudge timed for their second visit, the one most salons lose."]}
+          facts={["Once enough customers are measured, a group that returns just as often without a reminder stops getting them.", "A regular who stopped gets up to 3 reminders: a plain one, then one with a small offer, then a last message. After that Accelio's reminders stop.", "A new customer gets a nudge timed for their second visit."]}
         >
           <p>
             Accelio keeps a list of who to remind today, in order of what each visit is worth and how likely a message is to help. The list on this page is from our sample salon, with the reasons the app gives.
@@ -123,11 +123,11 @@ export default function HowItWorksPage() {
         </Step>
       </section>
 
-      <Band tone="tint" eyebrow="Your side of it" title="Two WhatsApp messages a day run the whole thing" sub="No dashboard to remember to open. The owner's update comes to the owner's phone.">
+      <Band tone="tint" eyebrow="Your side of it" title="Two WhatsApp messages a day keep you in charge" sub="No dashboard to remember to open. The owner's update comes to the owner's phone.">
         <div className="grid gap-8 lg:grid-cols-2">
           <div>
             <p className="mv-up mb-3 text-center text-sm font-semibold text-muted-foreground">Morning · सुबह</p>
-            <ChatMock title="Accelio" lines={[{ from: "salon", text: digest.text, buttons: digest.buttons, picked: digest.buttons[0], time: "9:00 am" }, { from: "salon", text: "✅ Reminders sent to 12 customers.", time: "9:01 am" }]} />
+            <ChatMock title="Accelio" lines={[{ from: "salon", text: digest.text, buttons: digest.buttons, picked: digest.buttons[0], time: "9:00 am" }, { from: "salon", text: "✅ Reminders sent to 12 customers.", time: "9:10 am" }]} />
           </div>
           <div>
             <p className="mv-up mb-3 text-center text-sm font-semibold text-muted-foreground">Evening · शाम</p>

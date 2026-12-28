@@ -66,7 +66,7 @@ const WORKS_OUT = [
   { icon: Layers, title: "Services bought together", text: "Who takes a beard trim with a haircut, and who never tried it." },
   { icon: Scissors, title: "Services growing or fading", text: "And what happened after a price change." },
   { icon: Target, title: "Growth ideas sized in ₹", text: "What one more visit a year from regulars is worth, with what-if sliders." },
-  { icon: ShieldCheck, title: "A fair staff scorecard", text: "Who customers come back to, compared like with like." },
+  { icon: ShieldCheck, title: "A fair staff scorecard", text: "Who customers come back to, judged by each customer's own return time." },
 ];
 
 export default function IntelligencePage() {
@@ -111,7 +111,7 @@ export default function IntelligencePage() {
         sub="Every bill says who came, for what, when, with whom and for how much. Accelio reads all of them, every night, and tells you what a careful owner would notice with unlimited time: who is due, who is slipping, where customers are being lost, and what to do this week."
         hi="आपके बिल बता देते हैं कि कौन ग्राहक छूटने वाला है। Accelio उन्हें पढ़ता है।"
         aside={<BriefCard brief={brief} sample />}
-        points={["Worked out from your own bills", "A reason on every number", "No chatbot"]}
+        points={["Worked out from your own bills", "Reasons beside the numbers", "No chatbot"]}
         secondary={{ href: "/how-it-works", label: "How Accelio works" }}
       />
 
@@ -162,9 +162,9 @@ export default function IntelligencePage() {
           title="It tells you who to remind today, and why"
           hi="आज किसे याद दिलाना है, और क्यों।"
           visual={<DueList rows={due} />}
-          facts={["Ranked by what the visit is worth and how much a reminder is likely to help.", "People who would come anyway are left off the list.", "Every name comes with its reason."]}
+          facts={["Ranked by what the visit is worth and how much a reminder is likely to help.", "Ranked, so a short month's messages go where they help most.", "Every name comes with its reason. (The example shows one per service.)"]}
         >
-          <p>This is the top of the sample salon&apos;s list this morning. No name is on it because of a rule like “30 days since last visit”: each is late by their own rhythm.</p>
+          <p>This is the top of the sample salon&apos;s list this morning. No name is on it because of a rule like “30 days since last visit”.</p>
         </Step>
 
         <Step
@@ -212,7 +212,7 @@ export default function IntelligencePage() {
               <MaturityCard maturity={knows} />
             </ExampleFrame>
           }
-          facts={["Each thing Accelio can tell you has a date it becomes ready.", "A first bill in the first weeks is usually an old customer, so nobody is called “new” too early.", "Reminders still work from day one, from your register and the usual gap for each service."]}
+          facts={["Things that only need more days show the date they will be ready.", "A first bill in the first weeks is usually an old customer, so Insights waits before counting anyone as new.", "Reminders still work from day one, from your register and the usual gap for each service."]}
         >
           <p>Ten days of bills cannot tell you whether this week was good. Most software shows a number anyway. Accelio shows the date it will have enough of your own days to say.</p>
         </Step>
@@ -265,9 +265,9 @@ export default function IntelligencePage() {
       <Band tone="dark" eyebrow="How it thinks" title="Arithmetic you can check, not a black box">
         <div className="grid gap-4 md:grid-cols-3">
           {[
-            { icon: HelpCircle, title: "A “why” on every number", text: "Open any figure to see the visits, the comparison and the assumptions behind it." },
+            { icon: HelpCircle, title: "A “why” beside the numbers", text: "Most Insights cards and every customer page explain how their number was worked out." },
             { icon: GraduationCap, title: "It learns your salon", text: "Which message, language, weekday and discount work for your customers, from your own results." },
-            { icon: Brain, title: "No chatbot", text: "Nothing talks to your customers on its own. Messages are fixed wordings you can read first." },
+            { icon: Brain, title: "No chatbot", text: "No chatbot holds a conversation with your customers. Reminders use fixed, approved wordings." },
           ].map((x, i) => (
             <div key={x.title} className="mv-up rounded-2xl border border-white/10 bg-white/5 p-5" style={delay(i)}>
               <x.icon className="h-6 w-6 text-amber-200" />

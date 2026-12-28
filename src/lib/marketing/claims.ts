@@ -15,7 +15,7 @@
 import { BILL_TARGET_SECONDS } from "@/lib/counter/easy";
 import { STAFF_FIX_MINUTES } from "@/lib/counter/fix";
 import { PLANS, formatPlanPrice } from "@/lib/billing/plans";
-import { FREE_MONTH_DAYS, FREE_MONTH_OUTREACH_CAP } from "@/lib/billing/free-month";
+import { FREE_MONTH_DAYS, FREE_MONTH_OUTREACH_CAP, FREE_MONTH_START_WINDOW_DAYS } from "@/lib/billing/free-month";
 import { TEMPLATE_LANGUAGES } from "@/lib/templates/catalog";
 import { SCREEN_LANGUAGES } from "@/lib/i18n/ui-labels";
 import { RECOMMENDATION_CONTACT_COOLDOWN_DAYS } from "@/lib/recommendations/constants";
@@ -74,7 +74,7 @@ export const CLAIMS: Claim[] = [
     area: "counter",
     big: `${BILL_TARGET_SECONDS.new} seconds`,
     count: { to: BILL_TARGET_SECONDS.new, suffix: " seconds" },
-    text: `A new customer in under ${BILL_TARGET_SECONDS.new} seconds: only a number and a name.`,
+    text: `Built to bill a new customer in under ${BILL_TARGET_SECONDS.new} seconds: a number and a name.`,
     basis: `A new customer needs a phone number and a name (and gender in a parlour or unisex salon). ${BILL_TARGET_SECONDS.new} seconds is the target; the Day report shows how long your staff really take.`,
   },
   {
@@ -83,15 +83,15 @@ export const CLAIMS: Claim[] = [
     big: "₹0",
     text: "The billing counter is free, for as many customers as you have.",
     hi: "बिलिंग काउंटर हमेशा मुफ़्त।",
-    basis: "The Free plan has no customer limit and no time limit: billing, customer history, the day-end report and sharing a bill from your own WhatsApp. You pay only if you want Accelio to send WhatsApp messages for you.",
+    basis: "The Free plan has no customer limit and no time limit: billing, customer history, the day-end report and sharing a bill from your own WhatsApp. You pay for WhatsApp sent by Accelio, GST invoices and separate staff logins.",
   },
   {
     id: "offline",
     area: "counter",
     big: "No internet? Keep billing.",
-    text: "Bills are saved on the phone and sent when the internet is back, with the real bill time.",
+    text: "If the internet drops, bills are saved on the phone and sent when it is back, with the real bill time.",
     hi: "इंटरनेट बंद हो तब भी बिल बनते रहें।",
-    basis: "The counter opens without internet and keeps each bill on the phone until it can be sent. The bill keeps the time it was really made.",
+    basis: "The counter screen is kept on the phone, and each bill waits there until the counter is next open with internet. The bill keeps the time it was really made. Offline, a customer's card shows their name and number only.",
   },
   {
     id: "no-double-bills",
@@ -105,8 +105,8 @@ export const CLAIMS: Claim[] = [
     area: "counter",
     big: `${STAFF_FIX_MINUTES} minutes`,
     count: { to: STAFF_FIX_MINUTES, suffix: " minutes" },
-    text: `Staff can fix a wrong bill for ${STAFF_FIX_MINUTES} minutes. After that only the owner can, for a day.`,
-    basis: `A mistake at the counter is corrected on the spot (the owner has 24 hours), and every fixed bill is counted in the owner's "money leaks" view, so a fix can't be used to hide cash.`,
+    text: `The last bill can be cancelled and billed again for ${STAFF_FIX_MINUTES} minutes, with a reason.`,
+    basis: `A mistake at the counter is corrected on the spot. Fixed bills and discounts are counted per staff member in the owner's "money leaks" view, so an unusual number stands out.`,
   },
   {
     id: "any-phone",
@@ -121,9 +121,9 @@ export const CLAIMS: Claim[] = [
     id: "own-rhythm",
     area: "whatsapp",
     big: "Their own rhythm",
-    text: "Each customer is reminded when they are due, by their own gap, for each service.",
+    text: "Each customer is reminded when they are due by their own gap, not on one date for everyone.",
     hi: "हर ग्राहक को उसके अपने समय पर याद दिलाया जाता है।",
-    basis: "Accelio measures the gaps between each customer's visits for each service (a haircut every 4 weeks, a beard trim every 10 days), and uses the usual gap for the service until it has seen them twice.",
+    basis: "Accelio measures the gaps between each customer's visits for each service (a haircut every 4 weeks, a beard trim every 10 days), starting from the usual gap for the service and relying mostly on their own from the fourth visit. One reminder at a time, when the first of their services falls due.",
   },
   {
     id: "languages",
@@ -131,24 +131,24 @@ export const CLAIMS: Claim[] = [
     big: `${TEMPLATE_LANGUAGES.length} languages`,
     count: { to: TEMPLATE_LANGUAGES.length, suffix: " languages" },
     text: `Messages in ${MESSAGE_LANGUAGES.slice(0, -1).join(", ")} and ${MESSAGE_LANGUAGES[MESSAGE_LANGUAGES.length - 1]}.`,
-    basis: `Every message Accelio sends is written in each of the ${TEMPLATE_LANGUAGES.length} languages, and you choose which one your customers get. The app's own screens come in ${SCREEN_LANGUAGES.length} (English, Hindi, Bengali).`,
+    basis: `Bills, reminders, offers and the owner's updates are written in each of the ${TEMPLATE_LANGUAGES.length} languages; you pick one for your salon. Screens are in English with Hindi or Bengali labels alongside (${SCREEN_LANGUAGES.length} choices).`,
   },
   {
     id: "no-spam",
     area: "whatsapp",
     big: `${WIN_BACK_MAX_TRIES} tries, then stop`,
     count: { to: WIN_BACK_MAX_TRIES, suffix: " tries, then stop" },
-    text: `Never more than one reminder or offer in ${RECOMMENDATION_CONTACT_COOLDOWN_DAYS} days to a customer, and after ${WIN_BACK_MAX_TRIES} tries Accelio stops until they visit.`,
+    text: `Accelio's own reminders never go to a number messaged in the last ${RECOMMENDATION_CONTACT_COOLDOWN_DAYS} days, and after ${WIN_BACK_MAX_TRIES} reminders it stops until they visit.`,
     hi: "कोई स्पैम नहीं।",
-    basis: `These are limits built into the product: a ${RECOMMENDATION_CONTACT_COOLDOWN_DAYS}-day gap between reminders or offers to one number, at most ${WIN_BACK_MAX_TRIES} tries for one absence, a daily limit for the salon, and a feedback request at most once in ${FEEDBACK_COOLDOWN_DAYS} days. A customer's bill is sent with every bill.`,
+    basis: `Built into Accelio's reminders and smart offers: a ${RECOMMENDATION_CONTACT_COOLDOWN_DAYS}-day gap for one number, at most ${WIN_BACK_MAX_TRIES} reminders for one absence, and a rating request at most once in ${FEEDBACK_COOLDOWN_DAYS} days. Campaigns and messages you choose to send yourself are not held back, and a WhatsApp bill goes with each bill.`,
   },
   {
     id: "consent",
     area: "trust",
     big: "Only if they said yes",
-    text: "Reminders and offers go only to customers who agreed. Replying STOP ends them at once.",
-    hi: "सिर्फ़ उन्हीं को संदेश जो हाँ कह चुके हैं।",
-    basis: "The WhatsApp bill asks each customer Yes or No. Their answer, the date and how it was given are stored with the customer, and every send checks them. STOP, in any message, is recorded and honoured.",
+    text: "Reminders and offers go only to customers recorded as having agreed. A reply of STOP ends them.",
+    hi: "रिमाइंडर और ऑफ़र सिर्फ़ उन्हीं को जो हाँ कह चुके हैं।",
+    basis: "A customer agrees by tapping Yes on the WhatsApp bill, by messaging you, or by telling your staff, who tick it at the counter. A yes is saved with its date and where it came from, and every send checks it. A reply of just STOP or UNSUBSCRIBE is recorded and honoured until they opt in again.",
   },
   {
     id: "discreet",
@@ -178,15 +178,15 @@ export const CLAIMS: Claim[] = [
     id: "estimate-labelled",
     area: "proof",
     big: "Labelled “estimated”",
-    text: "Every ₹ Accelio shows as recovered is labelled an estimate, with the numbers behind it.",
-    basis: "The money-back report shows both groups, how many came back in each and what they spent. When the groups are too small to say, it says so instead of showing a number.",
+    text: "The money-back report labels its ₹ an estimate, and shows the numbers behind it.",
+    basis: "The money-back report shows both groups, how many came back in each and what they spent. With fewer than 20 customers in a group the number carries a warning that it can swing; with nobody kept aside there is no number.",
   },
   {
     id: "offer-results",
     area: "proof",
     big: "After the discount",
     text: "An offer's result is what it left you after the discount and the messages, not sales.",
-    basis: "Each offer is compared with customers kept aside. The discount that went to people who would have come anyway, and the cost of the messages, are taken off. \"Worked\" is said only when the groups are big enough to rule out chance.",
+    basis: "Each offer is compared with customers kept aside. The discount that went to people who would have come anyway, and the cost of the messages, are taken off. \"Worked\" is said only when chance is an unlikely explanation (about 9 in 10).",
   },
 
   /* ---------------------------- Intelligence --------------------------- */
@@ -202,9 +202,9 @@ export const CLAIMS: Claim[] = [
     id: "says-not-yet",
     area: "intelligence",
     big: "Says “not yet”",
-    text: "When Accelio doesn't have enough of your own days to know, it shows the date it will, not a guess.",
+    text: "Comparisons that need more of your own days show the date they will be ready.",
     hi: "जब तक पता नहीं, Accelio अंदाज़ा नहीं लगाता।",
-    basis: `A week-on-week comparison needs 5 weeks of bills; "new customer" is only said after the first ${WARMUP_DAYS} days (${WARMUP_DAYS_LONG} for parlours), because in the first weeks a first bill is usually an old customer. Your own "₹ you're losing" number appears after ${DAYS_FOR_REAL_NUMBER} days of bills, or on day one if you bring your register.`,
+    basis: `A week-on-week comparison needs 5 weeks of bills. Insights and the monthly report wait ${WARMUP_DAYS} days (${WARMUP_DAYS_LONG} for parlours and unisex salons) before counting anyone as new, because in the first weeks a first bill is usually an old customer. ₹ figures before then are marked as starting estimates. Your own "₹ you're losing" number appears after ${DAYS_FOR_REAL_NUMBER} days of bills, or on day one if you bring your register.`,
   },
   {
     id: "checks-itself",
@@ -217,15 +217,15 @@ export const CLAIMS: Claim[] = [
     id: "where-lost",
     area: "intelligence",
     big: "Where, and how sure",
-    text: "Finds where more customers than usual stop coming, and says when the pattern could be chance.",
-    basis: "After visits with one staff member, after one service, on the busiest days, after a discount: each is compared with similar customers. \"Clear\" is said only when the gap is too big to be chance.",
+    text: "Finds where more customers than usual don't come back in time, and says when the pattern could be chance.",
+    basis: "After visits with one staff member, after one service, on the busiest days: each visit is compared with visits in the same months by similar customers, and the bar rises with the number of things compared. \"Clear\" is said only when the gap is too big to be chance.",
   },
   {
     id: "why-on-every-number",
     area: "intelligence",
     big: "A “why” on every number",
-    text: "Every figure can be opened to see what it was worked out from.",
-    basis: "Each card on Insights and each customer page has a \"Why?\" that lists the visits, the comparison and the assumptions behind the number, and how confident Accelio is.",
+    text: "Most Insights cards and every customer page explain how their number was worked out.",
+    basis: "They carry a \"Why?\" that explains the method, the comparison and the assumptions behind the number.",
   },
 
   /* -------------------------------- Trust ------------------------------ */
@@ -234,15 +234,15 @@ export const CLAIMS: Claim[] = [
     area: "trust",
     big: "Your list stays yours",
     text: "Download your customer list at any time. Each salon sees only its own data.",
-    basis: "The customer list exports to a spreadsheet in one tap. Every table in the database is locked to the salon it belongs to, and staff see only what their role allows (owner, manager, counter staff).",
+    basis: "The customer list exports to a spreadsheet in one tap. Every table in the database is locked to the salon it belongs to, and the app shows staff only the pages their role allows (owner, manager, counter staff).",
   },
   {
     id: "tested",
     area: "trust",
     big: `${AUTOMATED_CHECKS.toLocaleString("en-IN")}+ checks`,
     count: { to: AUTOMATED_CHECKS, suffix: "+ checks" },
-    text: `Over ${AUTOMATED_CHECKS.toLocaleString("en-IN")} automated checks run before every release of Accelio, in ${TEST_TIME_ZONES} time zones.`,
-    basis: "Bills, GST, reminders, limits, the money-back maths and every part of Accelio Intelligence are checked by tests that must all pass before anything is released. Time zones matter because a bill at 11:50 pm must land on the right day.",
+    text: `Accelio has over ${AUTOMATED_CHECKS.toLocaleString("en-IN")} automated checks, each run in ${TEST_TIME_ZONES} time zones.`,
+    basis: "Bills, GST, reminders, limits, the money-back maths and every part of Accelio Intelligence are covered by tests we run before a release. Time zones matter because a bill at 11:50 pm must land on the right day.",
   },
 
   /* -------------------------------- Price ------------------------------ */
@@ -259,7 +259,7 @@ export const CLAIMS: Claim[] = [
     big: `${FREE_MONTH_DAYS} days free`,
     count: { to: FREE_MONTH_DAYS, suffix: " days free" },
     text: `One free month of reminders: ${FREE_MONTH_DAYS} days from your first reminder. No card, no UPI.`,
-    basis: `The ${FREE_MONTH_DAYS} days start when your first reminder goes out, with up to ${FREE_MONTH_OUTREACH_CAP} reminders and offers, once per salon. If you don't continue, you are back on the free counter and your bills and customers stay.`,
+    basis: `The ${FREE_MONTH_DAYS} days start when your first reminder goes out, with up to ${FREE_MONTH_OUTREACH_CAP} reminders and offers, once per salon. Send your first reminder within ${FREE_MONTH_START_WINDOW_DAYS} days of starting it. If you don't continue, your bills and customers stay.`,
   },
 ];
 

@@ -51,7 +51,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
       },
       {
         q: "How soon is it useful?",
-        a: "Billing and the day-end report work from the first bill. Reminders work from day one too, using the usual gap for each service, and switch to each customer's own rhythm once Accelio has seen them twice. Comparisons such as this week against your usual week wait for 5 weeks of bills, and Accelio shows the date each one will be ready.",
+        a: "Billing and the day-end report work from the first bill. Reminders work from day one too, using the usual gap for each service, and lean more on each customer's own rhythm with every visit (mostly their own from the fourth). Comparisons such as this week against your usual week wait for 5 weeks of bills, and Accelio shows the date each one will be ready.",
       },
       {
         q: "My staff don't type much English.",
@@ -74,11 +74,11 @@ export const FAQ_GROUPS: FaqGroup[] = [
       },
       {
         q: "What if the internet stops?",
-        a: "Keep billing. The counter opens without internet, saves each bill on the phone, and sends them when the internet is back. Each bill keeps the time it was really made.",
+        a: "Keep billing. If the internet drops while the counter is open, bills are saved on the phone and sent the next time the counter is open with internet. Each bill keeps the time it was really made.",
       },
       {
         q: "What if staff tap Save twice, or bill the wrong thing?",
-        a: `A second tap never makes a second bill. A wrong bill can be fixed by staff for ${STAFF_FIX_MINUTES} minutes and by the owner for 24 hours, with a reason. Every fixed bill is counted in the owner's money-leaks view.`,
+        a: `A second tap never makes a second bill. The last bill can be cancelled and billed again from the counter for ${STAFF_FIX_MINUTES} minutes, with a reason. Fixed bills are counted per staff member in the owner's money-leaks view.`,
       },
       {
         q: "Can one bill be paid partly in cash and partly by UPI?",
@@ -86,11 +86,11 @@ export const FAQ_GROUPS: FaqGroup[] = [
       },
       {
         q: "Does Accelio make GST invoices?",
-        a: "Yes, on the paid plans and in the free month. Add your GSTIN once: every bill gets a numbered invoice (CGST and SGST, or IGST for a business customer in another state), numbers never skip within a financial year, and there is a monthly report with a file for your CA. Composition-scheme salons get a bill of supply. The free plan gives a simple receipt.",
+        a: "Yes, on the paid plans and in the free month. Add your GSTIN once: every bill gets a numbered invoice (CGST and SGST, or IGST for a business customer in another state), numbers never skip within a financial year, and there is a monthly report with a file for your CA. Composition-scheme salons get a bill of supply. On the free plan the bill can be shared as a WhatsApp text.",
       },
       {
         q: "Can my staff see my sales?",
-        a: `Only what you allow. Counter staff see the billing screen, the day report without staff-wise sales, and Help. Managers also see customers and can run offers. Insights, money reports and settings are for the owner. Staff logins come with the paid plans (${starter.limits.maxStaff} on ${starter.name}, ${growth.limits.maxStaff} on ${growth.name}).`,
+        a: `Counter staff have the billing screen, the Day report (totals, not staff-wise sales) and Help: no Customers page, no export, no other reports. They can still look up any customer to bill them. Managers also see customers and can run offers. Insights, money reports and settings are for the owner. Staff logins come with the paid plans (${starter.limits.maxStaff} on ${starter.name}, ${growth.limits.maxStaff} on ${growth.name}).`,
       },
       {
         q: "Does it do appointments, stock or salaries?",
@@ -109,7 +109,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
       },
       {
         q: "Will my customers get spammed?",
-        a: `No. Reminders and offers go only to customers who said yes. One number gets at most one reminder or offer in ${RECOMMENDATION_CONTACT_COOLDOWN_DAYS} days, a customer who has stopped coming gets at most ${WIN_BACK_MAX_TRIES} tries, and there is a daily limit for the salon. Anyone can reply STOP and Accelio stops messaging them.`,
+        a: `Reminders and offers go only to customers recorded as having agreed. Accelio's own reminders never go to a number messaged in the last ${RECOMMENDATION_CONTACT_COOLDOWN_DAYS} days, and a customer who has stopped coming gets at most ${WIN_BACK_MAX_TRIES} of them. Campaigns you choose to send are separate. Anyone can reply STOP and reminders and offers to them stop.`,
       },
       {
         q: "What does a reminder say?",
@@ -117,15 +117,15 @@ export const FAQ_GROUPS: FaqGroup[] = [
       },
       {
         q: "Who decides when a message goes out?",
-        a: "You do. Each morning Accelio sends you a WhatsApp with how many customers are due and what they are worth; tap Send reminders, or Not today. If you prefer, switch on automations and reminders go on their own, inside the same limits.",
+        a: "For reminders and offers, you do. On mornings when someone is due, Accelio sends you a WhatsApp with how many customers are due and what they are worth; tap Send reminders, or Not today. Bills and rating requests go by themselves.",
       },
       {
         q: "How many messages do I get?",
-        a: `${starter.name} includes ${messages(starter.limits.maxWhatsappMessagesPerMonth)} WhatsApp messages a month and ${growth.name} includes ${messages(growth.limits.maxWhatsappMessagesPerMonth)}. If you need more, you buy a top-up. Accelio also tells you which reminders are worth a message and which customers would come anyway.`,
+        a: `${starter.name} includes ${messages(starter.limits.maxWhatsappMessagesPerMonth)} WhatsApp messages a month and ${growth.name} includes ${messages(growth.limits.maxWhatsappMessagesPerMonth)}. If you need more, you buy a top-up. A WhatsApp bill counts as one message. Accelio ranks reminders by what they are likely to bring.`,
       },
       {
         q: "Does a chatbot talk to my customers?",
-        a: "No. Messages are fixed wordings that WhatsApp has approved and that you can read before anything is sent. When a customer replies, the reply comes to you.",
+        a: "No chatbot holds a conversation. Reminders and bills use fixed wordings approved by WhatsApp; an offer is a fixed message with your offer line in it. A customer's reply is saved on their page in Accelio for you to answer.",
       },
     ],
   },
@@ -140,11 +140,11 @@ export const FAQ_GROUPS: FaqGroup[] = [
       },
       {
         q: "Isn't keeping customers aside losing money?",
-        a: `A little, and it is what makes the number true: without it, every customer who returns would be counted as "recovered", including the ones who were coming anyway. You can change the share (up to ${MAX_HOLDOUT_PERCENT}%) or set it to zero in Settings; with zero, Accelio stops showing a measured number.`,
+        a: `A little, and it is what makes the number true: without it, every customer who returns would be counted as "recovered", including the ones who were coming anyway. On the Money back report you can choose 0, 10, 20 or 30%; with zero, Accelio stops showing a measured number.`,
       },
       {
         q: "Why does every figure say \"estimated\"?",
-        a: "Because it is a comparison of two groups, not a receipt. The report shows both groups, how many came back in each and what they spent, so you can check the sum yourself. When a group is too small to tell, Accelio says so instead of showing a number.",
+        a: "Because it is a comparison of two groups, not a receipt. The report shows both groups, how many came back in each and what they spent, so you can check the sum yourself. With fewer than 20 customers in a group the number carries a warning that it can swing.",
       },
       {
         q: "What if an offer didn't work?",
@@ -167,15 +167,15 @@ export const FAQ_GROUPS: FaqGroup[] = [
       },
       {
         q: "What do the paid plans add?",
-        a: `${starter.name} (${formatPlanPrice(starter)} a month): WhatsApp bills sent from your salon's number, reminders, the owner's morning and evening WhatsApp, the money-back report and GST invoices, with ${messages(starter.limits.maxWhatsappMessagesPerMonth)} messages and ${starter.limits.maxStaff} staff logins. ${growth.name} (${formatPlanPrice(growth)} a month): wallet cashback and stamp cards, slow-day and festival offers, ${messages(growth.limits.maxWhatsappMessagesPerMonth)} messages and ${growth.limits.maxStaff} staff logins.`,
+        a: `${starter.name} (${formatPlanPrice(starter)} a month): WhatsApp bills sent from your salon's number, reminders, the owner's morning and evening WhatsApp, the money-back report and GST invoices, with ${messages(starter.limits.maxWhatsappMessagesPerMonth)} messages and ${starter.limits.maxStaff} staff logins. ${growth.name} (${formatPlanPrice(growth)} a month): more room for offers and campaigns (slow-day and festival offers), ${messages(growth.limits.maxWhatsappMessagesPerMonth)} messages and ${growth.limits.maxStaff} staff logins.`,
       },
       {
         q: "Can I try reminders before paying?",
-        a: `Yes. There is one free month of reminders: ${FREE_MONTH_DAYS} days that start when your first reminder goes out, with up to ${FREE_MONTH_OUTREACH_CAP} reminders and offers. No card, no UPI. Accelio tells you each week how many customers came back.`,
+        a: `Yes. There is one free month of reminders: ${FREE_MONTH_DAYS} days that start when your first reminder goes out, with up to ${FREE_MONTH_OUTREACH_CAP} reminders and offers. No card, no UPI. Send your first reminder within 21 days of starting it.`,
       },
       {
         q: "What happens if I stop paying?",
-        a: "You go back to the Free plan. Billing keeps working and nothing is removed: your customers, bills and history stay.",
+        a: "Cancel in Billing and you move to Free at the end of the paid month. Nothing is deleted: your customers, bills and history stay. If a payment simply fails, open Billing and choose Free.",
       },
     ],
   },
@@ -190,7 +190,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
       },
       {
         q: "Where is the data kept?",
-        a: "With our cloud providers, primarily in India (Mumbai region) where they offer it. The Privacy page lists every provider and what each one handles.",
+        a: "With our cloud providers, primarily in India (Mumbai region) where they offer it. The Privacy page lists the providers we use.",
       },
       {
         q: "Can I take my customer list out?",
@@ -198,11 +198,11 @@ export const FAQ_GROUPS: FaqGroup[] = [
       },
       {
         q: "How is my customers' consent handled?",
-        a: "The WhatsApp bill asks each customer whether they want reminders and offers. Their answer, the date and how it was given are saved with the customer, and every send checks it. A customer who replies STOP is never sent a reminder or offer again.",
+        a: "A customer agrees by tapping Yes on the WhatsApp bill, by messaging you, or by telling your staff. A yes is saved with its date and where it came from, and every send checks it. A customer who replies STOP gets no more reminders or offers unless they opt in again.",
       },
       {
         q: "Does Accelio use AI on my customers?",
-        a: "Accelio's predictions are arithmetic on your own bills, and every number shows what it was worked out from. No chatbot talks to your customers. If you switch it on, AI can help you word an offer; it is never given customers' phone numbers.",
+        a: "Accelio's predictions are arithmetic on your own bills, and every number shows what it was worked out from. No chatbot talks to your customers. When you ask for a draft message, AI is given the customer's first name and a summary of their visits, never their phone number.",
       },
     ],
   },

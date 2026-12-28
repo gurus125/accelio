@@ -64,12 +64,12 @@ const GROUPS: { id: string; title: string; hi: string; intro: string; href?: str
     href: "/features/whatsapp-reminders",
     features: [
       { icon: MessageCircle, title: "WhatsApp bill", text: "The bill goes to the customer's WhatsApp and asks if they want reminders.", plan: "Paid" },
-      { icon: BellRing, title: "Reminders on their own rhythm", text: "Each customer is reminded when they are due for each service.", plan: "Paid" },
+      { icon: BellRing, title: "Reminders on their own rhythm", text: "Each customer is reminded when they are due by their own gap.", plan: "Paid" },
       { icon: Languages, title: "Four languages", text: "English, Hindi, Hinglish and Bengali, and discreet wording for parlours.", plan: "Paid" },
-      { icon: Star, title: "Feedback and Google reviews", text: "A rating after each visit; happy customers are asked for a Google review, you are alerted to low ones.", plan: "Paid" },
+      { icon: Star, title: "Feedback and Google reviews", text: "A rating request after a visit (switch it on in Settings); happy customers get your Google review link, low ratings are flagged to you.", plan: "Paid" },
       { icon: Sparkles, title: "Smart offers", text: "Which offer, to whom, at the smallest discount that works, with results after the discount.", plan: "Paid" },
-      { icon: CalendarClock, title: "Fill my slow day", text: "Pick a quiet day and send an offer to customers who are due.", plan: "Growth" },
-      { icon: Gift, title: "Wallet cashback and stamp cards", text: "Set the ₹ per visit or the free Nth visit; progress shows on the WhatsApp bill.", plan: "Growth" },
+      { icon: CalendarClock, title: "Fill my slow day", text: "Pick a quiet day and send an offer to customers who are due.", plan: "Paid" },
+      { icon: Gift, title: "Wallet cashback and stamp cards", text: "Set the ₹ per visit or the free Nth visit; progress shows on the WhatsApp bill.", plan: "Free" },
       { icon: Package, title: "Packages and memberships", text: "Sell prepaid sessions and use one at the counter; the balance shows on the customer card.", plan: "Free" },
     ],
   },
@@ -81,11 +81,11 @@ const GROUPS: { id: string; title: string; hi: string; intro: string; href?: str
     href: "/features/proof-of-money",
     features: [
       { icon: IndianRupee, title: "Money-back report", text: "Reminded against kept aside: the ₹ reminders really brought, labelled estimated.", plan: "Paid" },
-      { icon: MessageCircle, title: "Owner updates on WhatsApp", text: "Morning: who is due. Evening: the day's sales. On the 1st: the month.", plan: "Paid" },
+      { icon: MessageCircle, title: "Owner updates on WhatsApp", text: "Morning: how many are due. Evening: the day's visits and sales. On the 1st: the month.", plan: "Paid" },
       { icon: Brain, title: "Accelio Intelligence", text: "Who is due, who is slipping, where customers are lost, next week's forecast.", plan: "Free" },
       { icon: Target, title: "Monthly target", text: "Set a target and see the pace on the home screen and in Insights.", plan: "Free" },
       { icon: LineChart, title: "Why sales moved", text: "Returning visits, new customers, or average bill: the exact split.", plan: "Free" },
-      { icon: ShieldCheck, title: "Money leaks per staff", text: "Discounts, fixed bills and bills far below a staff member's usual. Owner only.", plan: "Free" },
+      { icon: ShieldCheck, title: "Money leaks per staff", text: "Discounts and fixed bills counted per staff member, so an unusual number stands out. Owner only.", plan: "Free" },
     ],
   },
   {
@@ -112,14 +112,14 @@ export default function FeaturesPage() {
         eyebrow="Features"
         title="Everything Accelio does,"
         accent="one line each."
-        sub={`${total} features in four groups, the way the app's own menu is laid out: the counter, bringing customers back, money and insights, and setup. "Free" works on the free counter; "Paid" needs ${PLANS.starter.name} or ${PLANS.growth.name}, because Accelio sends WhatsApp for you.`}
+        sub={`${total} features in four groups, the way the app's own menu is laid out: the counter, bringing customers back, money and insights, and setup. "Free" works on the free counter; "Paid" needs ${PLANS.starter.name} or ${PLANS.growth.name}: WhatsApp sent by Accelio, GST invoices, staff logins.`}
         hi="काउंटर, ग्राहक वापसी, पैसा और समझ, सेटअप।"
         points={[`Free: the whole counter`, `${PLANS.starter.name}: ${formatPlanPrice(PLANS.starter)} a month`, `${PLANS.growth.name}: ${formatPlanPrice(PLANS.growth)} a month`]}
         secondary={{ href: "/pricing", label: "See plans" }}
       />
       <ClaimMarquee claims={CLAIMS} />
 
-      <Band eyebrow="The idea" title="Every feature serves one loop" sub="If a feature does not help you bill faster, bring a customer back or see the money, it is not in Accelio.">
+      <Band eyebrow="The idea" title="Every feature serves one loop" sub="Accelio is built around billing faster, bringing customers back and seeing the money.">
         <LoopDiagram />
       </Band>
 

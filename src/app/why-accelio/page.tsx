@@ -18,20 +18,20 @@ export const metadata: Metadata = {
 };
 
 const DIFFERENT = [
-  { icon: BadgeIndianRupee, title: "A free counter, not a free trial", text: "Billing has no time limit and no customer limit. You pay only when you want Accelio to send WhatsApp messages for you.", claimId: "free-counter" },
+  { icon: BadgeIndianRupee, title: "A free counter, not a free trial", text: "Billing has no time limit and no customer limit. You pay for WhatsApp sent by Accelio, GST invoices and separate staff logins.", claimId: "free-counter" },
   { icon: Clock, title: "Each customer's own day", text: "Not one blast to everyone on the 1st. A message when that person is due, for that service.", claimId: "own-rhythm" },
   { icon: BarChart3, title: "Money that is measured", text: `About ${DEFAULT_HOLDOUT_PERCENT}% of due customers are kept aside so the rest can be compared with them. Only the difference counts.`, claimId: "holdback" },
-  { icon: Brain, title: "It says when it doesn't know", text: "A new salon's numbers are thin. Accelio shows the date it will be sure, not a confident guess.", claimId: "says-not-yet" },
+  { icon: Brain, title: "It says when it doesn't know", text: "A new salon's numbers are thin. Comparisons wait, with the date they will be ready.", claimId: "says-not-yet" },
   { icon: Smartphone, title: "Made for the phone you have", text: "Cheap Android, slow data, one hand. And it keeps billing when the internet stops.", claimId: "any-phone" },
-  { icon: Languages, title: "Your customers' language", text: `Messages in ${TEMPLATE_LANGUAGES.length} languages, screens in 3, and discreet wording for parlours.`, claimId: "languages" },
+  { icon: Languages, title: "Your customers' language", text: `Messages in ${TEMPLATE_LANGUAGES.length} languages, Hindi or Bengali labels on screen, and discreet wording for parlours.`, claimId: "languages" },
 ];
 
 const WONT = [
-  ["Spam your customers", "Only customers who said yes, one reminder or offer a week at most, three tries for a lost regular, then stop."],
-  ["Show a number it can't back", "Every ₹ is labelled estimated, with the sum. Too little data means a date, not a figure."],
-  ["Let a chatbot talk to your customers", "Messages are fixed wordings you can read first. Replies come to you."],
+  ["Spam your customers", "Reminders only to customers who said yes, never to a number Accelio messaged in the last week, three reminders for a lost regular, then stop."],
+  ["Show a number it can't back", "The money-back ₹ is labelled estimated, with the sum, and carries a warning when the groups are small."],
+  ["Let a chatbot talk to your customers", "Reminders use fixed, approved wordings. Replies are saved in Accelio for you to answer."],
   ["Sell or use your customer list", "Your list is yours. We don't sell personal data or market to your customers."],
-  ["Lock you in", "Download your customer list any time. Stop paying and the counter keeps working."],
+  ["Lock you in", "Download your customer list any time. Move to Free and nothing is deleted."],
   ["Pretend to be everything", "No appointment calendar, stock or payroll. Billing, bringing customers back, proof."],
 ];
 
@@ -53,7 +53,7 @@ export default function WhyAccelioPage() {
         accent="yours."
         sub="An independent salon or beauty parlour with a few staff, a few hundred regulars and a paper register. Not a chain, not a restaurant. Everything in Accelio was decided for that counter."
         hi="छोटे सैलून और ब्यूटी पार्लर के लिए बना, उनकी ज़रूरत के हिसाब से।"
-        points={[`A regular's bill in ${BILL_TARGET_SECONDS.repeat} seconds`, "Free counter, unlimited customers", "Money measured, not guessed"]}
+        points={[`Built for a ${BILL_TARGET_SECONDS.repeat}-second bill`, "Free counter, unlimited customers", "Money measured, not guessed"]}
         secondary={{ href: "/how-it-works", label: "How Accelio works" }}
       />
       <ClaimMarquee claims={CLAIMS} />
@@ -62,7 +62,7 @@ export default function WhyAccelioPage() {
         <LoopDiagram />
       </Band>
 
-      <Band tone="tint" eyebrow="Six differences" title="What you get here that you don't get elsewhere">
+      <Band tone="tint" eyebrow="Six differences" title="What Accelio is built around">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {DIFFERENT.map((d, i) => (
             <div key={d.title} className="mv-up flex h-full flex-col rounded-2xl border border-border bg-white p-5 shadow-card" style={delay(i)}>
@@ -87,11 +87,11 @@ export default function WhyAccelioPage() {
             { label: "Record the bill", cells: [true, true, true] },
             { label: "Day's totals without adding up", cells: [false, true, true] },
             { label: "Knows each customer's own rhythm", cells: [false, false, true] },
-            { label: "Reminds them on WhatsApp when due", cells: [false, false, true] },
-            { label: "Asks the customer's permission first", cells: [false, false, true] },
-            { label: "Shows what reminders earned, against customers kept aside", cells: [false, false, true] },
-            { label: "Says when a number is not sure yet", cells: [false, false, true] },
-            { label: "Keeps working without internet", cells: [true, "Varies", true] },
+            { label: "Reminds them on WhatsApp when due", cells: [false, false, "Paid plans"] },
+            { label: "Asks the customer's permission first", cells: [false, false, "Paid plans"] },
+            { label: "Shows what reminders earned, against customers kept aside", cells: [false, false, "Paid plans"] },
+            { label: "Waits for enough of your own days before comparing", cells: [false, false, true] },
+            { label: "Keeps billing when the internet drops", cells: [true, "Varies", true] },
             { label: "Cost of the billing part", cells: ["A register and a pen", "Varies", "₹0"] },
           ]}
         />
@@ -141,7 +141,7 @@ export default function WhyAccelioPage() {
       <Band tone="amber" eyebrow="What it costs" title="Three plans, one of them free">
         <div className="mx-auto grid max-w-4xl gap-4 sm:grid-cols-3">
           {[
-            { to: 0, label: PLANS.free.name, text: "The billing counter, for ever" },
+            { to: 0, label: PLANS.free.name, text: "The billing counter, with no time limit" },
             { to: PLANS.starter.priceInPaise / 100, label: PLANS.starter.name, text: `a month · ${PLANS.starter.limits.maxWhatsappMessagesPerMonth.toLocaleString("en-IN")} WhatsApp messages` },
             { to: PLANS.growth.priceInPaise / 100, label: PLANS.growth.name, text: `a month · ${PLANS.growth.limits.maxWhatsappMessagesPerMonth.toLocaleString("en-IN")} WhatsApp messages` },
           ].map((p, i) => (
