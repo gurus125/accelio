@@ -22,6 +22,7 @@ import type { UpcomingMoment } from "@/lib/intelligence/seasons";
 import type { StoredLearning } from "@/lib/intelligence/learning";
 import type { CustomerSegment } from "@/lib/intelligence/signals";
 import { DEFAULT_TEMPLATES } from "@/lib/templates/catalog";
+import { proportionGap } from "@/lib/intelligence/stats";
 
 /* ------------------------------- Types --------------------------------- */
 
@@ -1210,11 +1211,8 @@ export interface OfferResultSummary {
  * looking certain: 0 of 3 kept aside is not proof of 0%.
  */
 export function upliftRange(offeredReturned: number, offered: number, heldReturned: number, heldBack: number): { low: number; high: number } {
-  const p1 = (offeredReturned + 1) / (offered + 2);
-  const p2 = (heldReturned + 1) / (heldBack + 2);
-  const se = Math.sqrt((p1 * (1 - p1)) / (offered + 2) + (p2 * (1 - p2)) / (heldBack + 2));
-  const z = 1.2816;
-  return { low: p1 - p2 - z * se, high: p1 - p2 + z * se };
+  const { low, high } = proportionGap(offeredReturned, offered, heldReturned, heldBack, 1.2816);
+  return { low, high };
 }
 
 const inr0 = (n: number) => `₹${round(Math.max(0, n)).toLocaleString("en-IN")}`;

@@ -8,7 +8,7 @@ import { addDaysToDateKey, type DateKey } from "@/lib/dates";
 import type { BusinessInsight } from "./business";
 import { ticketOf, visitsKnown, type CustomerInsight } from "./engine";
 import { SEGMENT_LABELS } from "./signals";
-import { forecast } from "./owner";
+import { insightForecast } from "./business";
 
 export interface AskItem {
   label: string;
@@ -174,7 +174,7 @@ export function answerQuestion(question: string, insight: BusinessInsight, today
       };
     }
     case "forecast": {
-      const f = forecast({ customers: insight.customers, daily: insight.daily, today, days: 7, perStaff: insight.perStaff });
+      const f = insightForecast(insight, today, 7);
       return {
         intent,
         text: `Next 7 days: about ${f.next7.customers} customers and ${rupees(f.next7.sales)} (estimated).`,

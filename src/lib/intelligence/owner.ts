@@ -228,8 +228,14 @@ export function forecast(input: {
   days?: number;
   /** Visits per staff-day on a normal day, if known. */
   perStaff?: number | null;
+  /**
+   * From the forecast check: a factor near 1 that corrects a steady lean in
+   * past forecasts (they ran low or high several weeks in a row).
+   */
+  correction?: number | null;
 }): Forecast {
   const horizon = input.days ?? 30;
+  const correction = input.correction != null && Number.isFinite(input.correction) && input.correction > 0 ? input.correction : 1;
   const expected = new Array(horizon).fill(0);
   const expectedSales = new Array(horizon).fill(0);
   for (const c of input.customers) {
@@ -290,8 +296,8 @@ export function forecast(input: {
     // The usual number for this weekday (the plain daily average until each weekday has been seen twice).
     const byPattern = countByWd[wd] >= 2 ? visitsByWd[wd] / countByWd[wd] : avgVisits;
     const byPatternSales = countByWd[wd] >= 2 ? salesByWd[wd] / countByWd[wd] : avgSales;
-    const customers = rhythmWeight * byRhythm + (1 - rhythmWeight) * byPattern;
-    const sales = rhythmWeight * byRhythmSales + (1 - rhythmWeight) * byPatternSales;
+    const customers = (rhythmWeight * byRhythm + (1 - rhythmWeight) * byPattern) * correction;
+    const sales = (rhythmWeight * byRhythmSales + (1 - rhythmWeight) * byPatternSales) * correction;
     days.push({
       date,
       weekday: WEEKDAYS[wd],
@@ -304,6 +310,98 @@ export function forecast(input: {
   const r = (x: { customers: number; sales: number }) => ({ customers: Math.round(x.customers), sales: Math.round(x.sales) });
   const basis: Forecast["basis"] = rhythmWeight >= 0.999 ? "rhythm" : rhythmWeight <= 0.001 ? "pattern" : "blend";
   return { days, next7: r(total(Math.min(7, horizon))), next30: r(total(horizon)), perStaff: input.perStaff ?? null, basis };
+}
+
+/* ---------------------- Accelio checks its own forecast ------------------ */
+
+/** The forecast kept each morning: customers and ₹ expected over the 7 days after that day. */
+export interface StoredForecast {
+  day: DateKey;
+  customers: number;
+  sales: number;
+}
+
+export interface ForecastCheck {
+  /** The day the forecast was made; it covers the 7 days after it. */
+  day: DateKey;
+  expectedCustomers: number;
+  cameCustomers: number;
+  expectedSales: number;
+  actualSales: number;
+  /** (came − expected) ÷ expected: +0.1 = 10% more came than forecast. */
+  miss: number;
+}
+
+export interface ForecastTrack {
+  /** Weekly checks, newest first, at most 8, never overlapping. */
+  checks: ForecastCheck[];
+  /** The usual size of the miss (median, as a share). Null until there are 2 checks. */
+  typicalMiss: number | null;
+  /** How much more (+) or fewer (−) came than forecast over all checks. Null until 3. */
+  lean: number | null;
+  /** Applied to new forecasts: 1 unless past ones leaned the same way week after week. */
+  correction: number;
+  text: string | null;
+}
+
+export const FORECAST_CHECK_WEEKS = 8;
+/** Forecasts smaller than this are too small to judge in percent. */
+const MIN_FORECAST_TO_CHECK = 5;
+
+/** What the forecast made today should be remembered as: the 7 days after today (complete days, whenever in the day it runs). */
+export function forecastToKeep(f: Forecast): { customers: number; sales: number } | null {
+  const week = f.days.slice(1, 8);
+  if (week.length < 7) return null;
+  return {
+    customers: Math.round(week.reduce((a, d) => a + d.customers, 0) * 10) / 10,
+    sales: Math.round(week.reduce((a, d) => a + d.sales, 0)),
+  };
+}
+
+/**
+ * Compares past forecasts with what happened. One check a week (the
+ * forecast made 8, 15, 22… days ago against the 7 days that followed), so
+ * no day is counted twice. If forecasts leaned the same way for weeks, new
+ * ones are nudged half-way back: enough to fix a steady lean, not enough to
+ * chase one odd week.
+ */
+export function forecastTrack(stored: StoredForecast[], daily: DailyPoint[], today: DateKey): ForecastTrack {
+  const byDay = new Map(daily.map((p) => [p.date, p]));
+  const storedByDay = new Map(stored.map((f) => [f.day, f]));
+  const checks: ForecastCheck[] = [];
+  for (let w = 0; w < FORECAST_CHECK_WEEKS; w++) {
+    const target = addDaysToDateKey(today, -(8 + 7 * w));
+    // The morning run can be missed on a day: the day before or after will do.
+    const f = storedByDay.get(target) ?? storedByDay.get(addDaysToDateKey(target, -1)) ?? (w > 0 ? storedByDay.get(addDaysToDateKey(target, 1)) : undefined);
+    if (!f || !(f.customers >= MIN_FORECAST_TO_CHECK)) continue;
+    let came = 0;
+    let sales = 0;
+    let complete = true;
+    for (let d = 1; d <= 7; d++) {
+      const p = byDay.get(addDaysToDateKey(f.day, d));
+      if (!p) {
+        complete = false;
+        break;
+      }
+      came += p.visits;
+      sales += p.sales;
+    }
+    if (!complete) continue;
+    checks.push({ day: f.day, expectedCustomers: Math.round(f.customers), cameCustomers: came, expectedSales: Math.round(f.sales), actualSales: Math.round(sales), miss: (came - f.customers) / f.customers });
+  }
+  if (checks.length < 2) return { checks, typicalMiss: null, lean: null, correction: 1, text: checks.length ? "One forecast checked so far. Accelio shows how close it usually is after two." : null };
+  const typicalMiss = median(checks.map((c) => Math.abs(c.miss))) as number;
+  const expected = checks.reduce((a, c) => a + c.expectedCustomers, 0);
+  const came = checks.reduce((a, c) => a + c.cameCustomers, 0);
+  const lean = checks.length >= 3 && expected > 0 ? came / expected - 1 : null;
+  // A steady lean: 3+ checks, 10%+ overall, and at least 3 in 4 of them on the same side.
+  const sameSide = lean != null ? checks.filter((c) => Math.sign(c.miss) === Math.sign(lean)).length / checks.length : 0;
+  const correction = lean != null && Math.abs(lean) >= 0.1 && sameSide >= 0.75 ? Math.max(0.8, Math.min(1.25, 1 + lean * 0.5)) : 1;
+  const within = Math.round(typicalMiss * 100);
+  const text =
+    `Checked against the last ${checks.length} weeks: the 7-day forecast was usually within ${within}% of the customers who came.` +
+    (correction !== 1 ? ` It ran ${Math.round(Math.abs(lean as number) * 100)}% ${(lean as number) > 0 ? "low" : "high"}, so the forecast is now ${(lean as number) > 0 ? "raised" : "lowered"} a little.` : "");
+  return { checks, typicalMiss, lean, correction, text };
 }
 
 /** Visits one staff member handles on a normal day: median over days with 2+ staff working. */

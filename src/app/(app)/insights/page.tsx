@@ -13,7 +13,7 @@ import { SignalsCards } from "@/components/insights/signals-cards";
 import { LearningCard } from "@/components/insights/learning-card";
 import { ForecastCard, HealthCard, ServiceInsightsCard, StaffScorecard, UnusualAlertsCard } from "@/components/insights/owner-cards";
 import { AskBox } from "@/components/insights/ask-box";
-import { forecast, serviceChangeLines, weeklyHealth, type UnusualAlert } from "@/lib/intelligence/owner";
+import { serviceChangeLines, weeklyHealth, type UnusualAlert } from "@/lib/intelligence/owner";
 import { loadUnusualAlerts } from "@/lib/intelligence/owner-queries";
 import { monthEndOf, planAllowance, type AllowancePlan } from "@/lib/intelligence/learning";
 import { getRemainingWhatsAppMessageQuota } from "@/lib/billing/limits";
@@ -37,7 +37,8 @@ import { growthLevers, newCustomerKeeping, salesBridge, simBase, valueConcentrat
 import { ConcentrationCard, GrowthLeversCard, KeepingCard, SalesBridgeCard } from "@/components/insights/big-picture-cards";
 import { WhatIfCard } from "@/components/insights/what-if-card";
 import { MaturityCard } from "@/components/insights/maturity-card";
-import { salonMaturity } from "@/lib/intelligence/business";
+import { insightForecast, salonMaturity } from "@/lib/intelligence/business";
+import { LeaksCard } from "@/components/insights/leaks-card";
 
 export const dynamic = "force-dynamic";
 
@@ -149,10 +150,11 @@ export default async function InsightsPage() {
                 serviceChanges: serviceChangeLines(insight.serviceTrends),
               })}
             />
+            <LeaksCard report={insight.leaks ?? null} />
             <KeepingCard keeping={newCustomerKeeping(insight.customers, today)} />
             <ConcentrationCard value={valueConcentration(insight.customers)} />
             <AskBox />
-            <ForecastCard forecast={forecast({ customers: insight.customers, daily: insight.daily, today, perStaff: insight.perStaff })} />
+            <ForecastCard forecast={insightForecast(insight, today)} track={insight.forecastTrack ?? null} />
             {busy && <BusyHoursCard busy={busy} />}
             <InsightsBody insight={insight} />
             <WinBackCard summary={winBack} />

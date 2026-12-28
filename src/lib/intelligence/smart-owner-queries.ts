@@ -15,7 +15,7 @@ import type { BusinessRow } from "@/types/database";
 import { busyHours, type BusyHours, type HourCell } from "./busy-hours";
 import { moneyLeaks, type MoneyLeaks, type StaffDayRow } from "./money-leaks";
 import { addMonths, monthDateKeys, monthlyReport, monthOf, targetPace, type MonthlyReport, type PeriodSummary, type TargetPace } from "./monthly";
-import { forecast } from "./owner";
+import { insightForecast } from "./business";
 import type { BusinessInsight } from "./business";
 import { visitsKnown } from "./engine";
 import { loadSalonHistory } from "./queries";
@@ -118,7 +118,7 @@ export async function loadMonthlyReport(
   const slipping = (insight?.customers ?? []).filter((c) => visitsKnown(c) >= 3 && (c.status === "slipping" || c.status === "overdue"));
   // Needed for any month and without the full analysis (the WhatsApp report, older months): where the salon's bills started.
   const history = insight?.salon?.history ?? (await loadSalonHistory(supabase, business, now).catch(() => null));
-  const next = insight ? forecast({ customers: insight.customers, daily: insight.daily, today, perStaff: insight.perStaff }) : null;
+  const next = insight ? insightForecast(insight, today) : null;
   return monthlyReport({
     month,
     today,

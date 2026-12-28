@@ -17,7 +17,7 @@ import type { TargetPace } from "./monthly";
 import type { OfferPlanResult } from "@/lib/offers/planner";
 import type { GrowthLever, SalesBridge } from "./levers";
 
-export type BriefKind = "reminders" | "offer" | "staff" | "price" | "target" | "quiet_day" | "grow" | "data" | "sales";
+export type BriefKind = "reminders" | "offer" | "staff" | "price" | "target" | "quiet_day" | "grow" | "data" | "sales" | "leak";
 export type BriefUrgency = "today" | "this_week" | "soon";
 
 export interface BriefAction {
@@ -50,7 +50,8 @@ export interface BrainBrief {
 
 export interface BrainInput {
   today: DateKey;
-  insight: Pick<BusinessInsight, "customers" | "remindToday" | "expectedGainToday" | "upliftMeasured" | "staffLoyalty" | "serviceTrends" | "monthlyAtRisk" | "retentionScore">;
+  insight: Pick<BusinessInsight, "customers" | "remindToday" | "expectedGainToday" | "upliftMeasured" | "staffLoyalty" | "serviceTrends" | "monthlyAtRisk" | "retentionScore"> &
+    Partial<Pick<BusinessInsight, "leaks">>;
   offers: OfferPlanResult | null;
   target: TargetPace | null;
   busy: BusyHours | null;
@@ -66,7 +67,7 @@ export interface BrainInput {
 const URGENCY_WEIGHT: Record<BriefUrgency, number> = { today: 1.5, this_week: 1.2, soon: 1 };
 const CONFIDENCE_WEIGHT = { high: 1.15, medium: 1, low: 0.8 } as const;
 /** Stand-in ₹ for actions that can't be priced, so they still rank sensibly. */
-const UNPRICED: Record<BriefKind, number> = { reminders: 0, offer: 0, staff: 0, price: 900, target: 1200, quiet_day: 500, grow: 300, data: 1500, sales: 1000 };
+const UNPRICED: Record<BriefKind, number> = { reminders: 0, offer: 0, staff: 0, price: 900, target: 1200, quiet_day: 500, grow: 300, data: 1500, sales: 1000, leak: 800 };
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const WEEKDAYS_HI = ["रविवार", "सोमवार", "मंगलवार", "बुधवार", "गुरुवार", "शुक्रवार", "शनिवार"];
 
@@ -153,6 +154,31 @@ export function brainBrief(input: BrainInput): BrainBrief {
         cta: "Prepare offer",
       })
     );
+  }
+
+  /* 2b. A place where customers are clearly being lost (owner only: it can name a staff member). */
+  if (owner) {
+    const leak = (insight.leaks?.leaks ?? []).find((l) => l.strength === "clear");
+    if (leak) {
+      actions.push(
+        scored({
+          key: `leak:${leak.key}`,
+          kind: "leak",
+          title: leak.headline,
+          titleHi: leak.headlineHi,
+          impact: leak.monthly > 0 ? leak.monthly : null,
+          urgency: "this_week",
+          effort: "a few calls",
+          confidence: "medium",
+          why: [leak.detail, leak.advice],
+          href: "/insights",
+          cta: "See where",
+        })
+      );
+    } else {
+      const watch1 = (insight.leaks?.leaks ?? [])[0];
+      if (watch1) watch.push(`Worth watching: ${watch1.headline.charAt(0).toLowerCase()}${watch1.headline.slice(1)} (${watch1.lost} of ${watch1.n}; could still be chance).`);
+    }
   }
 
   /* 3. Staff whose regulars are drifting (owner only). */
