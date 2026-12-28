@@ -43,7 +43,7 @@ import { ladderOpportunityType, ladderState, winBackOfferText } from "@/lib/inte
 import { getBusinessInsight } from "@/lib/intelligence/queries";
 import { eveningInsightLine, leakAlertLine, unusualAlertLine } from "@/lib/intelligence/owner-lines";
 import { loadMoneyLeaks, loadMonthlyReport, loadTargetPace } from "@/lib/intelligence/smart-owner-queries";
-import { addMonths, monthName, monthOf, recoveredText, targetLine } from "@/lib/intelligence/monthly";
+import { addMonths, firstWeeksNote, monthName, monthOf, recoveredText, targetLine } from "@/lib/intelligence/monthly";
 import { loadUnusualAlerts } from "@/lib/intelligence/owner-queries";
 import type { BusinessRow, CustomerRow, OwnerNotificationRow } from "@/types/database";
 import { remindersPausedForStaleData } from "@/lib/marketing-mode/server";
@@ -297,7 +297,8 @@ async function runMonthlyReport(business: BusinessRow, supabase: SupabaseClient,
       month_name: monthName(month, language),
       sales_amount: formatAmount(report.sales.value),
       new_count: String(report.newCustomers.value),
-      recovered_text: recoveredText(report.recovered.amount, report.recovered.confidence, language),
+      // In a salon's first weeks "new customers" are mostly old ones billed here for the first time: say so (the template text is fixed).
+      recovered_text: `${recoveredText(report.recovered.amount, report.recovered.confidence, language)}${report.newIncludesOld ? firstWeeksNote(language) : ""}`,
     },
     now
   );

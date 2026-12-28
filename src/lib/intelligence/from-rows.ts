@@ -8,6 +8,7 @@ import { canMessageCustomer } from "@/lib/consent";
 import { getBusinessTimeZone } from "@/lib/dates";
 import type { BusinessRow, CustomerEventRow, CustomerRow } from "@/types/database";
 import { analyzeCustomer, type CustomerInsight, type LearnedCycle } from "./engine";
+import { isImportedVisit } from "@/lib/import/events";
 
 export function insightFromRows(
   customer: CustomerRow,
@@ -34,6 +35,7 @@ export function insightFromRows(
         amount: e.amount === null || e.amount === undefined ? null : Number(e.amount),
         billId: (e as CustomerEventRow & { bill_id?: string | null }).bill_id ?? null,
         staff: null,
+        ...(isImportedVisit(e as CustomerEventRow & { bill_id?: string | null }) ? { imported: true } : {}),
       })),
     ctx: {
       now,

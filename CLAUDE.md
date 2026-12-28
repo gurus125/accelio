@@ -197,5 +197,16 @@ Step 3: easiest
 - [x] Accelio's plan for this week (ranked moves across reminders, offers, staff, price, target, quiet days) on `/offers` and Home; `/offers` page; menu "Smart offers" (old "Offers" now "Campaigns").
 - [x] Website page `/smart-offers` with a live example from a sample salon run through the real engine.
 
+### Business intelligence, round 2 (founder, 20 Dec 2026: "keep improving accelio business intelligence")
+- [x] Why sales moved (exact split: returning visits, new customers, average bill), growth levers sized in ₹ a month, what-if sliders, keeping new customers by month, top-customer concentration (Insights).
+- [x] Accelio's advice on every customer page; sales-down move and biggest lever in Accelio's plan; gold regulars never get a discount offer.
+
+### Business intelligence, round 3: right from day one (founder, 27 Dec 2026: "keep improving accelio business intelligence")
+- [x] Every customer has a ₹ value even with no bill (register import, quick visit): own bills, register, salon's bills for the service, price list, usual bill, standard price; basis shown. Imported customers now get reminders and count in ₹ at risk.
+- [x] Engine knows where a salon's real data starts and a warm-up (45 days men's salon, 60 parlour/unisex; again after a break of 45+ days in the bills): customers are existing (anyone in the register) / new / unknown; only new ones get second-visit nudges, offers, "first visit" thanks and new-customer counts. Groups "From your register" and "First bill on Accelio" (migration 0048).
+- [x] Day-by-day numbers use real days only (sales bridge, health, what-if, growth ideas, forecast, weekdays, service trends, new-customer cohorts, monthly report); "What Accelio knows so far" card on Insights with ready-on dates; real dashboard number from the register on day one.
+- [x] Offer results say how sure they are and count the cost of each kind of offer the way its plan did ("Worked" / "Promising, not proven" / "Cost more than it earned"); a past result counts by its smaller group when planning the next offer.
+- [x] Independent review of the round: 10 findings fixed in the same PR (register one-timers in new-customer figures, double counting with uploads, long closures, parlour warm-up, offer costs per kind, monthly report caveat without the full analysis).
+
 ### Later (do not start without founder approval)
 Register photo import (AI vision), referrals, birthdays, season campaigns, booking link, direct billing-software integrations.

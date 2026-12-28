@@ -7,7 +7,7 @@
  */
 
 import type { BusinessRow, CustomerEventRow, CustomerRow, ServiceBaselineRow } from "@/types/database";
-import type { CustomerInsight } from "@/lib/intelligence/engine";
+import { lifetimeSpent, ticketOf, visitsKnown, type CustomerInsight } from "@/lib/intelligence/engine";
 import { insightFromRows } from "@/lib/intelligence/from-rows";
 import { normalizeServiceName } from "@/lib/intelligence/knowledge";
 import type { Opportunity, OpportunityConfidence, OpportunitySource, OpportunityType } from "./types";
@@ -34,8 +34,8 @@ function confidenceOf(insight: CustomerInsight): OpportunityConfidence {
 }
 
 function isHighValue(insight: CustomerInsight): boolean {
-  const yearly = (insight.averageTicket ?? 0) * (insight.visitsPerYear ?? 0);
-  return insight.totalSpent >= HIGH_VALUE_RUPEES || yearly >= HIGH_VALUE_RUPEES * 2;
+  const yearly = ticketOf(insight) * (insight.visitsPerYear ?? 0);
+  return lifetimeSpent(insight) >= HIGH_VALUE_RUPEES || yearly >= HIGH_VALUE_RUPEES * 2;
 }
 
 function typeOf(insight: CustomerInsight): OpportunityType | null {
@@ -47,8 +47,12 @@ function typeOf(insight: CustomerInsight): OpportunityType | null {
   }
   // The focus service can be due even when the overall rhythm isn't.
   if (insight.focus && (insight.focus.status === "due" || insight.focus.status === "overdue")) return "service_reminder";
+  // "First visit: say thanks" is only for customers Accelio knows are new: not someone
+  // from the register, and not an old regular billed here for the first time.
   if (
     insight.occasions === 1 &&
+    visitsKnown(insight) === 1 &&
+    (insight.tenure ?? "new") === "new" &&
     insight.daysSince != null &&
     insight.daysSince >= FOLLOW_UP_WINDOW.from &&
     insight.daysSince <= FOLLOW_UP_WINDOW.to
@@ -76,7 +80,7 @@ function titleOf(type: OpportunityType, insight: CustomerInsight): string {
 
 /** Ranking: expected ₹ from a reminder first, then money at risk, then lifetime spend. */
 export function opportunityScore(insight: CustomerInsight): number {
-  return Math.round(insight.reminderPotential * 100 + insight.monthlyAtRisk * 10 + insight.totalSpent / 10);
+  return Math.round(insight.reminderPotential * 100 + insight.monthlyAtRisk * 10 + lifetimeSpent(insight) / 10);
 }
 
 export function opportunityFromInsight(insight: CustomerInsight): Opportunity | null {
@@ -101,8 +105,9 @@ export function opportunityFromInsight(insight: CustomerInsight): Opportunity | 
     score: opportunityScore(insight),
     daysSinceLastVisit: insight.daysSince,
     lastVisitAt: insight.lastVisitAt,
-    visitCount: insight.occasions,
-    totalSpent: insight.totalSpent,
+    // What is known about them, the register included: a customer with 12 visits on record is not "1 visit, ₹0".
+    visitCount: visitsKnown(insight),
+    totalSpent: lifetimeSpent(insight),
   };
 }
 

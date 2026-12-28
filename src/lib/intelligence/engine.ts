@@ -34,6 +34,8 @@ import {
   type CyclePrior,
   type ReturnStatus,
 } from "./models";
+import { tenureOf, type SalonHistory, type Tenure } from "./history";
+import { PRESET_SERVICES } from "@/lib/counter/presets";
 
 export interface IntelVisit {
   customerId: string;
@@ -45,6 +47,8 @@ export interface IntelVisit {
   staff: string | null;
   /** The bill had a discount (offer, coupon, manual). */
   discounted?: boolean;
+  /** From the register import ("last visit" before Accelio): a real visit, but not a bill and not a day's sales. */
+  imported?: boolean;
 }
 
 export interface CustomerOverride {
@@ -62,6 +66,8 @@ export interface IntelCustomer {
   canMessage: boolean;
   /** Last WhatsApp message actually sent to them, if any. */
   lastMessagedAt: string | null;
+  /** What the imported register says about them (visits on record, lifetime spend), if anything. */
+  register?: { visits: number | null; spend: number | null } | null;
 }
 
 export interface IntelContext {
@@ -84,6 +90,15 @@ export interface IntelContext {
   overrides?: Map<string, CustomerOverride>;
   /** Latest 1-5 rating reply per customer. */
   ratings?: Map<string, { rating: number; date: DateKey }>;
+  /**
+   * Where this salon's real data starts (worked out in analyzeBusiness, or
+   * stored). Without it a customer's first bill counts as their first visit.
+   */
+  history?: SalonHistory;
+  /** What visits are worth in this salon, from its own bills (worked out in analyzeBusiness, or stored). */
+  tickets?: TicketGuide;
+  /** The owner's price list by normalized service name (Settings -> Services). */
+  prices?: Record<string, number>;
 }
 
 /** A visit = everything a customer had on one day (or one bill). */
@@ -96,6 +111,10 @@ export interface Occasion {
   staff: string[];
   /** Any line that day was on a discounted bill. */
   discounted?: boolean;
+  /** The whole day came from the register import (no bill, no amount). */
+  imported?: boolean;
+  /** The register's last-visit date is this day (it may also have a real bill: then `imported` is not set). */
+  registered?: boolean;
 }
 
 export interface ServiceInsight {
@@ -109,7 +128,12 @@ export interface ServiceInsight {
   status: ReturnStatus | null;
   /** Average spent on this service per visit that included it. */
   averageAmount: number | null;
+  /** Visits known for it including the register's count, when that is more than Accelio has seen. */
+  knownVisits?: number;
 }
+
+/** How Accelio knows what a customer's visit is worth. */
+export type TicketBasis = "own" | "register" | "salon_service" | "price_list" | "salon" | "standard";
 
 export interface CustomerInsight {
   customer: IntelCustomer;
@@ -162,6 +186,35 @@ export interface CustomerInsight {
   /** Local hour to send them a message from, and why. */
   sendHour?: number | null;
   sendReason?: string | null;
+  /**
+   * ₹ a visit behind every money figure: their own average bill, or the
+   * best estimate when they have no bill yet (register import, quick visit).
+   */
+  valueTicket?: number;
+  ticketBasis?: TicketBasis;
+  /** existing = in the register before Accelio · new = first visit seen by Accelio · unknown = first billed in the salon's first weeks. */
+  tenure?: Tenure;
+  /** Visits known in total: seen by Accelio plus the count in the register. */
+  knownVisits?: number;
+  /** Lifetime spend in the register that Accelio's own bills don't already cover (so it adds to totalSpent without counting anything twice). */
+  registerSpend?: number;
+}
+
+/** ₹ a visit to use for money figures (their own bills, else Accelio's estimate). */
+export function ticketOf(c: Pick<CustomerInsight, "averageTicket" | "valueTicket">, fallback = 0): number {
+  if (c.valueTicket != null && c.valueTicket > 0) return c.valueTicket;
+  if (c.averageTicket != null && c.averageTicket > 0) return c.averageTicket;
+  return fallback;
+}
+
+/** Everything they are known to have spent: Accelio's bills plus the register's lifetime figure. */
+export function lifetimeSpent(c: Pick<CustomerInsight, "totalSpent" | "registerSpend">): number {
+  return c.totalSpent + (c.registerSpend ?? 0);
+}
+
+/** Visits to judge loyalty by: what Accelio saw, or the register's count if larger. */
+export function visitsKnown(c: Pick<CustomerInsight, "occasions" | "knownVisits">): number {
+  return Math.max(c.occasions, c.knownVisits ?? 0);
 }
 
 export const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -200,7 +253,14 @@ export function groupOccasions(visits: IntelVisit[], timeZone: string, keyFor: (
     let occ = byGroup.get(date);
     if (!occ) {
       occ = { date, at: v.at, services: [], amount: 0, staff: [] };
+      if (v.imported) occ.imported = true;
       byGroup.set(date, occ);
+    } else if (!v.imported && occ.imported) {
+      // A real bill on the same day: the day is real, and still the register's last-visit date.
+      delete occ.imported;
+      occ.registered = true;
+    } else if (v.imported && !occ.imported) {
+      occ.registered = true;
     }
     const key = keyFor(v);
     if (!occ.services.includes(key)) occ.services.push(key);
@@ -327,6 +387,153 @@ export function priorFor(key: string, learned: LearnedCycle | undefined, ownerDa
   return { ...GENERAL_PRIOR };
 }
 
+/* --------------------- What a visit is worth here ---------------------- */
+
+/** What visits are worth in this salon, learned from its own paid bills. */
+export interface TicketGuide {
+  /** Median paid bill across the salon (10+ paid visits), else null. */
+  salon: number | null;
+  /** Median bill of paid visits that included a service (5+ of them), by service key. */
+  byService: Record<string, number>;
+}
+
+export const EMPTY_TICKET_GUIDE: TicketGuide = { salon: null, byService: {} };
+export const MIN_BILLS_FOR_SALON_TICKET = 10;
+export const MIN_BILLS_FOR_SERVICE_TICKET = 5;
+
+/** A typical bill by salon type: used only until the salon has bills or a price list of its own. */
+export const STANDARD_TICKET: Record<"salon" | "parlour" | "unisex", number> = { salon: 200, parlour: 350, unisex: 300 };
+
+export function learnTickets(occasionsByCustomer: Iterable<Occasion[]>): TicketGuide {
+  const all: number[] = [];
+  const perService = new Map<string, number[]>();
+  for (const occs of occasionsByCustomer) {
+    for (const o of occs) {
+      if (!(o.amount > 0)) continue;
+      all.push(o.amount);
+      for (const key of o.services) {
+        if (key === "general") continue;
+        const list = perService.get(key) ?? [];
+        list.push(o.amount);
+        perService.set(key, list);
+      }
+    }
+  }
+  const byService: Record<string, number> = {};
+  for (const [key, list] of perService) {
+    if (list.length >= MIN_BILLS_FOR_SERVICE_TICKET) byService[key] = Math.round(median(list) as number);
+  }
+  return { salon: all.length >= MIN_BILLS_FOR_SALON_TICKET ? Math.round(median(all) as number) : null, byService };
+}
+
+const presetPriceCache = new Map<string, Map<string, number>>();
+
+/** Preset price list of a salon type, by service key. */
+function presetPrices(salonType: IntelContext["salonType"]): Map<string, number> {
+  const type = salonType ?? "unisex";
+  let map = presetPriceCache.get(type);
+  if (!map) {
+    map = new Map();
+    for (const p of PRESET_SERVICES[type]) {
+      const key = serviceKeyFor(p.name, { salonType: type });
+      if (!map.has(key)) map.set(key, p.price);
+    }
+    presetPriceCache.set(type, map);
+  }
+  return map;
+}
+
+/** The owner's price for a service: the name as written first, then any price-list name that means the same service. */
+export function priceFor(key: string, original: string | null, prices: Record<string, number> | undefined, salonType: IntelContext["salonType"]): number | null {
+  if (!prices) return null;
+  if (original) {
+    const p = prices[normalizeServiceName(original)];
+    if (p && p > 0) return p;
+  }
+  return pricesByKey(prices, salonType).get(key) ?? null;
+}
+
+const priceKeyCache = new WeakMap<object, Map<string, Map<string, number>>>();
+
+/** The price list by service key (worked out once per list). Several lines for one service ("Haircut", "Haircut (senior stylist)"): the lowest is the usual one. */
+function pricesByKey(prices: Record<string, number>, salonType: IntelContext["salonType"]): Map<string, number> {
+  let perType = priceKeyCache.get(prices);
+  if (!perType) {
+    perType = new Map();
+    priceKeyCache.set(prices, perType);
+  }
+  const type = salonType ?? "";
+  let map = perType.get(type);
+  if (!map) {
+    map = new Map();
+    for (const [name, price] of Object.entries(prices)) {
+      if (!(price > 0)) continue;
+      const k = serviceKeyFor(name, { salonType });
+      const cur = map.get(k);
+      if (cur == null || price < cur) map.set(k, price);
+    }
+    perType.set(type, map);
+  }
+  return map;
+}
+
+export interface TicketEstimate {
+  ticket: number;
+  basis: TicketBasis;
+}
+
+/**
+ * What one visit by this customer is worth. Their own bills when they have
+ * any; otherwise the best evidence available, in this order: their register
+ * record, what this salon's bills for the same service come to, the owner's
+ * price list, the salon's usual bill, a standard price for the salon type.
+ * Never ₹0: a customer with no bill yet is still worth bringing back.
+ */
+export function estimateTicket(input: {
+  averageTicket: number | null;
+  register?: IntelCustomer["register"];
+  /** Services of their latest visit (keys, with the name as written). */
+  services: { key: string; original: string | null }[];
+  tickets?: TicketGuide;
+  prices?: Record<string, number>;
+  salonType: IntelContext["salonType"];
+}): TicketEstimate {
+  if (input.averageTicket != null && input.averageTicket > 0) return { ticket: input.averageTicket, basis: "own" };
+  const reg = input.register;
+  if (reg?.spend && reg.spend > 0 && reg.visits && reg.visits > 0) {
+    const perVisit = reg.spend / reg.visits;
+    if (perVisit >= 20 && perVisit <= 50000) return { ticket: Math.round(perVisit), basis: "register" };
+  }
+  const named = input.services.filter((s) => s.key !== "general");
+  const learned = named.map((s) => input.tickets?.byService[s.key]).filter((v): v is number => v != null && v > 0);
+  if (learned.length) return { ticket: Math.round(learned.reduce((a, b) => a + b, 0) / learned.length), basis: "salon_service" };
+  const listed = named.map((s) => priceFor(s.key, s.original, input.prices, input.salonType)).filter((v): v is number => v != null && v > 0);
+  if (listed.length) return { ticket: Math.round(listed.reduce((a, b) => a + b, 0)), basis: "price_list" };
+  if (input.tickets?.salon && input.tickets.salon > 0) return { ticket: input.tickets.salon, basis: "salon" };
+  const presets = presetPrices(input.salonType);
+  const standard = named.map((s) => presets.get(s.key)).filter((v): v is number => v != null && v > 0);
+  if (standard.length) return { ticket: Math.round(standard.reduce((a, b) => a + b, 0)), basis: "standard" };
+  return { ticket: STANDARD_TICKET[input.salonType ?? "unisex"], basis: "standard" };
+}
+
+/** "estimated from your price list" etc., for screens. Empty for a customer's own bills. */
+export function ticketBasisText(basis: TicketBasis | null | undefined): string {
+  switch (basis) {
+    case "register":
+      return "from your register";
+    case "salon_service":
+      return "what this service usually bills here";
+    case "price_list":
+      return "from your price list";
+    case "salon":
+      return "your usual bill";
+    case "standard":
+      return "a typical price, until you have bills";
+    default:
+      return "";
+  }
+}
+
 /* ------------------------ Per-customer analysis ------------------------ */
 
 function usualWeekday(occasions: Occasion[], timeZone: string): number | null {
@@ -421,6 +628,23 @@ export function analyzeCustomerWithOccasions({ customer, visits, ctx, learned }:
   const totalSpent = occasions.reduce((a, o) => a + o.amount, 0);
   const paid = occasions.filter((o) => o.amount > 0);
   const averageTicket = paid.length ? paid.reduce((a, o) => a + o.amount, 0) / paid.length : null;
+  // What the register knew before Accelio: its visit count stands in for the visits Accelio never saw.
+  // The register covers everything up to its last-visit date. A visit Accelio holds on or before that
+  // date (an upload of old bills, say) is one the register already counted, not an extra one.
+  const register = customer.register ?? null;
+  const importedCount = occasions.filter((o) => o.imported).length;
+  let registerDate: DateKey | null = null;
+  for (const o of occasions) if (o.imported || o.registered) registerDate = o.date;
+  const seen = occasions.filter((o) => !o.imported);
+  const seenBefore = registerDate ? seen.filter((o) => o.date <= (registerDate as DateKey)) : [];
+  const seenAfter = seen.length - seenBefore.length;
+  const registerVisits = register?.visits && register.visits > 0 ? Math.round(register.visits) : 0;
+  const before = Math.max(importedCount + seenBefore.length, registerVisits);
+  const knownVisits = seenAfter + before;
+  /** Visits the register knows of that Accelio holds no day for. */
+  const registerExtra = before - importedCount - seenBefore.length;
+  /** The register's lifetime spend that isn't already in Accelio's own bills. */
+  const registerSpendExtra = register?.spend && register.spend > 0 ? Math.max(0, register.spend - seenBefore.reduce((a, o) => a + o.amount, 0)) : 0;
 
   const empty: CustomerInsight = {
     customer,
@@ -465,8 +689,10 @@ export function analyzeCustomerWithOccasions({ customer, visits, ctx, learned }:
       .filter((v, i) => visitKeys[i] === key && v.amount && v.amount > 0)
       .map((v) => v.amount as number);
     const knowledge = getServiceKnowledge(key);
-    const alive = cycle ? stillWithUs(daysSince, cycle, withService.length) : 0;
-    services.push({
+    // The register's count belongs to the service it named (their usual one).
+    const known = withService.length + (registerExtra > 0 && withService.some((o) => o.imported || o.registered) ? registerExtra : 0);
+    const alive = cycle ? stillWithUs(daysSince, cycle, known) : 0;
+    const service: ServiceInsight = {
       key,
       label: labelForKey(key, original),
       discreet: knowledge?.discreet ?? false,
@@ -476,7 +702,9 @@ export function analyzeCustomerWithOccasions({ customer, visits, ctx, learned }:
       cycle,
       status: cycle ? returnStatus(daysSince, cycle, alive) : null,
       averageAmount: amounts.length ? amounts.reduce((a, b) => a + b, 0) / amounts.length : null,
-    });
+    };
+    if (known > withService.length) service.knownVisits = known;
+    services.push(service);
   }
 
   // Overall rhythm: the most frequent of their cyclical services anchors the prior.
@@ -493,18 +721,33 @@ export function analyzeCustomerWithOccasions({ customer, visits, ctx, learned }:
   const cycle = estimateCycle(gapsBetween(dates), stretchPrior(overallPrior, stretch) as CyclePrior);
   // A customer is still yours if ANY of their rhythms says so: someone who
   // trims their beard every 12 days but is only just due a haircut hasn't left.
-  let alive = stillWithUs(daysSince, cycle, occasions.length);
+  let alive = stillWithUs(daysSince, cycle, knownVisits);
   let status = returnStatus(daysSince, cycle, alive);
   for (const s of services) {
     if (!s.cycle) continue;
-    const a = stillWithUs(s.daysSince, s.cycle, s.occasions);
+    const a = stillWithUs(s.daysSince, s.cycle, s.knownVisits ?? s.occasions);
     if (a > alive) {
       alive = a;
       status = returnStatus(s.daysSince, s.cycle, a);
     }
   }
   const visitsPerYear = Math.min(52, 365 / cycle.days);
-  const ticket = averageTicket ?? 0;
+  // A customer with no bill of their own (register import, quick visit) is still worth something.
+  const latest = occasions[occasions.length - 1];
+  const worth = estimateTicket({
+    averageTicket,
+    register,
+    services: latest.services.map((key) => ({ key, original: originalByKey.get(key) ?? null })),
+    tickets: ctx.tickets,
+    prices: ctx.prices,
+    salonType: ctx.salonType,
+  });
+  const ticket = worth.ticket;
+  const tenure: Tenure = ctx.history
+    ? tenureOf(occasions, ctx.history, register?.visits)
+    : registerDate != null || (register?.visits ?? 0) > 0
+      ? tenureOf(occasions, { warmupUntil: null }, register?.visits)
+      : "new";
 
   // The service most worth a reminder: due/overdue first, then the shortest cycle.
   const statusRank: Record<ReturnStatus, number> = { overdue: 0, due: 1, slipping: 2, due_soon: 3, lost: 4, early: 5 };
@@ -514,7 +757,7 @@ export function analyzeCustomerWithOccasions({ customer, visits, ctx, learned }:
       .sort((a, b) => statusRank[a.status as ReturnStatus] - statusRank[b.status as ReturnStatus] || (a.cycle?.days ?? 999) - (b.cycle?.days ?? 999))[0] ?? null;
 
   const timingStatus = focus?.status ?? status;
-  const timingAlive = focus?.cycle ? stillWithUs(focus.daysSince, focus.cycle, focus.occasions) : alive;
+  const timingAlive = focus?.cycle ? stillWithUs(focus.daysSince, focus.cycle, focus.knownVisits ?? focus.occasions) : alive;
   const uplift = effectiveUplift(ctx.measuredUplift);
   const gain = ticket * Math.max(alive, timingAlive) * uplift * REMINDER_TIMING_FACTOR[timingStatus];
 
@@ -531,11 +774,14 @@ export function analyzeCustomerWithOccasions({ customer, visits, ctx, learned }:
       `${anchor.occasions >= 2 ? `Comes about every ${anchor.cycle.days} days` : `${name} is usually needed every ${anchor.cycle.days} days`}${anchor.key === "general" ? "" : anchor.occasions >= 2 ? ` for ${name}` : ""}; last time ${anchor.daysSince} days ago`
     );
   } else {
-    reasons.push(`Usually comes every ${cycle.days} days; last visit ${daysSince} days ago`);
+    reasons.push(`${occasions.length >= 2 ? "Usually comes" : "Customers like them usually come"} every ${cycle.days} days; last visit ${daysSince} days ago`);
   }
   if (averageTicket) reasons.push(`Spends about ${rupees(averageTicket)} a visit`);
+  else reasons.push(`A visit is worth about ${rupees(ticket)} (${ticketBasisText(worth.basis)})`);
   if (occasions.length >= 5) reasons.push(`Regular: ${occasions.length} visits`);
-  else if (occasions.length === 1) reasons.push("Came once so far");
+  else if (importedCount === occasions.length) reasons.push(before > 1 ? `${before} visits in your register; no bill in Accelio yet` : "From your register; no bill in Accelio yet");
+  else if (registerExtra > 0) reasons.push(`${registerVisits} visits in your register before Accelio`);
+  else if (occasions.length === 1) reasons.push(tenure === "unknown" ? "One bill in Accelio so far (may be an old customer)" : "Came once so far");
   if (weekday != null) reasons.push(`Usually comes on ${WEEKDAY_NAMES[weekday]}s`);
 
   const insight: CustomerInsight = {
@@ -548,7 +794,7 @@ export function analyzeCustomerWithOccasions({ customer, visits, ctx, learned }:
     cycle,
     status,
     stillWithUs: alive,
-    returnThisWeek: returnWithin(daysSince, 7, cycle, occasions.length),
+    returnThisWeek: returnWithin(daysSince, 7, cycle, knownVisits),
     averageTicket,
     totalSpent,
     visitsPerYear,
@@ -563,7 +809,12 @@ export function analyzeCustomerWithOccasions({ customer, visits, ctx, learned }:
     canRemindNow: blockedReason === null && gain > 0,
     blockedReason,
     reasons,
+    valueTicket: ticket,
+    ticketBasis: worth.basis,
+    tenure,
   };
+  if (knownVisits > occasions.length) insight.knownVisits = knownVisits;
+  if (registerSpendExtra > 0) insight.registerSpend = registerSpendExtra;
   return { insight, occasions };
 }
 
@@ -610,13 +861,17 @@ export function applySalonSignals(insight: CustomerInsight, occasions: Occasion[
     averageTicket: insight.averageTicket,
     visitsPerYear: insight.visitsPerYear,
     salon,
+    tenure: insight.tenure,
+    knownVisits: insight.knownVisits,
   });
-  const secondVisit = insight.occasions === 1 && insight.firstDate ? secondVisitPlan(insight.firstDate, cycle?.days ?? null, salon) : null;
+  // The second-visit nudge is for customers Accelio knows are new. An old regular's first bill here is not a first visit.
+  const trulyNew = (insight.tenure ?? "new") === "new" && visitsKnown(insight) === 1;
+  const secondVisit = trulyNew && insight.firstDate ? secondVisitPlan(insight.firstDate, cycle?.days ?? null, salon) : null;
 
   const out: CustomerInsight = { ...insight, nextVisit, warnings, segment, favouriteStaff: fav?.staff ?? null, secondVisit };
   const reasons = [...insight.reasons];
   if (secondVisit && inSecondVisitWindow(secondVisit, today) && insight.status !== "lost") {
-    const nudgeGain = (insight.averageTicket ?? 0) * insight.stillWithUs * effectiveUplift(ctx.measuredUplift) * 1.2;
+    const nudgeGain = ticketOf(insight) * insight.stillWithUs * effectiveUplift(ctx.measuredUplift) * 1.2;
     out.reminderPotential = Math.max(insight.reminderPotential, nudgeGain);
     reasons.push(`First visit ${insight.daysSince} days ago: new customers here usually come back within ${secondVisit.typicalGap} days`);
     const block = outreachBlock(insight.customer, "due", ctx);

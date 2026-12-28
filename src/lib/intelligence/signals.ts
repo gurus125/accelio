@@ -18,6 +18,7 @@ import {
 } from "@/lib/dates";
 import { MOMENTS, type Moment } from "./seasons";
 import type { Cycle } from "./models";
+import type { SalonHistory, Tenure } from "./history";
 
 /* ------------------------------- Context -------------------------------- */
 
@@ -37,6 +38,10 @@ export interface SalonSignals {
   staffLastSeen: Record<string, DateKey>;
   /** Last business day the salon had any visit. */
   lastOpenDay: DateKey | null;
+  /** Where the salon's real data starts (stored so a single customer can be re-analysed after a bill). */
+  history?: SalonHistory;
+  /** What visits are worth here, from the salon's own bills (same reason). */
+  tickets?: { salon: number | null; byService: Record<string, number> };
 }
 
 export const EMPTY_SALON_SIGNALS: SalonSignals = {
@@ -56,6 +61,8 @@ export interface SignalOccasion {
   amount: number;
   staff: string[];
   discounted?: boolean;
+  /** From the register import: a real visit, but not a day Accelio saw. */
+  imported?: boolean;
 }
 
 function quantile(values: number[], q: number): number | null {
@@ -298,7 +305,14 @@ export function favouriteStaffOf(occasions: SignalOccasion[]): { staff: string; 
 
 /* -------------------------------- Groups -------------------------------- */
 
-export type CustomerSegment = "gold" | "regular" | "new" | "one_time" | "big_occasional" | "deal_seeker" | "slipping" | "lost";
+export type CustomerSegment = "gold" | "regular" | "new" | "one_time" | "big_occasional" | "deal_seeker" | "slipping" | "lost" | "from_register" | "first_bill";
+
+/** The groups from before day-one awareness (the ones every database accepts on reminder_assignments). */
+export const LEGACY_SEGMENTS: readonly CustomerSegment[] = ["gold", "regular", "new", "one_time", "big_occasional", "deal_seeker", "slipping", "lost"];
+
+export function isLegacySegment(segment: string): boolean {
+  return (LEGACY_SEGMENTS as readonly string[]).includes(segment);
+}
 
 export const SEGMENT_LABELS: Record<CustomerSegment, { label: string; hint: string }> = {
   gold: { label: "Gold regular", hint: "Comes often and brings the most. Look after them." },
@@ -309,6 +323,8 @@ export const SEGMENT_LABELS: Record<CustomerSegment, { label: string; hint: stri
   deal_seeker: { label: "Comes for offers", hint: "Most visits had a discount. Don't add more discounts; remind instead." },
   slipping: { label: "Slipping away", hint: "Later than their rhythm. A reminder now still works." },
   lost: { label: "Probably lost", hint: "Long gone. A strong offer is the only chance." },
+  from_register: { label: "From your register", hint: "Accelio knows only their last visit, from your register. Their next bill shows their rhythm." },
+  first_bill: { label: "First bill on Accelio", hint: "Billed here once so far. May be an old customer of yours: their next visit will tell." },
 };
 
 export interface SegmentInput {
@@ -320,6 +336,10 @@ export interface SegmentInput {
   averageTicket: number | null;
   visitsPerYear: number | null;
   salon: Pick<SalonSignals, "goldValue" | "bigTicket" | "firstReturn">;
+  /** existing = in the register · new = first visit seen by Accelio · unknown = first billed in the salon's first weeks. Default: new. */
+  tenure?: Tenure;
+  /** Visits known in total, with the register's count. */
+  knownVisits?: number;
 }
 
 export function customerSegment(s: SegmentInput): CustomerSegment | null {
@@ -328,10 +348,20 @@ export function customerSegment(s: SegmentInput): CustomerSegment | null {
   if (s.status === "lost") return "lost";
   if (s.status === "slipping") return "slipping";
   if (n === 1) {
+    const tenure = s.tenure ?? "new";
+    // In the register before Accelio: not new, whatever Accelio has seen. Three visits on record make a
+    // regular; so does a bill on top of an earlier register visit (they came back).
+    if (tenure === "existing") {
+      const known = s.knownVisits ?? 1;
+      return known >= 3 || (known >= 2 && !s.occasions[0].imported) ? "regular" : "from_register";
+    }
     const window = Math.max(30, Math.round((s.salon.firstReturn?.days ?? 30) * 1.5));
-    return (s.daysSince ?? 0) <= window ? "new" : "one_time";
+    if ((s.daysSince ?? 0) > window) return "one_time";
+    // First billed in the salon's first weeks on Accelio: could be a regular of ten years.
+    return tenure === "unknown" ? "first_bill" : "new";
   }
-  if (n >= 4 && s.stillWithUs >= 0.6 && s.salon.goldValue != null && s.expectedYearValue >= s.salon.goldValue) return "gold";
+  // Four visits make a proven regular: the register's count stands in for visits from before Accelio.
+  if (Math.max(n, s.knownVisits ?? 0) >= 4 && s.stillWithUs >= 0.6 && s.salon.goldValue != null && s.expectedYearValue >= s.salon.goldValue) return "gold";
   const discounted = s.occasions.filter((o) => o.discounted).length;
   if (n >= 3 && discounted / n >= 0.6) return "deal_seeker";
   if (s.salon.bigTicket != null && (s.averageTicket ?? 0) >= s.salon.bigTicket && (s.visitsPerYear ?? 99) <= 6) return "big_occasional";
@@ -409,16 +439,21 @@ export function computeSalonSignals(
   occasionsByCustomer: Map<string, SignalOccasion[]>,
   perCustomer: { expectedYearValue: number; averageTicket: number | null; occasions: number }[],
   today: DateKey,
-  inactiveStaff: string[] = []
+  inactiveStaff: string[] = [],
+  /** Who is known to be new (by customer id). Without it everyone's first recorded visit counts as a first visit. */
+  tenures?: Map<string, Tenure>
 ): SalonSignals {
   const allDates: DateKey[] = [];
   const firstTwo: { first: DateKey; second: DateKey | null }[] = [];
   const staffLastSeen: Record<string, DateKey> = {};
   let lastOpenDay: DateKey | null = null;
-  for (const occs of occasionsByCustomer.values()) {
+  for (const [id, occs] of occasionsByCustomer) {
     if (!occs.length) continue;
-    firstTwo.push({ first: occs[0].date, second: occs[1]?.date ?? null });
+    // "Do new customers come back?" can only be learned from customers Accelio knows were new.
+    if (!tenures || tenures.get(id) === "new") firstTwo.push({ first: occs[0].date, second: occs[1]?.date ?? null });
     for (const o of occs) {
+      // Register dates are last visits only: they would bend the salary-week pattern and the last open day.
+      if (o.imported) continue;
       allDates.push(o.date);
       if (!lastOpenDay || o.date > lastOpenDay) lastOpenDay = o.date;
       for (const s of o.staff) if (!staffLastSeen[s] || o.date > staffLastSeen[s]) staffLastSeen[s] = o.date;

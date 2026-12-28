@@ -4,17 +4,32 @@ import { Card, CardContent } from "@/components/ui/card";
 import { DAYS_FOR_REAL_NUMBER, type RealNumber } from "@/lib/proof/real-number";
 import { formatINR } from "@/lib/utils";
 
-/** Dashboard: the example until 2 weeks of bills, then "From your own bills: …". */
+const SOURCE = { bills: "From your own bills", register: "From your register", both: "From your bills and your register" } as const;
+
+/** Dashboard: the example until 2 weeks of bills (or a register import), then "From your own bills: …". */
 export function RealLosingCard({ data }: { data: RealNumber }) {
   return (
     <Card className="border-rose-200 bg-rose-50/60">
       <CardContent className="flex items-start gap-3 p-4 text-sm">
         <TrendingDown className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
-        {data.ready ? (
+        {data.ready && data.overdueRegulars === 0 ? (
           <div>
             <p className="font-semibold text-rose-800">
-              From your own bills: {data.overdueRegulars} regular{data.overdueRegulars === 1 ? " is" : "s are"} overdue, about {formatINR(data.monthlyAtRisk)} a month
-              (estimated).
+              {SOURCE[data.basis]}: no known regular is overdue right now.
+            </p>
+            <p className="mt-0.5 text-rose-800/80">
+              Accelio shows who is late, and what they are worth, as customers come due.{" "}
+              <Link href="/insights" className="font-medium underline">
+                See Insights
+              </Link>
+            </p>
+          </div>
+        ) : data.ready ? (
+          <div>
+            <p className="font-semibold text-rose-800">
+              {SOURCE[data.basis]}: {data.overdueRegulars} {data.basis === "bills" ? "regular" : "customer"}
+              {data.overdueRegulars === 1 ? " is" : "s are"} overdue, about {formatINR(data.monthlyAtRisk)} a month (estimated
+              {data.basis === "register" ? " from last-visit dates and your prices" : data.basis === "both" ? "; for register customers from their last-visit date and your prices" : ""}).
             </p>
             <p className="mt-0.5 text-rose-800/80">
               <Link href="/insights" className="font-medium underline">

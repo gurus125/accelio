@@ -13,6 +13,7 @@ import {
   groupOccasions,
   labelForKey,
   learnSalonCycles,
+  learnTickets,
   serviceKeyFor,
   type CustomerInsight,
   type IntelContext,
@@ -25,6 +26,7 @@ import { effectiveUplift, median, type ReturnStatus } from "./models";
 import { computeSalonSignals, staffLoyalty, type SalonSignals, type StaffLoyalty } from "./signals";
 import type { StoredLearning } from "./learning";
 import { dailySeries, serviceTrends, visitsPerStaffDay, type DailyPoint, type ServiceTrend, type ServiceLine } from "./owner";
+import { maturity, salonHistory, warmupDaysFor, type Maturity, type SalonHistory, type Tenure } from "./history";
 
 export interface StaffInsight {
   staff: string;
@@ -68,6 +70,12 @@ export interface Pulse {
   change7Pct: number | null;
   newCustomers30: number;
   returningCustomers30: number;
+  /**
+   * Customers billed for the first time in the last 30 days while the salon
+   * was in its first weeks on Accelio: they may be old customers, so they
+   * are counted here and not as new.
+   */
+  firstBills30?: number;
 }
 
 export interface ServicePair {
@@ -149,24 +157,37 @@ export function analyzeBusiness({ customers, visits, ctx, remindLimit = 20 }: An
     occasionsByCustomer.set(customerId, groupOccasions(list, ctx.timeZone, keyFor));
   }
   const learned = learnSalonCycles(occasionsByCustomer, ctx.ownerReturnDays ?? {}, originalNames);
+  const today = businessDateKey(ctx.now, ctx.timeZone);
+  // Where the salon's real data starts, and what its visits are worth: every customer is read against these.
+  const history = ctx.history ?? ctx.salon?.history ?? salonHistory(occasionsByCustomer.values(), today, warmupDaysFor(ctx.salonType));
+  const tickets = ctx.tickets ?? ctx.salon?.tickets ?? learnTickets(occasionsByCustomer.values());
+  const baseCtx: IntelContext = { ...ctx, history, tickets };
 
   // Pass 1: each customer's rhythm. Pass 2: salon-wide signals (gold
   // cut-off, first-return gap, salary week, staff last seen) feed back into
   // every customer's range, warnings, group and first-timer nudge.
   const first = customers.map((customer) =>
-    analyzeCustomerWithOccasions({ customer, visits: byCustomer.get(customer.id) ?? [], ctx: { ...ctx, salon: undefined }, learned })
+    analyzeCustomerWithOccasions({ customer, visits: byCustomer.get(customer.id) ?? [], ctx: { ...baseCtx, salon: undefined }, learned })
   );
-  const today = businessDateKey(ctx.now, ctx.timeZone);
-  const salon =
-    ctx.salon ??
-    computeSalonSignals(
-      new Map(first.map((f) => [f.insight.customer.id, f.occasions])),
-      first.map((f) => f.insight),
-      today,
-      ctx.inactiveStaff ?? []
-    );
-  const salonCtx: IntelContext = { ...ctx, salon };
+  const tenures = new Map<string, Tenure>();
+  for (const f of first) if (f.insight.occasions > 0 && f.insight.tenure) tenures.set(f.insight.customer.id, f.insight.tenure);
+  const salon: SalonSignals = ctx.salon
+    ? { ...ctx.salon, history: ctx.salon.history ?? history, tickets: ctx.salon.tickets ?? tickets }
+    : {
+        ...computeSalonSignals(
+          new Map(first.map((f) => [f.insight.customer.id, f.occasions])),
+          first.map((f) => f.insight),
+          today,
+          ctx.inactiveStaff ?? [],
+          tenures
+        ),
+        history,
+        tickets,
+      };
+  const salonCtx: IntelContext = { ...baseCtx, salon };
   const insights = first.map((f) => applyOverride(applySalonSignals(f.insight, f.occasions, salonCtx), salonCtx));
+  // Day-by-day patterns come from days Accelio saw. Register dates are last visits only, not a day's trade.
+  const seen = seenOccasions(occasionsByCustomer);
 
   return {
     ...summarizeCustomers(insights, remindLimit),
@@ -174,13 +195,13 @@ export function analyzeBusiness({ customers, visits, ctx, remindLimit = 20 }: An
       .filter((l) => l.customersMeasured > 0)
       .sort((a, b) => b.customersMeasured - a.customersMeasured),
     staff: staffInsights(visits, insights, ctx),
-    ...weekdayProfile(occasionsByCustomer, ctx),
-    pulse: pulse(occasionsByCustomer, ctx),
-    pairs: servicePairs(occasionsByCustomer),
+    ...weekdayProfile(seen, ctx, 12, history),
+    pulse: pulse(occasionsByCustomer, ctx, { history, tenures }),
+    pairs: servicePairs(seen),
     upliftUsed: effectiveUplift(ctx.measuredUplift),
     upliftMeasured: ctx.measuredUplift != null && Number.isFinite(ctx.measuredUplift),
     salon,
-    ...ownerSeries(visits, occasionsByCustomer, customerById, ctx, today),
+    ...ownerSeries(visits, occasionsByCustomer, customerById, ctx, today, history, tenures),
     staffLoyalty: staffLoyalty(
       insights.map((i) => ({
         id: i.customer.id,
@@ -195,18 +216,50 @@ export function analyzeBusiness({ customers, visits, ctx, remindLimit = 20 }: An
   };
 }
 
+/**
+ * What Accelio can already tell this salon and when the rest unlocks. Null
+ * for answers stored before Accelio tracked where a salon's data starts
+ * (they are replaced at the next nightly run).
+ */
+export function salonMaturity(insight: Pick<BusinessInsight, "customers" | "salon" | "upliftMeasured">, today: DateKey): Maturity | null {
+  const history = insight.salon?.history;
+  if (!history) return null;
+  const withVisits = insight.customers.filter((c) => c.occasions > 0);
+  return maturity({
+    today,
+    history,
+    customersWithVisits: withVisits.length,
+    repeatCustomers: withVisits.filter((c) => c.occasions >= 2).length,
+    firstReturnMeasured: insight.salon?.firstReturn != null,
+    upliftMeasured: insight.upliftMeasured,
+  });
+}
+
+/** Every customer's visit days that Accelio saw itself (no register-import days). */
+export function seenOccasions(occasionsByCustomer: Map<string, Occasion[]>): Map<string, Occasion[]> {
+  const out = new Map<string, Occasion[]>();
+  for (const [id, occs] of occasionsByCustomer) {
+    const real = occs.some((o) => o.imported) ? occs.filter((o) => !o.imported) : occs;
+    if (real.length) out.set(id, real);
+  }
+  return out;
+}
+
 /** Daily series, service trends and staff capacity for the owner screens. */
 function ownerSeries(
   visits: IntelVisit[],
   occasionsByCustomer: Map<string, Occasion[]>,
   customerById: Map<string, IntelCustomer>,
   ctx: IntelContext,
-  today: DateKey
+  today: DateKey,
+  history: SalonHistory,
+  tenures: Map<string, Tenure>
 ): Pick<BusinessInsight, "daily" | "serviceTrends" | "perStaff"> {
   const lines: ServiceLine[] = [];
   const staffDays = new Map<DateKey, { staff: Set<string>; visits: number }>();
   const seen = new Set<string>();
   for (const v of visits) {
+    if (v.imported) continue;
     const date = businessDateKey(new Date(v.at), ctx.timeZone);
     const customer = customerById.get(v.customerId);
     const key = serviceKeyFor(v.service, { gender: customer?.gender, salonType: ctx.salonType });
@@ -220,13 +273,14 @@ function ownerSeries(
     }
     staffDays.set(date, day);
   }
+  // "Which first service brings people back" only counts customers Accelio knows were new.
   const firstVisitKeys = new Map<string, { date: DateKey; keys: string[]; returned: boolean }>();
   for (const [id, occs] of occasionsByCustomer) {
-    if (occs.length) firstVisitKeys.set(id, { date: occs[0].date, keys: occs[0].services, returned: occs.length > 1 });
+    if (occs.length && tenures.get(id) === "new") firstVisitKeys.set(id, { date: occs[0].date, keys: occs[0].services, returned: occs.length > 1 });
   }
   return {
-    daily: dailySeries(occasionsByCustomer, today, 120),
-    serviceTrends: serviceTrends(lines, firstVisitKeys, today),
+    daily: dailySeries(occasionsByCustomer, today, 120, { history, tenures }),
+    serviceTrends: serviceTrends(lines, firstVisitKeys, today, history),
     perStaff: visitsPerStaffDay(staffDays),
   };
 }
@@ -337,13 +391,20 @@ export function staffInsights(visits: IntelVisit[], insights: CustomerInsight[],
 
 /* ----------------------------- Weekdays -------------------------------- */
 
+export const MIN_WEEKS_FOR_SLOW_DAYS = 4;
+/** A slow day sells at least this much less than the salon's average open day. */
+export const SLOW_DAY_MIN_GAP = 0.1;
+
 export function weekdayProfile(
   occasionsByCustomer: Map<string, Occasion[]>,
   ctx: IntelContext,
-  weeks = 12
+  weeks = 12,
+  history?: Pick<SalonHistory, "observedFrom">
 ): { weekdays: WeekdayProfile[]; slowDays: WeekdayProfile[] } {
   const today = businessDateKey(ctx.now, ctx.timeZone);
-  const start = addDaysToDateKey(today, -weeks * 7);
+  const back = addDaysToDateKey(today, -weeks * 7);
+  // Never read days from before the salon's real data starts (a stray old entry is not a quiet Tuesday).
+  const start = history?.observedFrom && history.observedFrom > back ? history.observedFrom : back;
   const sales = new Array(7).fill(0);
   const visits = new Array(7).fill(0);
   let first: DateKey | null = null;
@@ -371,37 +432,57 @@ export function weekdayProfile(
     averageSales: counts[wd] ? sales[wd] / counts[wd] : 0,
     averageVisits: counts[wd] ? visits[wd] / counts[wd] : 0,
   }));
-  const enoughData = counts.every((c) => c >= 3);
+  // Four of each weekday before naming a slow one: three is still chance.
+  const enoughData = counts.every((c) => c >= MIN_WEEKS_FOR_SLOW_DAYS);
   const open = weekdays.filter((w) => w.averageVisits > 0);
-  const slowDays = enoughData && open.length >= 4 ? [...open].sort((a, b) => a.averageSales - b.averageSales).slice(0, 2) : [];
+  const openAverage = open.length ? open.reduce((a, w) => a + w.averageSales, 0) / open.length : 0;
+  // A slow day is one clearly below the salon's usual day, not just the lowest of seven equal days.
+  const slowDays =
+    enoughData && open.length >= 4
+      ? [...open]
+          .filter((w) => w.averageSales <= openAverage * (1 - SLOW_DAY_MIN_GAP))
+          .sort((a, b) => a.averageSales - b.averageSales)
+          .slice(0, 2)
+      : [];
   return { weekdays, slowDays };
 }
 
 /* ------------------------------- Pulse --------------------------------- */
 
-export function pulse(occasionsByCustomer: Map<string, Occasion[]>, ctx: IntelContext): Pulse {
+export function pulse(
+  occasionsByCustomer: Map<string, Occasion[]>,
+  ctx: IntelContext,
+  known?: { history?: Pick<SalonHistory, "observedFrom">; tenures?: Map<string, Tenure> }
+): Pulse {
   const today = businessDateKey(ctx.now, ctx.timeZone);
   const salesByDay = new Map<DateKey, number>();
   const visitsByDay = new Map<DateKey, number>();
   let firstDay: DateKey | null = null;
   let newCustomers30 = 0;
   let returningCustomers30 = 0;
+  let firstBills30 = 0;
   const since30 = addDaysToDateKey(today, -30);
 
-  for (const list of occasionsByCustomer.values()) {
+  for (const [id, list] of occasionsByCustomer) {
     if (list.length === 0) continue;
     const firstVisit = list[0].date;
-    if (!firstDay || firstVisit < firstDay) firstDay = firstVisit;
-    const recent = list.some((o) => o.date > since30 && o.date <= today);
+    const firstSeen = list.find((o) => !o.imported)?.date ?? null;
+    if (firstSeen && (!firstDay || firstSeen < firstDay)) firstDay = firstSeen;
+    // Register dates are not visits Accelio saw: only real days count as "came in the last 30 days".
+    const recent = list.some((o) => !o.imported && o.date > since30 && o.date <= today);
     if (recent) {
-      if (firstVisit > since30) newCustomers30++;
-      else returningCustomers30++;
+      const tenure = known?.tenures ? (known.tenures.get(id) ?? "new") : "new";
+      if (firstVisit <= since30 || tenure === "existing") returningCustomers30++;
+      else if (tenure === "unknown") firstBills30++;
+      else newCustomers30++;
     }
     for (const o of list) {
+      if (o.imported) continue;
       salesByDay.set(o.date, (salesByDay.get(o.date) ?? 0) + o.amount);
       visitsByDay.set(o.date, (visitsByDay.get(o.date) ?? 0) + 1);
     }
   }
+  if (known?.history?.observedFrom) firstDay = known.history.observedFrom;
 
   // Today isn't over yet, so compare complete days only.
   const day = addDaysToDateKey(today, -1);
@@ -433,6 +514,7 @@ export function pulse(occasionsByCustomer: Map<string, Occasion[]>, ctx: IntelCo
     change7Pct: usual7Sales && usual7Sales > 0 ? (last7Sales - usual7Sales) / usual7Sales : null,
     newCustomers30,
     returningCustomers30,
+    ...(firstBills30 ? { firstBills30 } : {}),
   };
 }
 

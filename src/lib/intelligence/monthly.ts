@@ -48,6 +48,18 @@ export interface MonthlyReportInput {
   /** Expected sales for the next 30 days (from the forecast), if known. */
   nextMonthSales: number | null;
   target: number | null;
+  /**
+   * End of the salon's first weeks on Accelio, if known. Until then a first
+   * bill is usually an old customer, so a month that starts before this day
+   * can't report "new customers".
+   */
+  warmupUntil?: DateKey | null;
+  /**
+   * Every warm-up (after the first bills, and after bills started again
+   * following a long break), as [from, until). When given, a month can't
+   * report "new customers" if it overlaps one.
+   */
+  warmups?: { from: DateKey; until: DateKey }[];
 }
 
 export interface Change {
@@ -65,6 +77,8 @@ export interface MonthlyReport {
   bills: Change;
   customers: Change;
   newCustomers: Change;
+  /** The month includes the salon's first weeks on Accelio: "new" here means first bill on Accelio, mostly old customers. */
+  newIncludesOld: boolean;
   returningCustomers: number;
   averageBill: Change;
   discount: number;
@@ -102,6 +116,13 @@ export function monthlyReport(input: MonthlyReportInput): MonthlyReport {
   const avg = cur.bills > 0 ? cur.sales / cur.bills : 0;
   const prevAvg = prev && prev.bills > 0 ? prev.sales / prev.bills : null;
   const staff = [...(cur.by_staff ?? [])].filter((s) => s.staff && s.staff !== "Not assigned").sort((a, b) => b.amount - a.amount);
+  const { start } = monthDateKeys(input.month);
+  const prevStart = monthDateKeys(addMonths(input.month, -1)).start;
+  const inWarmup = (from: DateKey, to: DateKey) =>
+    input.warmups && input.warmups.length > 0 ? input.warmups.some((w) => from < w.until && to > w.from) : input.warmupUntil != null && from < input.warmupUntil;
+  const newIncludesOld = inWarmup(start, end);
+  // Last month's "new" was inflated by old customers' first bills: comparing against it would show a false drop.
+  const prevNewIncludesOld = inWarmup(prevStart, start);
   const report: MonthlyReport = {
     month: input.month,
     label: monthLabel(input.month),
@@ -109,7 +130,8 @@ export function monthlyReport(input: MonthlyReportInput): MonthlyReport {
     sales: change(Math.round(Number(cur.sales) || 0), prev?.sales),
     bills: change(Number(cur.bills) || 0, prev?.bills),
     customers: change(Number(cur.customers) || 0, prev?.customers),
-    newCustomers: change(Number(cur.new_customers) || 0, prev?.new_customers),
+    newCustomers: change(Number(cur.new_customers) || 0, prevNewIncludesOld ? null : prev?.new_customers),
+    newIncludesOld,
     returningCustomers: Number(cur.returning_customers) || 0,
     averageBill: change(Math.round(avg), prevAvg == null ? null : Math.round(prevAvg)),
     discount: Math.round(Number(cur.discount) || 0),
@@ -131,7 +153,11 @@ export function monthlyReport(input: MonthlyReportInput): MonthlyReport {
   } else if (report.recovered.confidence === "none") {
     h.push("₹ brought back by reminders shows once some due customers have been reminded and a few held back for comparison.");
   }
-  h.push(`${report.customers.value} customers came in: ${report.newCustomers.value} new and ${report.returningCustomers} returning.`);
+  h.push(
+    newIncludesOld
+      ? `${report.customers.value} customers came in: ${report.newCustomers.value} billed on Accelio for the first time (in your first weeks most of them are your old customers) and ${report.returningCustomers} returning.`
+      : `${report.customers.value} customers came in: ${report.newCustomers.value} new and ${report.returningCustomers} returning.`
+  );
   if (report.target) {
     h.push(
       report.target.reachedPct >= 100
@@ -256,6 +282,19 @@ export function monthName(month: string, language: "en" | "hi" | "hinglish" | "b
 }
 
 /** The "Reminders: …" part of the monthly WhatsApp. */
+/**
+ * Added to the monthly WhatsApp report in a salon's first weeks. The approved
+ * template says "{{n}} new customers" and can't be reworded, so the note
+ * rides on the free-text part that follows it (no full stop at the end: the
+ * template supplies it).
+ */
+export function firstWeeksNote(language: "en" | "hi" | "hinglish" | "bn"): string {
+  if (language === "hi") return "। ध्यान दें: शुरुआती हफ़्तों में ज़्यादातर 'नए' ग्राहक आपके पुराने ग्राहक हैं, जिनका Accelio में पहला बिल बना";
+  if (language === "bn") return "। মনে রাখুন: প্রথম কয়েক সপ্তাহে বেশিরভাগ 'নতুন' গ্রাহক আপনার পুরনো গ্রাহক, যাদের Accelio-তে প্রথম বিল হয়েছে";
+  if (language === "hinglish") return ". Dhyan dein: shuruaati hafton mein zyadatar 'naye' customers aapke purane customers hain, jinka Accelio mein pehla bill bana";
+  return ". Note: in your first weeks most of the 'new' customers are your old customers, billed in Accelio for the first time";
+}
+
 export function recoveredText(amount: number | null, confidence: "none" | "low" | "ok", language: "en" | "hi" | "hinglish" | "bn"): string {
   const money = amount != null ? `₹${Math.round(amount).toLocaleString("en-IN")}` : null;
   if (money == null || confidence === "none") {

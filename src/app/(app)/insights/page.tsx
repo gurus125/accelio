@@ -31,6 +31,13 @@ import type { BusyHours } from "@/lib/intelligence/busy-hours";
 import type { MoneyLeaks } from "@/lib/intelligence/money-leaks";
 import type { TargetPace } from "@/lib/intelligence/monthly";
 import { guardPage } from "@/lib/auth/page-guard";
+import { listServices } from "@/lib/counter/queries";
+import { toPlannerServices } from "@/lib/offers/queries";
+import { growthLevers, newCustomerKeeping, salesBridge, simBase, valueConcentration } from "@/lib/intelligence/levers";
+import { ConcentrationCard, GrowthLeversCard, KeepingCard, SalesBridgeCard } from "@/components/insights/big-picture-cards";
+import { WhatIfCard } from "@/components/insights/what-if-card";
+import { MaturityCard } from "@/components/insights/maturity-card";
+import { salonMaturity } from "@/lib/intelligence/business";
 
 export const dynamic = "force-dynamic";
 
@@ -59,6 +66,7 @@ export default async function InsightsPage() {
   let leaks: MoneyLeaks | null = null;
   let pace: TargetPace | null = null;
   let winBack: WinBackSummary | null = null;
+  let prices = new Map<string, number>();
   try {
     const business = membership.business;
     [insight, alerts, busy, leaks, pace] = await Promise.all([
@@ -68,6 +76,10 @@ export default async function InsightsPage() {
       loadMoneyLeaks(business).catch(() => null),
       loadTargetPace(business).catch(() => null),
     ]);
+    for (const s of toPlannerServices(await listServices(business.id).catch(() => []), business.salon_type ?? null)) {
+      const cur = prices.get(s.key);
+      if (cur == null || s.price < cur) prices.set(s.key, s.price);
+    }
     winBack = insight ? await loadWinBackSummary(business.id, insight).catch(() => null) : null;
     const remaining = await getRemainingWhatsAppMessageQuota(membership.business.id).catch(() => null);
     if (remaining != null && Number.isFinite(remaining)) {
@@ -92,6 +104,21 @@ export default async function InsightsPage() {
   // Early in the month, the report people want is last month's.
   const reportMonth = Number(today.slice(8, 10)) <= 5 ? addMonths(monthOf(today), -1) : monthOf(today);
   const moments = upcomingMoments(today, membership.business.salon_type ?? null, 60);
+  const firstReturnRate = insight?.salon?.firstReturn?.returnRate ?? null;
+  const levers = insight
+    ? growthLevers({
+        today,
+        customers: insight.customers,
+        daily: insight.daily ?? [],
+        pairs: insight.pairs,
+        trends: insight.serviceTrends,
+        prices,
+        busy,
+        measuredUplift: insight.upliftMeasured ? insight.upliftUsed : null,
+        firstReturnRate,
+      })
+    : null;
+  const sim = insight ? simBase(insight.daily ?? [], firstReturnRate, insight.customers) : null;
 
   return (
     <>
@@ -106,9 +133,13 @@ export default async function InsightsPage() {
           <EmptyState />
         ) : (
           <>
+            <MaturityCard maturity={salonMaturity(insight, today)} />
             <UnusualAlertsCard alerts={alerts} />
             <MoneyLeaksCard leaks={leaks} />
             <TargetCard pace={pace} />
+            <SalesBridgeCard bridge={salesBridge(insight.daily ?? [])} />
+            {levers && <GrowthLeversCard levers={levers.levers} total={levers.total} />}
+            {sim && <WhatIfCard base={sim} />}
             <MonthlyReportLinkCard month={reportMonth} label={monthLabel(reportMonth)} />
             <HealthCard
               health={weeklyHealth({
@@ -118,6 +149,8 @@ export default async function InsightsPage() {
                 serviceChanges: serviceChangeLines(insight.serviceTrends),
               })}
             />
+            <KeepingCard keeping={newCustomerKeeping(insight.customers, today)} />
+            <ConcentrationCard value={valueConcentration(insight.customers)} />
             <AskBox />
             <ForecastCard forecast={forecast({ customers: insight.customers, daily: insight.daily, today, perStaff: insight.perStaff })} />
             {busy && <BusyHoursCard busy={busy} />}

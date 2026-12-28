@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowRight, BellRing, CalendarDays, HeartHandshake, IndianRupee, Phone, TrendingDown, TrendingUp } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { WEEKDAY_NAMES, bestReminderWeekday, type CustomerInsight } from "@/lib/intelligence/engine";
+import { WEEKDAY_NAMES, bestReminderWeekday, visitsKnown, type CustomerInsight } from "@/lib/intelligence/engine";
 import { STATUS_LABELS, type ReturnStatus } from "@/lib/intelligence/models";
 import type { BusinessInsight } from "@/lib/intelligence/business";
 import { cn, formatINR } from "@/lib/utils";
@@ -32,7 +32,7 @@ const pct = (n: number | null) => (n === null ? "—" : `${Math.round(n * 100)}%
 export function InsightsBody({ insight }: { insight: BusinessInsight }) {
   const withVisits = insight.customers.filter((c) => c.occasions > 0);
   const slipping = withVisits
-    .filter((c) => (c.status === "slipping" || c.status === "overdue") && c.occasions >= 3)
+    .filter((c) => (c.status === "slipping" || c.status === "overdue") && visitsKnown(c) >= 3)
     .sort((a, b) => b.monthlyAtRisk - a.monthlyAtRisk)
     .slice(0, 6);
   const dueThisWeek = withVisits.filter((c) => c.returnThisWeek >= 0.35).length;
@@ -307,9 +307,12 @@ function Pulse({ insight }: { insight: BusinessInsight }) {
             </span>
           </div>
         ))}
-        <p className="text-xs text-muted-foreground">
-          Last 30 days: {p.newCustomers30} new and {p.returningCustomers30} returning customers.
-        </p>
+        {p.newCustomers30 + p.returningCustomers30 + (p.firstBills30 ?? 0) > 0 && (
+          <p className="text-xs text-muted-foreground">
+            Last 30 days: {p.newCustomers30} new and {p.returningCustomers30} returning customers
+            {p.firstBills30 ? `, and ${p.firstBills30} billed on Accelio for the first time (in your first weeks most of these are old customers)` : ""}.
+          </p>
+        )}
       </CardContent>
     </Card>
   );

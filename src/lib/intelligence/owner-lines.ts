@@ -4,7 +4,7 @@
  * who to remind tomorrow. Pure; English, Hindi and Hinglish.
  */
 
-import { WEEKDAY_NAMES } from "./engine";
+import { WEEKDAY_NAMES, visitsKnown } from "./engine";
 import type { BusinessInsight } from "./business";
 
 export type OwnerLanguage = "en" | "hi" | "hinglish" | "bn";
@@ -15,7 +15,7 @@ function firstNames(names: string[]): string {
 
 export function eveningInsightLine(insight: BusinessInsight, language: OwnerLanguage, tomorrowWeekday: number): string | null {
   const slipping = insight.customers
-    .filter((c) => c.occasions >= 3 && (c.status === "slipping" || c.status === "overdue"))
+    .filter((c) => visitsKnown(c) >= 3 && (c.status === "slipping" || c.status === "overdue"))
     .sort((a, b) => b.monthlyAtRisk - a.monthlyAtRisk)
     .slice(0, 3);
   if (slipping.length > 0) {

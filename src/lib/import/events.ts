@@ -17,6 +17,24 @@
 
 import { zonedTimeToUtc, type DateKey } from "@/lib/dates";
 
+/** Note on the visit an import creates from the register's "last visit" date. The engine uses it to know this visit is history from before Accelio (real, but partial). */
+export const IMPORTED_VISIT_NOTE = "Last visit (imported)";
+/** Start of the note on the summary record an import keeps (visit count, lifetime spend). */
+export const IMPORT_SUMMARY_PREFIX = "Imported customer record";
+
+/** Reads the visit count back out of an import summary note ("Imported customer record — 12 visits on record"). */
+export function parseImportSummary(notes: string | null | undefined): { visitCount: number | null } {
+  if (!notes || !notes.startsWith(IMPORT_SUMMARY_PREFIX)) return { visitCount: null };
+  const m = notes.match(/(\d{1,5}) visits? on record/);
+  const n = m ? Number(m[1]) : NaN;
+  return { visitCount: Number.isFinite(n) && n > 0 ? n : null };
+}
+
+/** A visit the register import created from a "last visit" date: real, but not a bill. */
+export function isImportedVisit(e: { bill_id?: string | null; notes?: string | null }): boolean {
+  return !e.bill_id && e.notes === IMPORTED_VISIT_NOTE;
+}
+
 export interface ImportEventSource {
   lastVisit: DateKey | null; // "YYYY-MM-DD", already validated
   service: string | null;
@@ -60,12 +78,12 @@ export function buildImportedEvents(
       service,
       amount: null,
       occurred_at: visitAt,
-      notes: "Last visit (imported)",
+      notes: IMPORTED_VISIT_NOTE,
     });
   }
 
   if (row.totalSpent != null || row.visitCount != null || row.lastVisit != null || service) {
-    const noteParts = ["Imported customer record"];
+    const noteParts = [IMPORT_SUMMARY_PREFIX];
     if (row.visitCount != null) {
       noteParts.push(`${row.visitCount} visit${row.visitCount === 1 ? "" : "s"} on record`);
     }

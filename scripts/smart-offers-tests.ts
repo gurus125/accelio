@@ -16,6 +16,8 @@ import {
   priceAdvice,
   reachable,
   summarizeOfferResult,
+  upliftRange,
+  evidenceWeight,
   typeFactor,
   withPercent,
   MIN_CUSTOMERS_FOR_OFFERS,
@@ -90,6 +92,7 @@ ok(result.plans.every((p, i, a) => i === 0 || a[i - 1].expected.net >= p.expecte
   ok(!!wb, "win-back offer for slipping/lost regulars");
   if (wb) {
     ok(wb.customerIds.every((id) => !id.startsWith("deal")), "deal-seekers left out of win-back");
+    ok(wb.guardrails.some((g) => g.includes("gold regular")), "win-back says gold regulars were left out");
     ok(wb.guardrails.some((g) => g.includes("comes for offers")), "win-back says deal-seekers were left out");
     ok(wb.customerIds.some((id) => id.startsWith("slip")), "slipping regulars are in it");
     ok([10, 15, 20, 25].includes(wb.mechanic.percent), "discount from the ladder");
@@ -132,6 +135,13 @@ ok(result.plans.every((p, i, a) => i === 0 || a[i - 1].expected.net >= p.expecte
   }
 }
 ok(result.skipped.every((s) => s.reason.length > 10), "every dropped idea says why");
+{
+  const goldIds = new Set(insight.customers.filter((c) => c.segment === "gold").map((c) => c.customer.id));
+  const discountTypes = ["win_back", "slow_day", "revive_service", "festival"];
+  ok(result.plans.filter((p) => discountTypes.includes(p.type)).every((p) => p.customerIds.every((id) => !goldIds.has(id))), "gold regulars never get a discount offer");
+  const gt = result.plans.find((p) => p.type === "gold_thanks");
+  ok(!!gt && gt.mechanic.kind === "gift" && gt.customerIds.every((id) => goldIds.has(id)), "drifting gold regulars get the thank-you gift");
+}
 
 {
   // Outside festival season the add-on and slow-day offers get their own customers.
@@ -269,6 +279,63 @@ ok(result.skipped.every((s) => s.reason.length > 10), "every dropped idea says w
   eq(summarizeOfferResult({ offered: 80, offeredReturned: 12, heldBack: 20, heldReturned: 3, offeredSales: 3000, ended: true }).verdict, "no_effect", "same as held back → no effect");
   eq(summarizeOfferResult({ offered: 5, offeredReturned: 2, heldBack: 1, heldReturned: 0, offeredSales: 500, ended: true }).verdict, "too_few", "tiny offer → too few to judge");
   eq(summarizeOfferResult({ offered: 80, offeredReturned: 20, heldBack: 20, heldReturned: 2, offeredSales: 5000, ended: false }).verdict, "too_early", "still running → too early");
+
+  // The ₹ of a result is counted the way the plan was: after the discount that went to people coming anyway, and the messages.
+  const net = summarizeOfferResult({ offered: 80, offeredReturned: 30, heldBack: 20, heldReturned: 3, offeredSales: 9000, ended: true, discountPercent: 20, messageCost: 1 });
+  eq(net.extraSales, 5400, "18 extra visits × ₹300 paid");
+  eq(net.discountToAnyway, 720, "12 would have come anyway; 8 in 10 used the 20% (₹75 each on a ₹300 bill)");
+  eq(net.messageCost, 80, "80 messages at ₹1");
+  eq(net.net, 4600, "kept = 5,400 − 720 − 80");
+  ok(net.sure && (net.upliftLow ?? 0) > 0, "big enough groups: sure");
+  ok(net.text.includes("₹4,600 kept") && net.text.includes("₹720 of discount"), `the text shows what was kept (${net.text})`);
+  eq(worked.discountToAnyway, 0, "no discount given: no discount cost counted");
+
+  // 12 of 40 came back vs 0 of 3 kept aside: it used to say "Worked". Three people prove nothing.
+  const thin = summarizeOfferResult({ offered: 40, offeredReturned: 12, heldBack: 3, heldReturned: 0, offeredSales: 3600, ended: true, discountPercent: 15 });
+  eq(thin.verdict, "unclear", "0 of 3 kept aside is not proof: promising, not proven");
+  ok(!thin.sure && (thin.upliftLow ?? 0) <= 0, "the likely range still includes no effect");
+  ok(thin.text.includes("0 of 3") && thin.text.includes("counts for little"), `and the text says why (${thin.text})`);
+
+  // A big discount to people who were coming anyway can cost more than the extra visits bring.
+  const leak = summarizeOfferResult({ offered: 200, offeredReturned: 120, heldBack: 100, heldReturned: 50, offeredSales: 24000, ended: true, discountPercent: 40 });
+  eq(leak.verdict, "cost_more", "60% vs 50%, at 40% off: brought people but cost more");
+  ok((leak.net ?? 0) < 0 && (leak.discountToAnyway ?? 0) > (leak.extraSales ?? 0), `the discount to people coming anyway (₹${leak.discountToAnyway}) is more than the extra sales (₹${leak.extraSales})`);
+  ok(leak.text.includes("smaller discount"), "and it says what to do");
+  const cheap = summarizeOfferResult({ offered: 200, offeredReturned: 120, heldBack: 100, heldReturned: 50, offeredSales: 24000, ended: true, discountPercent: 10 });
+  eq(cheap.verdict, "worked", "the same result at 10% off left money");
+
+  // The cost of an offer is counted the way its plan counted it. An add-on offer gives nothing away to people coming anyway.
+  const addOn = summarizeOfferResult({ offered: 100, offeredReturned: 60, heldBack: 25, heldReturned: 10, offeredSales: 24000, ended: true, discountPercent: 40, offerType: "cross_sell", planned: { comingAnyway: 40, extraVisits: 14, discountCost: 0 } });
+  eq([addOn.verdict, addOn.discountToAnyway], ["worked", 0], "add-on at 40% off the add-on: no whole-bill discount charged (it read 'cost more than it earned' with ₹8,533 of discount)");
+  ok((addOn.net ?? 0) > 7000 && !addOn.text.includes("discount to customers"), `kept about ₹7,900 (${addOn.net})`);
+  const wholeBill = summarizeOfferResult({ offered: 100, offeredReturned: 60, heldBack: 25, heldReturned: 10, offeredSales: 24000, ended: true, discountPercent: 40, offerType: "win_back" });
+  eq([wholeBill.verdict, wholeBill.discountToAnyway], ["cost_more", 8533], "the same numbers for 40% off the whole bill do cost more");
+  // A festival combo, a thank-you gift and a prepaid pack use the plan's own cost per customer.
+  const combo = summarizeOfferResult({ offered: 100, offeredReturned: 60, heldBack: 25, heldReturned: 10, offeredSales: 24000, ended: true, discountPercent: 15, offerType: "festival", planned: { comingAnyway: 50, extraVisits: 10, discountCost: 1000 } });
+  eq(combo.discountToAnyway, 800, "combo: 40 came anyway × the plan's ₹20 per customer coming anyway");
+  ok(combo.text.includes("combo discount"), "and the text names it");
+  const gift = summarizeOfferResult({ offered: 100, offeredReturned: 60, heldBack: 25, heldReturned: 10, offeredSales: 24000, ended: true, discountPercent: 0, offerType: "gold_thanks", planned: { comingAnyway: 40, extraVisits: 10, discountCost: 2500 } });
+  eq(gift.discountToAnyway, 3000, "gift: 60 came × the plan's ₹50 per gift");
+  ok(gift.text.includes("of gifts"), "and the text says gifts");
+  const pack = summarizeOfferResult({ offered: 100, offeredReturned: 60, heldBack: 25, heldReturned: 10, offeredSales: 24000, ended: true, discountPercent: 20, offerType: "prepaid_pack", planned: { comingAnyway: 40, extraVisits: 10, discountCost: 4000 } });
+  eq(pack.discountToAnyway, 8000, "pack: 20 extra takers × the plan's ₹400 free session each");
+  eq(summarizeOfferResult({ offered: 100, offeredReturned: 60, heldBack: 25, heldReturned: 10, offeredSales: 24000, ended: true, discountPercent: 15, offerType: "festival" }).discountToAnyway, 0, "no plan stored: no cost invented");
+
+  // A result with a tiny kept-aside group counts for little when the next offer is planned.
+  eq(Math.round(evidenceWeight(80, 20)), 80, "an 80/20 split counts as its 80 offered (as before)");
+  eq(Math.round(evidenceWeight(100, 5)), 24, "100 offered against 5 kept aside counts as 24");
+  eq(evidenceWeight(50, 0), 0, "nobody kept aside: no evidence");
+  const lucky = typeFactor("win_back", [{ type: "win_back", discountPercent: 15, offered: 100, offeredReturned: 40, heldBack: 5, heldReturned: 0 }], null);
+  const solid = typeFactor("win_back", [{ type: "win_back", discountPercent: 15, offered: 100, offeredReturned: 40, heldBack: 25, heldReturned: 0 }], null);
+  ok(Math.abs(lucky.factor - 1) < Math.abs(solid.factor - 1), `40% vs 0 of 5 moves the estimate less than 40% vs 0 of 25 (${lucky.factor.toFixed(2)} vs ${solid.factor.toFixed(2)})`);
+  const noisy = typeFactor("win_back", [{ type: "win_back", discountPercent: 15, offered: 100, offeredReturned: 30, heldBack: 5, heldReturned: 1 }], null);
+  ok(!noisy.measured && solid.measured, "30% vs 1 of 5 is not treated as measured (so no tighter ₹ range or higher confidence); 40% vs 0 of 25 is");
+  ok((noisy.evidence ?? "").includes("only 5 kept aside"), `the evidence line says why (${noisy.evidence})`);
+
+  const r = upliftRange(30, 80, 3, 20);
+  ok(r.low > 0 && r.high < 0.4 && r.low < 0.225 && r.high > 0.225, "the range sits around the measured 22.5 points");
+  ok(upliftRange(12, 40, 0, 3).low < 0, "a tiny kept-aside group gives a wide range");
+  ok(upliftRange(300, 1000, 150, 1000).low > 0.1, "big groups give a tight one");
 }
 
 {

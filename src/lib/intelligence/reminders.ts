@@ -21,7 +21,7 @@
 import { getZonedParts } from "@/lib/dates";
 import { normalizePhoneForWhatsApp } from "@/lib/whatsapp/phone";
 import { RECOMMENDATION_CONTACT_COOLDOWN_DAYS } from "@/lib/recommendations/constants";
-import { bestReminderWeekday, type CustomerInsight } from "./engine";
+import { bestReminderWeekday, ticketOf, visitsKnown, type CustomerInsight } from "./engine";
 import { REMINDER_TIMING_FACTOR, returnStatus, stillWithUs, type ReturnStatus } from "./models";
 import { ladderState, WIN_BACK_MAX_DAYS_AWAY, WIN_BACK_MIN_VISITS, type LadderStep } from "./win-back";
 import { onePerPhone } from "@/lib/customers/family";
@@ -115,7 +115,7 @@ export function pickReminders(insights: CustomerInsight[], options: PickReminder
     // Win-back ladder: at most 3 tries per absence, spaced out; then stop until they visit.
     const ladder = ladderState(ctx?.reminderSentAt ?? [], insight.lastVisitAt, now);
     if (!ladder.nextStep || !ladder.ready) continue;
-    const lostRegular = focus.status === "lost" && insight.occasions >= WIN_BACK_MIN_VISITS && focus.daysSince <= WIN_BACK_MAX_DAYS_AWAY;
+    const lostRegular = focus.status === "lost" && visitsKnown(insight) >= WIN_BACK_MIN_VISITS && focus.daysSince <= WIN_BACK_MAX_DAYS_AWAY;
     if (insight.reminderGain <= 0 && !lostRegular) continue;
     if (insight.reminderGain < minGain && !lostRegular) continue;
 
@@ -135,7 +135,7 @@ export function pickReminders(insights: CustomerInsight[], options: PickReminder
       serviceLabel: focus.key === "general" ? null : focus.label,
       status: focus.status,
       gain: insight.reminderGain,
-      estimatedValue: Math.max(0, Math.round(insight.averageTicket ?? focus.averageAmount ?? 0)),
+      estimatedValue: Math.max(0, Math.round(ticketOf(insight, focus.averageAmount ?? 0))),
       segment: insight.segment ?? null,
       sendHour: insight.sendHour ?? null,
       ladderStep: ladder.nextStep,
@@ -196,10 +196,10 @@ export function pickForDay(
     for (const s of insight.services) {
       if (!s.cycle) continue;
       const d = s.daysSince + ahead;
-      const alive = stillWithUs(d, s.cycle, s.occasions);
+      const alive = stillWithUs(d, s.cycle, s.knownVisits ?? s.occasions);
       const status = returnStatus(d, s.cycle, alive);
       if (!SENDABLE.includes(status) && !(status === "due_soon" && usualDay)) continue;
-      const score = (insight.averageTicket ?? s.averageAmount ?? 0) * alive * REMINDER_TIMING_FACTOR[status] * (usualDay ? 1.5 : 1);
+      const score = ticketOf(insight, s.averageAmount ?? 0) * alive * REMINDER_TIMING_FACTOR[status] * (usualDay ? 1.5 : 1);
       if (!best || score > best.score) best = { score, status, key: s.key, label: s.label };
     }
     if (!best || best.score <= 0) continue;
@@ -213,7 +213,7 @@ export function pickForDay(
       serviceLabel: best.key === "general" ? null : best.label,
       status: best.status,
       gain: best.score,
-      estimatedValue: Math.max(0, Math.round(insight.averageTicket ?? 0)),
+      estimatedValue: Math.max(0, Math.round(ticketOf(insight))),
       segment: insight.segment ?? null,
       sendHour: insight.sendHour ?? null,
       ladderStep: 1,

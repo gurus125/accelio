@@ -17,6 +17,9 @@ import { moneyLeaks, type MoneyLeaks, type StaffDayRow } from "./money-leaks";
 import { addMonths, monthDateKeys, monthlyReport, monthOf, targetPace, type MonthlyReport, type PeriodSummary, type TargetPace } from "./monthly";
 import { forecast } from "./owner";
 import type { BusinessInsight } from "./business";
+import { visitsKnown } from "./engine";
+import { loadSalonHistory } from "./queries";
+import { warmupWindows } from "./history";
 
 const BUSY_WEEKS = 8;
 
@@ -112,7 +115,9 @@ export async function loadMonthlyReport(
   ]);
   if (!current) return null;
   const estimate = money.data ? estimateMoneyBack(money.data as MoneyBackCounts) : null;
-  const slipping = (insight?.customers ?? []).filter((c) => c.occasions >= 3 && (c.status === "slipping" || c.status === "overdue"));
+  const slipping = (insight?.customers ?? []).filter((c) => visitsKnown(c) >= 3 && (c.status === "slipping" || c.status === "overdue"));
+  // Needed for any month and without the full analysis (the WhatsApp report, older months): where the salon's bills started.
+  const history = insight?.salon?.history ?? (await loadSalonHistory(supabase, business, now).catch(() => null));
   const next = insight ? forecast({ customers: insight.customers, daily: insight.daily, today, perStaff: insight.perStaff }) : null;
   return monthlyReport({
     month,
@@ -127,6 +132,8 @@ export async function loadMonthlyReport(
     atRisk: { regulars: slipping.length, monthlyAmount: Math.round(slipping.reduce((s, c) => s + (c.monthlyAtRisk || 0), 0)) },
     nextMonthSales: next ? Math.round(next.next30.sales) : null,
     target: monthlyTarget(business),
+    warmupUntil: history?.warmupUntil ?? null,
+    warmups: warmupWindows(history),
   });
 }
 

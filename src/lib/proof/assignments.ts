@@ -10,6 +10,7 @@ import { chunk } from "@/lib/supabase/paginate";
 import { assignReminderGroup, clampHoldoutPercent, dueEpisodeKey, type ReminderGroup } from "./holdout";
 import type { BusinessRow } from "@/types/database";
 import { maybeStartFreeMonthClock } from "@/lib/billing/free-month-server";
+import { isLegacySegment } from "@/lib/intelligence/signals";
 
 export interface DueEpisode {
   customerId: string;
@@ -64,6 +65,12 @@ export async function assignDueGroups(
       }));
       for (const part of chunk(rows, 200)) {
         let { error } = await supabase.from("reminder_assignments").upsert(part, { onConflict: "business_id,episode_key", ignoreDuplicates: true });
+        // Before migration 0048 the database only accepts the older group names: save the day-one groups without a group, keep the rest.
+        if (error && /segment/.test(error.message) && part.some((row) => row.segment && !isLegacySegment(row.segment))) {
+          ({ error } = await supabase
+            .from("reminder_assignments")
+            .upsert(part.map((row) => (row.segment && !isLegacySegment(row.segment) ? { ...row, segment: null } : row)), { onConflict: "business_id,episode_key", ignoreDuplicates: true }));
+        }
         // Before migration 0033 there's no segment column: save without it.
         if (error && /segment/.test(error.message)) {
           ({ error } = await supabase
