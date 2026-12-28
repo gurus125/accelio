@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { Sparkles } from "lucide-react";
 import { getInvitationDetailsByToken } from "@/lib/team/queries";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/config";
 import { AcceptInvitationCard } from "@/components/team/accept-invitation-card";
+import { Wordmark } from "@/components/brand/logo";
 
 /**
  * Public landing page for a Phase 15 staff invite link. Deliberately
@@ -134,10 +134,7 @@ function CenteredShell({ children }: { children: React.ReactNode }) {
     <div className="flex min-h-screen items-center justify-center bg-muted/30 px-4">
       <div className="w-full max-w-sm">
         <Link href="/" className="mb-8 flex min-h-11 items-center justify-center gap-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-500 text-white">
-            <Sparkles className="h-4 w-4" />
-          </div>
-          <span className="text-lg font-semibold tracking-tight">Accelio</span>
+          <Wordmark className="h-7" />
         </Link>
         <div className="rounded-2xl border border-border bg-white p-7 shadow-card">{children}</div>
       </div>

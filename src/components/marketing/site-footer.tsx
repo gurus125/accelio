@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Sparkles } from "lucide-react";
+import { Wordmark } from "@/components/brand/logo";
 
 const FOOTER_COLUMNS = [
   {
@@ -56,10 +56,7 @@ export function SiteFooter() {
         <div className="grid gap-10 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6">
           <div>
             <div className="flex items-center gap-2">
-              <div className="flex h-7 w-7 items-center justify-center rounded-md bg-brand-500 text-white">
-                <Sparkles className="h-3.5 w-3.5" />
-              </div>
-              <span className="font-semibold text-foreground">Accelio</span>
+              <Wordmark className="h-6" />
             </div>
             <p className="mt-3 max-w-[16rem] text-sm text-muted-foreground">
               The free billing counter for salons and beauty parlours that brings customers back on WhatsApp.
