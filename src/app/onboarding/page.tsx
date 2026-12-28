@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { setupSalonFromOnboarding } from "@/lib/counter/actions";
 import type { SalonType } from "@/lib/counter/presets";
+import { Wordmark } from "@/components/brand/logo";
 
 // Milestone 3 — Accelio is for salons and beauty parlours only; the type
 // picks the preset price list (and discreet reminders for parlours).
@@ -91,10 +92,7 @@ export default function OnboardingPage() {
   return (
     <div className="flex min-h-screen flex-col bg-muted/30">
       <header className="flex h-16 items-center justify-center gap-2 border-b border-border bg-white">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-500 text-white">
-          <Sparkles className="h-4 w-4" />
-        </div>
-        <span className="text-lg font-semibold tracking-tight">Accelio</span>
+        <Wordmark className="h-7" />
       </header>
 
       <div className="mx-auto w-full max-w-xl flex-1 px-4 py-10 sm:py-16">

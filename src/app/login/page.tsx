@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Sparkles, ArrowRight, Loader2 } from "lucide-react";
+import { ArrowRight, Loader2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { PasswordField } from "@/components/auth/password-field";
@@ -11,6 +11,7 @@ import { AuthError } from "@/components/auth/auth-error";
 import { createClient } from "@/lib/supabase/client";
 import { safeNextPath } from "@/lib/safe-redirect";
 import { getAuthErrorMessage } from "@/lib/auth/errors";
+import { Wordmark } from "@/components/brand/logo";
 
 function LoginForm() {
   const router = useRouter();
@@ -56,10 +57,7 @@ function LoginForm() {
   return (
     <div className="w-full max-w-sm">
       <Link href="/" className="mb-8 flex min-h-11 items-center justify-center gap-2">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-500 text-white">
-          <Sparkles className="h-4 w-4" />
-        </div>
-        <span className="text-lg font-semibold tracking-tight">Accelio</span>
+        <Wordmark className="h-7" />
       </Link>
 
       <div className="rounded-2xl border border-border bg-white p-7 shadow-card">

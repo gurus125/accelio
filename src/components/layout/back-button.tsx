@@ -1,7 +1,8 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { ChevronLeft, Sparkles } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
+import { LogoIcon } from "@/components/brand/logo";
 import { cn } from "@/lib/utils";
 import { ALL_TAB_HREFS } from "./nav-items";
 
@@ -36,9 +37,7 @@ export function BackButton() {
   if (!showAlways && !showOnPhone) {
     return (
       <span className="flex h-11 w-9 shrink-0 items-center md:hidden" aria-hidden>
-        <span className="flex h-7 w-7 items-center justify-center rounded-md bg-brand-500 text-white">
-          <Sparkles className="h-3.5 w-3.5" />
-        </span>
+        <LogoIcon className="h-7 w-7" />
       </span>
     );
   }

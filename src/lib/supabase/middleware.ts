@@ -71,7 +71,7 @@ const PUBLIC_EXACT = new Set([
   "/robots.txt",
   "/sitemap.xml",
 ]);
-const PUBLIC_PREFIXES = ["/help/", "/studio", "/i/", "/marketing/", "/icons/", "/for/", "/features/"];
+const PUBLIC_PREFIXES = ["/help/", "/studio", "/i/", "/marketing/", "/icons/", "/brand/", "/for/", "/features/"];
 
 export function isPublicPath(pathname: string): boolean {
   return PUBLIC_EXACT.has(pathname) || PUBLIC_PREFIXES.some((p) => pathname.startsWith(p));
