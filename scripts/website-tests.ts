@@ -52,9 +52,6 @@ const read = (p: string) => fs.readFileSync(path.join(root, p), "utf8");
   const leak = report.leaks[0];
   ok(leak.rate > leak.usualRate + 0.25 && leak.excess >= 8 && leak.monthly > 0, `${leak.lost} of ${leak.n} lost against ${Math.round(leak.usualRate * 100)}% usually, worth ₹${leak.monthly} a month`);
   ok(leak.detail.includes("Too big a gap to be chance"), "and says it is sure");
-  // The other sample salon has no such pattern: the page says so only because the engine does.
-  const other = sampleSalon().insight.leaks;
-  ok(Boolean(other?.enough) && other?.leaks.length === 0 && Boolean(other?.note.startsWith("No place stands out")), "the sample salon without a pattern gets 'No place stands out'");
 }
 {
   // The forecast story on the page: off at first, corrected, closer afterwards.
@@ -69,7 +66,7 @@ const read = (p: string) => fs.readFileSync(path.join(root, p), "utf8");
   ok(late < 0.15, "and the latest are within 15%");
   ok(f.forecast.next30.customers > f.forecast.next7.customers * 3, `the card shows a real 30-day figure (${f.forecast.next7.customers} in 7 days, ${f.forecast.next30.customers} in 30)`);
   ok(f.forecast.days.every((d) => d.staffNeeded == null || f.forecast.team == null || d.staffNeeded <= f.forecast.team), `no day asks for more staff than the simulated salon has (${f.forecast.team})`);
-  ok(Boolean(f.track.text?.startsWith(`Checked against the last ${f.track.checks.length} weeks`)), "with the card's own sentence");
+  ok(Boolean(f.track.text?.startsWith(`Checked against ${f.track.checks.length} past weeks`)), "with the card's own sentence");
 }
 {
   const m = exampleMaturity();

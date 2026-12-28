@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 
 const TARGETS = [
   { to: BILL_TARGET_SECONDS.repeat, unit: "seconds", label: "A regular", hi: "पुराना ग्राहक", text: "4 digits, usual services, save." },
-  { to: BILL_TARGET_SECONDS.new, unit: "seconds", label: "A new customer", hi: "नया ग्राहक", text: "Phone number and name. Nothing else." },
+  { to: BILL_TARGET_SECONDS.new, unit: "seconds", label: "A new customer", hi: "नया ग्राहक", text: "Phone number and name (and gender in a parlour or unisex salon)." },
   { to: BILL_TARGET_SECONDS.guest, unit: "seconds", label: "A guest", hi: "बिना नंबर", text: "No number? Bill as Guest." },
 ];
 
@@ -33,8 +33,8 @@ const CARD = [
 
 const SAFETY = [
   { icon: ShieldCheck, title: "A double tap never makes two bills", text: "Every bill has its own one-time reference. The database refuses a second bill with the same one, even on a bad network that retries." },
-  { icon: Wrench, title: `Fix a wrong bill for ${STAFF_FIX_MINUTES} minutes`, text: "Wrong service, price, customer or payment: staff cancel and bill again, with a reason. After that only the owner can, for 24 hours." },
-  { icon: BarChart3, title: "Fixes and discounts are counted", text: "The owner sees, per staff member, how many bills were fixed, how much discount was given and which bills were far below their usual." },
+  { icon: Wrench, title: `Fix a wrong bill for ${STAFF_FIX_MINUTES} minutes`, text: "Wrong service, price, customer or payment: staff cancel and bill again, with a reason. The button is on the counter for the last bill saved there." },
+  { icon: BarChart3, title: "Fixes and discounts are counted", text: "The owner sees, per staff member, how many bills were fixed, how much discount was given and how many bills had 30% or more off." },
 ];
 
 export default function BillingCounterPage() {
@@ -42,9 +42,9 @@ export default function BillingCounterPage() {
     <PageShell>
       <PageHero
         eyebrow="The billing counter"
-        title="A regular's bill in"
+        title="Built for a regular's bill in"
         accent={`${BILL_TARGET_SECONDS.repeat} seconds. Free.`}
-        sub="Faster than writing a line in the register, and unlike the register it remembers who came, what they had and when they should be back. Free for as many customers as you have."
+        sub="Built for an 8-second bill, and unlike the register it remembers who came, what they had and when they should be back. Free for as many customers as you have."
         hi={claim("bill-regular").hi}
         aside={<BillTimeline />}
         points={["Unlimited customers", "No card to start", "Any Android phone or tablet"]}
@@ -71,7 +71,7 @@ export default function BillingCounterPage() {
         </div>
       </Band>
 
-      <Band tone="tint" eyebrow="What staff see" title="The customer's card opens as you type" sub="Search starts at 4 digits of the number, or two letters of the name. The customer list is kept on the phone, so there is no waiting for the network.">
+      <Band tone="tint" eyebrow="What staff see" title="Type four digits, tap the name, the card opens" sub="Search starts at 4 digits of the number, or two letters of the name. The customer list is kept on the phone, so there is no waiting for the network.">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {CARD.map((c, i) => (
             <div key={c.title} className="mv-up flex gap-3 rounded-2xl border border-border bg-white p-4 shadow-card" style={delay(i, 70)}>
@@ -115,7 +115,7 @@ export default function BillingCounterPage() {
           }
           facts={["Any 4 digits of the number in a row, or the start of the name.", "A new customer needs a number and a name (and gender in a parlour or unisex salon).", "No number? Bill as Guest."]}
         >
-          <p>Customers say a few digits of their number; staff type them. The right card is on screen as the fourth digit goes in.</p>
+          <p>Customers say a few digits of their number; staff type them. Matching names appear as the fourth digit goes in; tap one and the card opens.</p>
         </Step>
 
         <Step
@@ -160,13 +160,13 @@ export default function BillingCounterPage() {
           title="Keep billing when the internet stops"
           hi={claim("offline").hi}
           visual={<OfflineStrip />}
-          facts={["The counter opens without internet.", "Bills wait on the phone and go up by themselves.", "Each keeps its real time, so the day report stays right."]}
+          facts={["If the internet drops, keep billing.", "Bills wait on the phone and go up when the counter is next open with internet.", "Each keeps its real time, so the day report stays right."]}
         >
           <p>The network drops in every market at some point in the day. The counter does not stop: bills are kept on the phone and sent when the connection returns.</p>
         </Step>
 
         <Step n={4} flip title="Close the day in one screen" hi="दिन का हिसाब एक स्क्रीन पर।" visual={<DayReportMock />} facts={["Total sales, and cash against UPI against card.", "Sales per staff member and top services.", "New customers against returning ones, and your bill times."]}>
-          <p>At closing, the day report replaces the adding-up: what came in, how it was paid, who billed it. The owner gets the same numbers on WhatsApp in the evening on the paid plans.</p>
+          <p>At closing, the day report replaces the adding-up: what came in, how it was paid, who billed it. The owner gets the day&apos;s visits and sales on WhatsApp in the evening.</p>
         </Step>
       </section>
 
@@ -192,7 +192,7 @@ export default function BillingCounterPage() {
             { label: "Find a customer's last visit", cells: ["Turn pages", "4 digits"] },
             { label: "Know who is due back this week", cells: [false, true] },
             { label: "Day's cash, UPI and card totals", cells: ["Add up by hand", "Already added"] },
-            { label: "Works when the internet is off", cells: [true, true] },
+            { label: "Keeps billing when the internet drops", cells: [true, true] },
             { label: "Bill on the customer's WhatsApp", cells: [false, "Free: share it yourself. Paid: sent for you"] },
             { label: "Reminder when they are due", cells: [false, "Paid plans"] },
             { label: "Cost", cells: ["A register and a pen", "₹0"] },

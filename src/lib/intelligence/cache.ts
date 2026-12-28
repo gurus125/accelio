@@ -38,7 +38,7 @@ export type StoredDetail = Omit<CustomerInsight, "customer">;
 /** The business-level parts of an insight that don't come from per-customer rows. */
 export type StoredSummary = Pick<
   BusinessInsight,
-  "learnedCycles" | "staff" | "weekdays" | "slowDays" | "pulse" | "pairs" | "upliftUsed" | "upliftMeasured" | "salon" | "staffLoyalty" | "learning" | "daily" | "serviceTrends" | "perStaff" | "team" | "leaks" | "forecastTrack"
+  "learnedCycles" | "staff" | "weekdays" | "slowDays" | "pulse" | "pairs" | "upliftUsed" | "upliftMeasured" | "salon" | "staffLoyalty" | "learning" | "daily" | "serviceTrends" | "perStaff" | "team" | "perStaffBusy" | "leaks" | "forecastTrack"
 > & {
   /** The 7-day forecast made that morning, kept so Accelio can check itself against what happened. */
   forecast7?: { customers: number; sales: number; factor?: number } | null;
@@ -174,6 +174,7 @@ export function toSnapshotRow(
       serviceTrends: insight.serviceTrends,
       perStaff: insight.perStaff,
       team: insight.team ?? null,
+      perStaffBusy: insight.perStaffBusy ?? null,
       leaks: insight.leaks ?? null,
       forecastTrack: insight.forecastTrack ?? null,
       forecast7: extras.forecast7 ?? null,
@@ -194,6 +195,7 @@ export function rebuildBusinessInsight(customers: CustomerInsight[], summary: St
     serviceTrends: summary.serviceTrends ?? [],
     perStaff: summary.perStaff ?? null,
     team: summary.team ?? null,
+    perStaffBusy: summary.perStaffBusy ?? null,
     leaks: summary.leaks ?? null,
     forecastTrack: summary.forecastTrack ?? null,
   };

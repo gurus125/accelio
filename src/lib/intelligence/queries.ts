@@ -10,7 +10,7 @@ import type { BusinessRow } from "@/types/database";
 import { chunk } from "@/lib/supabase/paginate";
 import type { CustomerRow } from "@/types/database";
 import { normalizeServiceName } from "./knowledge";
-import { analyzeBusiness, summarizeCustomers, type BusinessInsight } from "./business";
+import { analyzeBusiness, insightForecast, summarizeCustomers, type BusinessInsight } from "./business";
 import { bestSendTime, learnFromHistory, type AssignmentRow, type SentMessage, type StoredLearning } from "./learning";
 import { analyzeCustomer, applyLearning, ticketOf, type CustomerInsight, type CustomerOverride, type IntelContext, type IntelCustomer, type IntelVisit } from "./engine";
 import { loadLearnedCycles, saveLearnedCycles } from "./cycle-store";
@@ -18,7 +18,7 @@ import { applyServiceAliases, checkDataQuality } from "./data-quality";
 import { RATING_REPLIES, parseRating, type SalonSignals } from "./signals";
 import { IMPORTED_VISIT_NOTE, IMPORT_SUMMARY_PREFIX, isImportedVisit, parseImportSummary } from "@/lib/import/events";
 import { warmupDaysFor, type SalonHistory } from "./history";
-import { forecast, forecastToKeep, forecastTrack, type StoredForecast } from "./owner";
+import { forecastToKeep, forecastTrack, type StoredForecast } from "./owner";
 import { runBacktest, shouldAdjustRanges, type BacktestReport } from "./backtest";
 import {
   emptyInsight,
@@ -473,14 +473,16 @@ export async function refreshInsightCache(
     const day = businessDateKey(now, inputs.ctx.timeZone);
     let keepBacktest: BacktestReport | null = backtest;
     // Today's first forecast is the one to check later: a run in the evening already knows who came today.
-    const { data: todays } = await supabase.from("insight_snapshots").select("backtest, forecast7:summary->forecast7").eq("business_id", business.id).eq("day", day).maybeSingle();
+    const { data: todays, error: todaysError } = await supabase.from("insight_snapshots").select("backtest, forecast7:summary->forecast7").eq("business_id", business.id).eq("day", day).maybeSingle();
+    // If today's stored answers could not be read, leave them as they are: writing now could replace the morning's forecast and the accuracy test.
+    if (todaysError) throw new Error(`reading today's stored answers: ${todaysError.message}`);
     const stored = todays as { backtest: BacktestReport | null; forecast7: { customers: number; sales: number; factor?: number } | null } | null;
     if (!keepBacktest) keepBacktest = stored?.backtest ?? null;
     // Accelio checks itself: past forecasts against what happened, and a gentle correction if they leaned one way.
     insight.forecastTrack = forecastTrack(await loadStoredForecasts(supabase, business.id, day), insight.daily, day);
     // Kept as the owner sees it (with the correction just worked out), and the correction with it.
     const correction = insight.forecastTrack.correction;
-    const forecast7 = stored?.forecast7 ?? forecastToKeep(forecast({ customers: insight.customers, daily: insight.daily, today: day, perStaff: insight.perStaff, team: insight.team ?? null, correction }), correction);
+    const forecast7 = stored?.forecast7 ?? forecastToKeep(insightForecast(insight, day), correction);
     const snapshot = toSnapshotRow(business.id, day, insight, computedAt, { dataQualityScore: quality.score, backtest: keepBacktest, forecast7 });
     const { error } = await supabase.from("insight_snapshots").upsert(snapshot, { onConflict: "business_id,day" });
     if (error) throw new Error(error.message);
@@ -491,7 +493,7 @@ export async function refreshInsightCache(
   return insight;
 }
 
-/** The 7-day forecasts kept on past mornings (raw, before any correction), oldest first. Empty if none. */
+/** The 7-day forecasts kept on past mornings (as the owner saw them, each with the correction that was in it), oldest first. Empty if none. */
 export async function loadStoredForecasts(supabase: SupabaseClient, businessId: string, today: string, days = 70): Promise<StoredForecast[]> {
   try {
     const { data, error } = await supabase
@@ -757,10 +759,40 @@ async function loadHistoryStart(supabase: SupabaseClient, business: BusinessRow,
   };
 }
 
-/** Forces the next screen to re-run the full analysis (after an import or bulk change). */
-export async function invalidateInsightCache(businessId: string, supabase: SupabaseClient = createClient()): Promise<void> {
+/**
+ * Forces the next screen to re-run the full analysis (after an import or
+ * bulk change). The forecasts kept on past mornings are put back: they are
+ * a record of what Accelio said then, and the weekly check would otherwise
+ * start again from nothing every time a service name is fixed. Pass
+ * `keepForecasts: false` when the salon's data itself was replaced (the
+ * demo salon), so old forecasts are not checked against different bills.
+ */
+export async function invalidateInsightCache(businessId: string, supabase: SupabaseClient = createClient(), options: { keepForecasts?: boolean; now?: Date } = {}): Promise<void> {
+  const keep = options.keepForecasts ?? true;
+  let kept: { day: string; forecast7: unknown }[] = [];
+  if (keep) {
+    const since = new Date((options.now ?? new Date()).getTime() - 80 * 86_400_000).toISOString().slice(0, 10);
+    const { data, error: readError } = await supabase
+      .from("insight_snapshots")
+      .select("day, forecast7:summary->forecast7")
+      .eq("business_id", businessId)
+      .gte("day", since)
+      .not("summary->forecast7", "is", null)
+      .limit(120);
+    if (readError) console.warn("[intelligence] Couldn't read kept forecasts before resetting:", readError.message);
+    kept = ((data ?? []) as { day: string; forecast7: unknown }[]).filter((r) => r.forecast7 != null);
+  }
   const { error } = await supabase.from("insight_snapshots").update({ summary: {} }).eq("business_id", businessId);
-  if (error) console.warn("[intelligence] Couldn't reset stored insights:", error.message);
+  if (error) {
+    console.warn("[intelligence] Couldn't reset stored insights:", error.message);
+    return;
+  }
+  if (kept.length) {
+    const { error: writeError } = await supabase
+      .from("insight_snapshots")
+      .upsert(kept.map((r) => ({ business_id: businessId, day: r.day, summary: { forecast7: r.forecast7 } })), { onConflict: "business_id,day" });
+    if (writeError) console.warn("[intelligence] Couldn't put the kept forecasts back:", writeError.message);
+  }
 }
 
 /**

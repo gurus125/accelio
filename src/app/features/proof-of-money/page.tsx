@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 };
 
 const VERDICTS = [
-  { icon: ThumbsUp, tone: "bg-success-50 text-success-600", title: "Worked", text: "More came back than among customers kept aside, by more than chance could explain, and it left money after the discount." },
+  { icon: ThumbsUp, tone: "bg-success-50 text-success-600", title: "Worked", text: "More came back than among customers kept aside, and chance is an unlikely explanation (about 9 in 10); it left money after the discount." },
   { icon: HelpCircle, tone: "bg-amber-50 text-amber-700", title: "Promising, not proven", text: "It looks better, but the groups are too small to be sure. Accelio counts it for less when planning the next offer." },
   { icon: ThumbsDown, tone: "bg-rose-50 text-rose-600", title: "Cost more than it earned", text: "The discount to people who would have come anyway was bigger than what the extra visits brought." },
 ];
@@ -28,7 +28,7 @@ export default function ProofOfMoneyPage() {
   const naive = EXAMPLE_MONEY_BACK_COUNTS.messaged_return_amount;
   // The same month with too few customers kept aside: the report says it can't be sure.
   const thin = estimateMoneyBack({ ...EXAMPLE_MONEY_BACK_COUNTS, messaged_count: 32, messaged_returned: 15, messaged_return_amount: 15 * 340, held_back_count: 8, held_back_returned: 2, held_back_return_amount: 660 });
-  const monthly = exampleMessage("owner_monthly_report", "en", "standard", { recovered_text: `about ${formatINR(money.recoveredAmount ?? 0)} brought back (estimated)` });
+  const monthly = exampleMessage("owner_monthly_report", "en", "standard", { sales_amount: "1,84,300", recovered_text: `about ${formatINR(money.recoveredAmount ?? 0)} brought back (estimated)` });
   return (
     <PageShell>
       <PageHero
@@ -72,7 +72,7 @@ export default function ProofOfMoneyPage() {
               <HoldbackDots total={20} />
             </div>
           }
-          facts={[`${DEFAULT_HOLDOUT_PERCENT}% by default. You can set it from 0 to ${MAX_HOLDOUT_PERCENT}% in Settings.`, "Picked at random, so the two groups are alike in every other way.", "The same customer stays in the same group for that absence: no reminder slips through another route."]}
+          facts={[`${DEFAULT_HOLDOUT_PERCENT}% by default. On the Money back report you can choose 0, 10, 20 or 30%.`, "Picked at random, so the two groups are alike in every other way.", "The same customer stays in the same group for that absence, and Accelio's own reminders never reach them. Campaigns and messages you send by hand are not blocked."]}
         >
           <p>
             When a customer becomes due, Accelio puts them in one of two groups by chance. Most are reminded. A few are not, on purpose. Nobody chooses who: that is what makes the comparison fair.
@@ -105,7 +105,7 @@ export default function ProofOfMoneyPage() {
               ))}
             </div>
           }
-          facts={["A return is a real bill at your counter, not a click or a “seen”.", "The same number of days is given to both groups to come back.", "What each returning customer spent is taken from their bill."]}
+          facts={["A return is a visit recorded at your counter, not a click or a “seen”.", "The same number of days is given to both groups to come back.", "What each returning customer spent is taken from their bill."]}
         >
           <p>From then on Accelio simply waits and counts bills. Who came back, and what they spent, in each group.</p>
         </Step>
@@ -157,7 +157,7 @@ export default function ProofOfMoneyPage() {
             {[
               [FileBarChart, "Money-back report", "Both groups, the return rates and the sum, for the last 30 days, 90 days or year. Insights adds the result per customer group, so you see where reminders help most."],
               [CalendarCheck, "Monthly proof report", "One printable page for any month, and a WhatsApp summary on the 1st."],
-              [BadgeCheck, "Every evening", "The owner's evening update says how many customers came back after a reminder that day."],
+              [BadgeCheck, "Every evening", "The owner's evening update gives the day's visits and sales. The measured figure is in this report."],
             ].map(([Icon, title, text], i) => {
               const I = Icon as React.ComponentType<{ className?: string }>;
               return (

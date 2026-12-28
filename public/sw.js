@@ -59,7 +59,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  const isPage = req.mode === "navigate" && OFFLINE_PAGES.includes(url.pathname) && !url.search;
+  const isPage = req.mode === "navigate" && OFFLINE_PAGES.includes(url.pathname) && (!url.search || url.search === "?source=home-screen");
   if (isPage) {
     event.respondWith(
       (async () => {

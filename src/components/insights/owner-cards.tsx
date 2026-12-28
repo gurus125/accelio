@@ -15,7 +15,7 @@ const pct = (n: number | null | undefined) => (n == null ? "—" : `${Math.round
 export function Why({ children }: { children: React.ReactNode }) {
   return (
     <details className="mt-2 text-xs text-muted-foreground">
-      <summary className="cursor-pointer font-medium text-brand-700">Why?</summary>
+      <summary className="-my-3 cursor-pointer py-3 font-medium text-brand-700">Why?</summary>
       <div className="mt-1 space-y-1">{children}</div>
     </details>
   );
@@ -94,7 +94,7 @@ export function ForecastCard({ forecast, track = null }: { forecast: Forecast; t
             <p className="font-medium">How close was it? / पिछला अंदाज़ा कितना सही था</p>
             {track.text && <p className="mt-0.5 text-muted-foreground">{track.text}</p>}
             <ul className="mt-2 space-y-1">
-              {track.checks.slice(0, 4).map((c) => (
+              {track.checks.map((c) => (
                 <li key={c.day} className="flex items-baseline justify-between gap-2 tabular-nums">
                   <span className="text-muted-foreground">
                     Week after {Number(c.day.slice(8, 10))} {MONTHS_SHORT[Number(c.day.slice(5, 7)) - 1]}
@@ -126,8 +126,8 @@ export function ForecastCard({ forecast, track = null }: { forecast: Forecast; t
           )}
           {forecast.perStaff != null && (
             <p>
-              Staff needed assumes one person handles about {forecast.perStaff} customers a day, as on your normal days in the last 12 weeks
-              {forecast.team ? `, and is never more than the ${forecast.team} who have worked on one day. “(all)” means the day needs everyone and will still be a stretch.` : "."}
+              Staff needed assumes one person handles about {forecast.perStaff} customers a day, as on your normal days lately
+              {forecast.team ? `, and is never more than the ${forecast.team} who work on your fuller days. “(all)” marks a day with more customers than your whole team has handled even on its busy days.` : "."}
             </p>
           )}
           <p>A forecast, not a promise: festivals, weather and walk-ins change it.</p>

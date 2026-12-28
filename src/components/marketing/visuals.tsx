@@ -28,8 +28,8 @@ export function ExampleFrame({ label, children, className }: { label: string; ch
 /* ----------------------------- The 8-second bill -------------------------- */
 
 const BILL_STEPS = [
-  { icon: Search, at: 0, title: "Type 4 digits", sub: "98300 4… finds Rohit Das", hi: "फ़ोन के 4 अंक" },
-  { icon: UserRound, at: 0.25, title: "His card opens", sub: "Last visit 27 days ago · usual: Haircut + Beard trim", hi: "ग्राहक का कार्ड" },
+  { icon: Search, at: 0, title: "Type 4 digits", sub: "4471 finds Rohit Das", hi: "फ़ोन के 4 अंक" },
+  { icon: UserRound, at: 0.25, title: "Tap his name", sub: "Last visit 27 days ago · usual: Haircut + Beard trim", hi: "ग्राहक का कार्ड" },
   { icon: Check, at: 0.5, title: "Tap the usual", sub: "Haircut ₹200 · Beard trim ₹100 · Sonu", hi: "रोज़ वाली सर्विस" },
   { icon: IndianRupee, at: 0.75, title: "UPI, Save", sub: "₹300 · the QR shows the amount", hi: "पेमेंट और सेव" },
 ];
@@ -224,13 +224,13 @@ export function MoneyBackSum({ counts, estimate }: { counts: MoneyBackCounts; es
         <li className="mv-up flex items-start gap-3" style={delay(3, 250)}>
           <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-600 text-xs font-semibold text-white">1</span>
           <span>
-            {pct(estimate.messagedRate ?? 0)} − {pct(estimate.heldBackRate ?? 0)} = <strong>{estimate.upliftPoints} points</strong> more came back because they were reminded.
+            {pct(estimate.messagedRate ?? 0)} − {pct(estimate.heldBackRate ?? 0)} = <strong>about {Math.round(estimate.upliftPoints ?? 0)} points</strong> more came back because they were reminded.
           </span>
         </li>
         <li className="mv-up flex items-start gap-3" style={delay(4, 250)}>
           <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-600 text-xs font-semibold text-white">2</span>
           <span>
-            {estimate.upliftPoints} points of {counts.messaged_count} reminded = <strong>{extra} customers</strong> who would not have come.
+            That share of {counts.messaged_count} reminded = <strong>{extra} customers</strong> who would not have come.
           </span>
         </li>
         <li className="mv-up flex items-start gap-3" style={delay(5, 250)}>
@@ -299,7 +299,7 @@ export function DayReportMock() {
         </div>
         <p className="text-right text-sm text-muted-foreground">
           24 bills
-          <br />5 new · 19 returning
+          <br />5 first bills · 19 returning
         </p>
       </div>
       <div className="mt-4 flex h-3 overflow-hidden rounded-full bg-muted">

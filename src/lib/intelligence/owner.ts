@@ -9,7 +9,7 @@
  */
 
 import { addDaysToDateKey, daysBetweenDateKeys, parseDateKey, type DateKey } from "@/lib/dates";
-import { loyaltyPrior, returnCdf, type Cycle } from "./models";
+import { loyaltyPrior, returnCdf, stillWithUs as chanceStillWithUs, type Cycle } from "./models";
 import { ticketOf, type CustomerInsight, type Occasion } from "./engine";
 import type { SalonHistory, Tenure } from "./history";
 
@@ -199,7 +199,7 @@ export interface ForecastDay {
   sales: number;
   /** Staff to have in, from customers per staff on a normal day. Never more than the team. */
   staffNeeded: number | null;
-  /** The day needs more hands than the team has: everyone in, and it will be a stretch. */
+  /** More customers than the whole team has handled even on its busy days: everyone in, and it will be a stretch. */
   full?: boolean;
 }
 
@@ -242,13 +242,16 @@ export function expectedVisits(daysSince: number, cycle: Pick<Cycle, "days" | "s
   const first = new Array(horizon).fill(0);
   const gap = new Array(horizon).fill(0);
   let prevFirst = 1 - base;
-  let prevGap = returnCdf(1, cycle);
+  // A "return" within the same day is not a separate visit: gaps start at one day (this only matters for very short rhythms).
+  const sameDay = returnCdf(1, cycle);
+  const scale = sameDay < 0.95 ? 1 / (1 - sameDay) : 1;
+  let prevGap = sameDay;
   for (let t = 0; t < horizon; t++) {
     const f = returnCdf(since + t + 1, cycle);
     first[t] = (alive * (f - prevFirst)) / base;
     prevFirst = f;
     const g = returnCdf(t + 2, cycle);
-    gap[t] = g - prevGap; // a gap of t + 1 days
+    gap[t] = (g - prevGap) * scale; // a gap of t + 1 days
     prevGap = g;
   }
   const stays = Math.min(0.97, loyaltyPrior(visits + 1));
@@ -283,7 +286,10 @@ export function customerVisits(c: ForecastCustomer, horizon: number): number[] {
   if (separate < SEPARATE_DAYS_SHARE || streams.length < 2) return one();
   const out = new Array(horizon).fill(0);
   for (const s of streams) {
-    const m = expectedVisits(s.daysSince, s.cycle as Cycle, c.stillWithUs, s.knownVisits ?? s.occasions, horizon);
+    const had = s.knownVisits ?? s.occasions;
+    // A service they stopped having long ago is not coming back just because they still come for something else.
+    const alive = Math.min(c.stillWithUs, chanceStillWithUs(s.daysSince, s.cycle as Cycle, had));
+    const m = expectedVisits(s.daysSince, s.cycle as Cycle, alive, had, horizon);
     for (let t = 0; t < horizon; t++) out[t] += separate * m[t];
   }
   return out;
@@ -301,6 +307,8 @@ export function forecast(input: {
   perStaff?: number | null;
   /** The salon's team size, if known: no day asks for more staff than there are. */
   team?: number | null;
+  /** What one person has handled on the salon's busier days: a day is only called a stretch beyond that. */
+  perStaffBusy?: number | null;
   /**
    * From the forecast check: a factor near 1 that corrects a steady lean in
    * past forecasts (they ran low or high several weeks in a row).
@@ -371,13 +379,15 @@ export function forecast(input: {
     const sales = (rhythmWeight * byRhythmSales + (1 - rhythmWeight) * byPatternSales) * correction;
     const wanted = input.perStaff && input.perStaff > 0 ? Math.max(1, Math.ceil(customers / input.perStaff)) : null;
     const team = input.team && input.team > 0 ? input.team : null;
+    // A stretch only if it is more than the whole team has handled even on its busy days.
+    const stretch = team != null && input.perStaffBusy != null && input.perStaffBusy > 0 && customers > team * input.perStaffBusy;
     days.push({
       date,
       weekday: WEEKDAYS[wd],
       customers: Math.round(customers * 10) / 10,
       sales: Math.round(sales),
       staffNeeded: wanted != null && team != null ? Math.min(wanted, team) : wanted,
-      ...(wanted != null && team != null && wanted > team ? { full: true } : {}),
+      ...(stretch ? { full: true } : {}),
     });
   }
   const total = (n: number) => days.slice(0, n).reduce((a, d) => ({ customers: a.customers + d.customers, sales: a.sales + d.sales }), { customers: 0, sales: 0 });
@@ -411,9 +421,9 @@ export interface ForecastCheck {
 export interface ForecastTrack {
   /** Weekly checks, newest first, at most 8, never overlapping. */
   checks: ForecastCheck[];
-  /** The usual size of the miss (median, as a share). Null until there are 2 checks. */
+  /** The usual size of the miss, as a share of the customers who came (median). Null until there are 2 checks. */
   typicalMiss: number | null;
-  /** How much more (+) or fewer (−) came than the forecast the owner saw, over all checks. Null until 3. */
+  /** How much more (+) or fewer (−) came than the forecast the owner saw, in the usual week (median). Null until 3. */
   lean: number | null;
   /** The same for the forecast before any correction: what the correction is worked out from. Null until 3. */
   ownLean?: number | null;
@@ -441,30 +451,75 @@ function usableFactor(factor: number | null | undefined): number {
   return factor != null && Number.isFinite(factor) && factor > 0 ? Math.round(factor * 1000) / 1000 : 1;
 }
 
+/** A steady lean under 5% is left alone; from 15% the correction is in full. In between it grows, so it never switches on and off around one line. */
+const LEAN_FROM = 0.05;
+const LEAN_FULL = 0.15;
+
+/** "ran 12% low", "was about half what came": how a forecast compared with what came, in the owner's words. */
+function leanWords(forecastOverCame: number): { low: boolean; text: string } {
+  const low = forecastOverCame < 1;
+  if (forecastOverCame >= 1.75) return { low, text: forecastOverCame < 2.5 ? "was about double what came" : `was about ${Math.round(forecastOverCame)} times what came` };
+  if (forecastOverCame <= 0.57) return { low, text: forecastOverCame > 0.4 ? "was about half what came" : "was less than half what came" };
+  return { low, text: `ran ${Math.round(Math.abs(forecastOverCame - 1) * 100)}% ${low ? "low" : "high"}` };
+}
+
 /**
  * Compares past forecasts with what happened. One check a week (the
- * forecast made 8, 15, 22… days ago against the 7 days that followed), so
+ * forecast made 8, 15, 22… days ago against the 7 days that followed), and
  * no day is counted twice.
+ *
+ * A week is only judged if the salon was open as usual and its bills are
+ * in: a week the salon was closed, or days a salon on its own billing
+ * software has not uploaded yet, say nothing about the forecast.
  *
  * Two things are measured. How close the forecast the owner saw was: that
  * is what the card shows. And how far the forecast leans before any
  * correction: if it leaned the same way for weeks, new forecasts are moved
  * part of the way back, half after 3 checks and more as the checks add up
- * (enough to fix a steady lean, not enough to chase one odd week).
+ * (enough to fix a steady lean, not enough to chase one odd week; the usual
+ * week decides, so one freak week does not).
  */
 export function forecastTrack(stored: StoredForecast[], daily: DailyPoint[], today: DateKey): ForecastTrack {
   const byDay = new Map(daily.map((p) => [p.date, p]));
   const storedByDay = new Map(stored.map((f) => [f.day, f]));
+  // Days after the last bill may simply not be in yet.
+  let lastBilled: DateKey | null = null;
+  for (const p of daily) if (p.visits > 0 && (!lastBilled || p.date > lastBilled)) lastBilled = p.date;
+  // How many days a week the salon is usually shut (its weekly off): clearly more than that is a closure.
+  const shutPerWeek: number[] = [];
+  if (lastBilled) {
+    for (let w = 0; w < 12; w++) {
+      let shut = 0;
+      let known = true;
+      for (let d = 0; d < 7; d++) {
+        const p = byDay.get(addDaysToDateKey(lastBilled, -(w * 7 + d)));
+        if (!p) {
+          known = false;
+          break;
+        }
+        if (p.visits === 0) shut++;
+      }
+      if (known) shutPerWeek.push(shut);
+    }
+  }
+  const usualShut = median(shutPerWeek) ?? 0;
+
   const checks: ForecastCheck[] = [];
   /** What each checked forecast was before its correction. */
   const own: number[] = [];
+  let newest: DateKey | null = null;
   for (let w = 0; w < FORECAST_CHECK_WEEKS; w++) {
     const target = addDaysToDateKey(today, -(8 + 7 * w));
     // The morning run can be missed on a day: the day before or after will do.
     const f = storedByDay.get(target) ?? storedByDay.get(addDaysToDateKey(target, -1)) ?? (w > 0 ? storedByDay.get(addDaysToDateKey(target, 1)) : undefined);
     if (!f || !(f.customers >= MIN_FORECAST_TO_CHECK)) continue;
+    // Its week must end before the week of the check after it begins.
+    if (newest && f.day > addDaysToDateKey(newest, -7)) continue;
+    const end = addDaysToDateKey(f.day, 7);
+    if (!lastBilled || end > lastBilled) continue;
     let came = 0;
     let sales = 0;
+    let shut = 0;
     let complete = true;
     for (let d = 1; d <= 7; d++) {
       const p = byDay.get(addDaysToDateKey(f.day, d));
@@ -474,32 +529,34 @@ export function forecastTrack(stored: StoredForecast[], daily: DailyPoint[], tod
       }
       came += p.visits;
       sales += p.sales;
+      if (p.visits === 0) shut++;
     }
-    if (!complete) continue;
+    if (!complete || came === 0 || shut > usualShut + 1) continue;
+    newest = f.day;
     checks.push({ day: f.day, expectedCustomers: Math.round(f.customers), cameCustomers: came, expectedSales: Math.round(f.sales), actualSales: Math.round(sales), miss: (came - f.customers) / f.customers });
     own.push(f.customers / usableFactor(f.factor));
   }
   if (checks.length < 2) return { checks, typicalMiss: null, lean: null, ownLean: null, correction: 1, text: checks.length ? "One forecast checked so far. Accelio shows how close it usually is after two." : null };
-  const typicalMiss = median(checks.map((c) => Math.abs(c.miss))) as number;
   const n = checks.length;
-  const came = checks.reduce((a, c) => a + c.cameCustomers, 0);
-  const expected = checks.reduce((a, c) => a + c.expectedCustomers, 0);
-  const expectedOwn = own.reduce((a, b) => a + b, 0);
-  const lean = n >= 3 && expected > 0 ? came / expected - 1 : null;
-  const ownLean = n >= 3 && expectedOwn > 0 ? came / expectedOwn - 1 : null;
-  // A steady lean: 3+ checks, 10%+ overall, and at least 3 in 4 of them on the same side.
+  // How far off the forecast usually was, as a share of the customers who came.
+  const typicalMiss = median(checks.map((c) => Math.abs(c.expectedCustomers - c.cameCustomers) / c.cameCustomers)) as number;
+  // The usual week decides the lean: one freak week does not move it.
+  const lean = n >= 3 ? (median(checks.map((c) => c.cameCustomers / c.expectedCustomers)) as number) - 1 : null;
+  const ownLean = n >= 3 ? (median(checks.map((c, i) => c.cameCustomers / own[i])) as number) - 1 : null;
+  // A steady lean: 3+ checks and at least 3 in 4 of them on the same side.
   const sameSide = ownLean != null ? checks.filter((c, i) => Math.sign(c.cameCustomers - own[i]) === Math.sign(ownLean)).length / n : 0;
-  const steady = ownLean != null && Math.abs(ownLean) >= 0.1 && sameSide >= 0.75;
-  const correction = steady ? Math.max(0.8, Math.min(1.25, 1 + (ownLean as number) * (n / (n + 3)))) : 1;
-  const pct = (x: number) => Math.round(Math.abs(x) * 100);
-  let text = `Checked against the last ${n} weeks: the 7-day forecast was usually within ${pct(typicalMiss)}% of the customers who came.`;
+  const strength = ownLean != null && sameSide >= 0.75 ? Math.max(0, Math.min(1, (Math.abs(ownLean) - LEAN_FROM) / (LEAN_FULL - LEAN_FROM))) : 0;
+  const raw = ownLean != null ? Math.max(0.8, Math.min(1.25, 1 + ownLean * (n / (n + 3)) * strength)) : 1;
+  // Under 1% either way is not worth telling the owner about.
+  const correction = Math.abs(raw - 1) < 0.01 ? 1 : Math.round(raw * 1000) / 1000;
+  let text = `Checked against ${n} past weeks: the 7-day forecast was usually within ${Math.round(typicalMiss * 100)}% of the customers who came.`;
   if (correction !== 1) {
-    const low = (ownLean as number) > 0;
+    const raised = correction > 1;
     // Did the forecasts the owner saw lean too, or is the correction already doing its work?
     const sawIt = lean != null && Math.abs(lean) >= 0.1 && Math.sign(lean) === Math.sign(ownLean as number);
     text += sawIt
-      ? ` It ran ${pct(lean as number)}% ${low ? "low" : "high"}, so the forecast is now ${low ? "raised" : "lowered"} a little.`
-      : ` On its own the forecast runs about ${pct(ownLean as number)}% ${low ? "low" : "high"} for your salon, so Accelio ${low ? "raises" : "lowers"} it to match.`;
+      ? ` It ${leanWords(1 / (1 + (lean as number))).text}, so the forecast is now ${raised ? "raised" : "lowered"} a little.`
+      : ` On its own the forecast ${leanWords(1 / (1 + (ownLean as number))).text.replace(/^ran/, "runs").replace(/^was/, "is")} for your salon, so Accelio ${raised ? "raises" : "lowers"} it to match.`;
   }
   return { checks, typicalMiss, lean, ownLean, correction, text };
 }
@@ -525,12 +582,35 @@ export function visitsPerStaffDay(staffDays: Map<DateKey, { staff: Set<string>; 
   return Math.max(2, Math.round(m * 10) / 10);
 }
 
-/** The salon's team: the most staff seen billing on one day lately. Null until 10 days have staff recorded. */
+/**
+ * The salon's team: the most staff seen billing on at least three days
+ * lately (one day with a helper is not a bigger team). Null until 10 days
+ * have staff recorded.
+ */
 export function teamSize(staffDays: Map<DateKey, { staff: Set<string>; visits: number }>, since?: DateKey): number | null {
   const sizes: number[] = [];
   for (const [date, d] of staffDays) if ((!since || date >= since) && d.staff.size >= 1) sizes.push(d.staff.size);
   if (sizes.length < 10) return null;
-  return Math.max(...sizes);
+  sizes.sort((a, b) => b - a);
+  return sizes[2];
+}
+
+/**
+ * What one staff member has handled on the salon's busier days: the level
+ * only 1 day in 10 goes above. Used to say when a day is more than the team
+ * has coped with before. Null until there are 10 days to go by.
+ */
+export function visitsPerStaffBusyDay(staffDays: Map<DateKey, { staff: Set<string>; visits: number }>, since?: DateKey): number | null {
+  const ratesFrom = (from?: DateKey) => {
+    const rates: number[] = [];
+    for (const [date, d] of staffDays) if ((!from || date >= from) && d.staff.size >= 1 && d.visits >= 3) rates.push(d.visits / d.staff.size);
+    return rates;
+  };
+  let rates = ratesFrom(since);
+  if (since && rates.length < 10) rates = ratesFrom();
+  if (rates.length < 10) return null;
+  rates.sort((a, b) => a - b);
+  return Math.round(rates[Math.min(rates.length - 1, Math.floor(rates.length * 0.9))] * 10) / 10;
 }
 
 /* ---------------------------- Service insights --------------------------- */
