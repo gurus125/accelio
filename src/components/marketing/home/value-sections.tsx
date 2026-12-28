@@ -312,6 +312,11 @@ export function FaqSection() {
             </details>
           ))}
         </div>
+        <p className="mt-6 text-center">
+          <Link prefetch={false} href="/faq" className="inline-flex min-h-11 items-center gap-1 font-semibold text-brand-700 hover:underline">
+            All questions and answers <ArrowRight className="h-4 w-4" />
+          </Link>
+        </p>
       </div>
     </section>
   );

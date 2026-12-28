@@ -1,7 +1,9 @@
 import { Activity, AlertOctagon, CalendarRange, HeartPulse, Scissors, Users } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import type { Forecast, ServiceTrend, UnusualAlert, WeeklyHealth } from "@/lib/intelligence/owner";
+import type { Forecast, ForecastTrack, ServiceTrend, UnusualAlert, WeeklyHealth } from "@/lib/intelligence/owner";
+
+const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 import type { StaffInsight } from "@/lib/intelligence/business";
 import { MIN_STAFF_ELIGIBLE } from "@/lib/intelligence/business";
 import { formatINR } from "@/lib/utils";
@@ -59,7 +61,7 @@ export function HealthCard({ health }: { health: WeeklyHealth }) {
   );
 }
 
-export function ForecastCard({ forecast }: { forecast: Forecast }) {
+export function ForecastCard({ forecast, track = null }: { forecast: Forecast; track?: ForecastTrack | null }) {
   const week = forecast.days.slice(0, 7);
   const max = Math.max(1, ...week.map((d) => d.customers));
   return (
@@ -82,11 +84,33 @@ export function ForecastCard({ forecast }: { forecast: Forecast }) {
                 <span className="block h-full rounded-full bg-brand-500" style={{ width: `${Math.round((d.customers / max) * 100)}%` }} />
               </span>
               <span className="w-28 shrink-0 text-right tabular-nums">
-                ~{Math.round(d.customers)} · {d.staffNeeded != null ? `${d.staffNeeded} staff` : formatINR(d.sales)}
+                ~{Math.round(d.customers)} · {d.staffNeeded != null ? `${d.staffNeeded} staff${d.full ? " (all)" : ""}` : formatINR(d.sales)}
               </span>
             </li>
           ))}
         </ul>
+        {track && track.checks.length > 0 && (
+          <div className="rounded-xl bg-muted/50 p-3">
+            <p className="font-medium">How close was it? / पिछला अंदाज़ा कितना सही था</p>
+            {track.text && <p className="mt-0.5 text-muted-foreground">{track.text}</p>}
+            <ul className="mt-2 space-y-1">
+              {track.checks.slice(0, 4).map((c) => (
+                <li key={c.day} className="flex items-baseline justify-between gap-2 tabular-nums">
+                  <span className="text-muted-foreground">
+                    Week after {Number(c.day.slice(8, 10))} {MONTHS_SHORT[Number(c.day.slice(5, 7)) - 1]}
+                  </span>
+                  <span>
+                    expected <strong>{c.expectedCustomers}</strong>, came <strong>{c.cameCustomers}</strong>{" "}
+                    <span className={Math.abs(c.miss) <= 0.15 ? "text-success-600" : "text-amber-700"}>
+                      ({c.miss >= 0 ? "+" : "−"}
+                      {Math.round(Math.abs(c.miss) * 100)}%)
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <Why>
           {forecast.basis === "pattern" ? (
             <p>
@@ -100,8 +124,17 @@ export function ForecastCard({ forecast }: { forecast: Forecast }) {
               {forecast.basis === "blend" ? " While Accelio is still getting to know your regulars, this is mixed with what your days usually look like." : ""}
             </p>
           )}
-          {forecast.perStaff != null && <p>Staff needed assumes one person handles about {forecast.perStaff} customers a day, as on your normal days.</p>}
+          {forecast.perStaff != null && (
+            <p>
+              Staff needed assumes one person handles about {forecast.perStaff} customers a day, as on your normal days in the last 12 weeks
+              {forecast.team ? `, and is never more than the ${forecast.team} who have worked on one day. “(all)” means the day needs everyone and will still be a stretch.` : "."}
+            </p>
+          )}
           <p>A forecast, not a promise: festivals, weather and walk-ins change it.</p>
+          <p>
+            Every morning Accelio keeps its forecast for the 7 days that follow and later compares it with the customers who came. If it runs low or high for
+            several weeks, the next forecasts are corrected half-way.
+          </p>
         </Why>
       </CardContent>
     </Card>

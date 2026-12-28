@@ -208,5 +208,13 @@ Step 3: easiest
 - [x] Offer results say how sure they are and count the cost of each kind of offer the way its plan did ("Worked" / "Promising, not proven" / "Cost more than it earned"); a past result counts by its smaller group when planning the next offer.
 - [x] Independent review of the round: 10 findings fixed in the same PR (register one-timers in new-customer figures, double counting with uploads, long closures, parlour warm-up, offer costs per kind, monthly report caveat without the full analysis).
 
+### Business intelligence, round 4, and a multi-page website (founder, 28 Dec 2026: "keep improving accelio business intelligence and make it multiple page website with a lot of marketing claims, how accelio works, animations, explanations")
+- [x] Where customers are being lost (Insights, owner only): after one staff member, one service, the busiest days or a discount, compared with similar customers; "Clear" / "Worth watching" / "No place stands out"; a clear one joins Accelio's plan.
+- [x] The forecast checks itself: each morning's 7-day forecast is kept and compared a week later; the card shows how close it was; a steady lean is corrected part of the way. No migration (kept in `insight_snapshots.summary`).
+- [x] Forecast counts every visit in the days ahead (it counted each customer once), follows services that never share a day one by one, and "staff needed" goes by the last 12 weeks and never exceeds the team.
+- [x] Website pages: `/how-it-works`, `/features` and three feature pages, `/intelligence` (live examples from the real engine), `/why-accelio`, `/faq`, `/trust`; menu, footer, homepage links, sitemap and robots.txt.
+- [x] Every website claim has a reason and takes its numbers from the product's constants (`src/lib/marketing/claims.ts`); tests fail if they drift or if a page uses a word Accelio can't back up. No invented customer counts, testimonials or promises.
+- [x] Scroll animations in CSS only (transform/opacity, off for reduced motion, nothing hidden without JavaScript).
+
 ### Later (do not start without founder approval)
 Register photo import (AI vision), referrals, birthdays, season campaigns, booking link, direct billing-software integrations.

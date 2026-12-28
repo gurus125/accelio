@@ -27,6 +27,8 @@ const testFiles = fs
   .sort();
 
 let failures = 0;
+// Checks that really ran, in the first time zone (for the number the website quotes).
+let checksRun = 0;
 for (const file of testFiles) {
   const compiled = path.join(buildDir, "scripts", file.replace(/\.ts$/, ".js"));
   for (const tz of zones) {
@@ -37,6 +39,10 @@ for (const file of testFiles) {
     });
     const summary = (result.stdout.trim().split("\n").pop() || "").trim();
     const ok = result.status === 0;
+    if (tz === zones[0]) {
+      const m = summary.match(/^(\d+) passed/);
+      if (m) checksRun += Number(m[1]);
+    }
     console.log(`${ok ? "PASS" : "FAIL"}  ${file.padEnd(28)} TZ=${tz.padEnd(18)} ${summary}`);
     if (!ok) {
       failures++;
@@ -44,6 +50,14 @@ for (const file of testFiles) {
       console.log(failedLines.slice(0, 20).map((l) => `        ${l}`).join("\n"));
     }
   }
+}
+
+// The website says "N+ automated checks" (AUTOMATED_CHECKS in src/lib/marketing/claims.ts): never more than really ran.
+const claimed = Number((fs.readFileSync(path.join(root, "src", "lib", "marketing", "claims.ts"), "utf8").match(/export const AUTOMATED_CHECKS = (\d+)/) || [])[1] || 0);
+console.log(`\n${checksRun} checks ran in each time zone (the website claims ${claimed}+).`);
+if (claimed > checksRun) {
+  failures++;
+  console.log(`FAIL  The website claims ${claimed}+ automated checks but only ${checksRun} ran. Lower AUTOMATED_CHECKS in src/lib/marketing/claims.ts.`);
 }
 
 console.log(failures === 0 ? "\nAll test files passed in every time zone." : `\n${failures} test run(s) failed.`);

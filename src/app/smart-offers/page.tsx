@@ -278,7 +278,7 @@ export default function SmartOffersPage() {
             </p>
             <div className="mt-8 grid gap-6 lg:grid-cols-5">
               <div className="lg:col-span-2">
-                <BriefCard brief={brief} />
+                <BriefCard brief={brief} sample />
               </div>
               <div className="space-y-6 lg:col-span-3">
                 {examples.map((p) => (

@@ -27,7 +27,7 @@ export function Hero() {
             </span>
           </h1>
           <p className="mt-5 max-w-xl text-lg text-muted-foreground">
-            Bill a regular in about 10 seconds on any phone. Accelio sends the bill on WhatsApp, reminds each customer
+            Bill a regular in a few seconds on any phone. Accelio sends the bill on WhatsApp, reminds each customer
             when they&apos;re due, and shows you the money it brought back.
           </p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">

@@ -18,6 +18,7 @@ import { applyServiceAliases, checkDataQuality } from "./data-quality";
 import { RATING_REPLIES, parseRating, type SalonSignals } from "./signals";
 import { IMPORTED_VISIT_NOTE, IMPORT_SUMMARY_PREFIX, isImportedVisit, parseImportSummary } from "@/lib/import/events";
 import { warmupDaysFor, type SalonHistory } from "./history";
+import { forecast, forecastToKeep, forecastTrack, type StoredForecast } from "./owner";
 import { runBacktest, shouldAdjustRanges, type BacktestReport } from "./backtest";
 import {
   emptyInsight,
@@ -471,11 +472,16 @@ export async function refreshInsightCache(
     await supabase.from("customer_insights").delete().eq("business_id", business.id).lt("computed_at", computedAt);
     const day = businessDateKey(now, inputs.ctx.timeZone);
     let keepBacktest: BacktestReport | null = backtest;
-    if (!keepBacktest) {
-      const { data } = await supabase.from("insight_snapshots").select("backtest").eq("business_id", business.id).eq("day", day).maybeSingle();
-      keepBacktest = ((data as { backtest: BacktestReport | null } | null)?.backtest ?? null) as BacktestReport | null;
-    }
-    const snapshot = toSnapshotRow(business.id, day, insight, computedAt, { dataQualityScore: quality.score, backtest: keepBacktest });
+    // Today's first forecast is the one to check later: a run in the evening already knows who came today.
+    const { data: todays } = await supabase.from("insight_snapshots").select("backtest, forecast7:summary->forecast7").eq("business_id", business.id).eq("day", day).maybeSingle();
+    const stored = todays as { backtest: BacktestReport | null; forecast7: { customers: number; sales: number; factor?: number } | null } | null;
+    if (!keepBacktest) keepBacktest = stored?.backtest ?? null;
+    // Accelio checks itself: past forecasts against what happened, and a gentle correction if they leaned one way.
+    insight.forecastTrack = forecastTrack(await loadStoredForecasts(supabase, business.id, day), insight.daily, day);
+    // Kept as the owner sees it (with the correction just worked out), and the correction with it.
+    const correction = insight.forecastTrack.correction;
+    const forecast7 = stored?.forecast7 ?? forecastToKeep(forecast({ customers: insight.customers, daily: insight.daily, today: day, perStaff: insight.perStaff, team: insight.team ?? null, correction }), correction);
+    const snapshot = toSnapshotRow(business.id, day, insight, computedAt, { dataQualityScore: quality.score, backtest: keepBacktest, forecast7 });
     const { error } = await supabase.from("insight_snapshots").upsert(snapshot, { onConflict: "business_id,day" });
     if (error) throw new Error(error.message);
   } catch (err) {
@@ -483,6 +489,32 @@ export async function refreshInsightCache(
   }
   await saveLearnedCycles(supabase, business.id, insight.learnedCycles);
   return insight;
+}
+
+/** The 7-day forecasts kept on past mornings (raw, before any correction), oldest first. Empty if none. */
+export async function loadStoredForecasts(supabase: SupabaseClient, businessId: string, today: string, days = 70): Promise<StoredForecast[]> {
+  try {
+    const { data, error } = await supabase
+      .from("insight_snapshots")
+      .select("day, forecast7:summary->forecast7")
+      .eq("business_id", businessId)
+      .gte("day", addDaysToDateKey(today, -days))
+      .lt("day", today)
+      .not("summary->forecast7", "is", null)
+      .order("day", { ascending: true })
+      .limit(days + 5);
+    if (error || !data) return [];
+    const out: StoredForecast[] = [];
+    for (const row of data as { day: string; forecast7: { customers?: number; sales?: number; factor?: number } | null }[]) {
+      const customers = Number(row.forecast7?.customers);
+      const sales = Number(row.forecast7?.sales);
+      const factor = Number(row.forecast7?.factor);
+      if (Number.isFinite(customers) && Number.isFinite(sales)) out.push({ day: row.day, customers, sales, factor: Number.isFinite(factor) && factor > 0 ? factor : 1 });
+    }
+    return out;
+  } catch {
+    return [];
+  }
 }
 
 /** Today's stored snapshot (null if none yet or not migrated). */

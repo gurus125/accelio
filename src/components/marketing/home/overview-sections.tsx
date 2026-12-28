@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BILL_TARGET_SECONDS } from "@/lib/counter/easy";
 import { BellRing, Check, IndianRupee, PlayCircle, Receipt, X } from "lucide-react";
 import { SectionHeading } from "@/components/marketing/section-heading";
 
@@ -7,7 +8,7 @@ import { SectionHeading } from "@/components/marketing/section-heading";
 /** Plain facts about the product (no made-up customer numbers). */
 const FACTS = [
   { big: "₹0", small: "billing counter, forever" },
-  { big: "~10 s", small: "to bill a regular" },
+  { big: `${BILL_TARGET_SECONDS.repeat} s`, small: "the target for a regular's bill" },
   { big: "Offline", small: "keeps billing without internet" },
   { big: "WhatsApp", small: "bills, reminders and your daily update" },
   { big: "3 languages", small: "English · हिन्दी · বাংলা" },

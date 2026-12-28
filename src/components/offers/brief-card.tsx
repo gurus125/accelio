@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Brain, CalendarClock, Clock, Gift, IndianRupee, Megaphone, Phone, Scale, Target, TrendingDown, TrendingUp, Users } from "lucide-react";
+import { ArrowRight, Brain, CalendarClock, Clock, Droplets, Gift, IndianRupee, Megaphone, Phone, Scale, Target, TrendingDown, TrendingUp, Users } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { formatINR } from "@/lib/utils";
@@ -15,6 +15,7 @@ const ICON: Record<BriefKind, React.ComponentType<{ className?: string }>> = {
   grow: TrendingUp,
   data: Phone,
   sales: TrendingDown,
+  leak: Droplets,
 };
 const URGENCY: Record<BriefAction["urgency"], { label: string; variant: "danger" | "warning" | "muted" }> = {
   today: { label: "Today", variant: "danger" },
@@ -23,8 +24,12 @@ const URGENCY: Record<BriefAction["urgency"], { label: string; variant: "danger"
 };
 const CONFIDENCE: Record<BriefAction["confidence"], string> = { high: "Sure", medium: "Fairly sure", low: "Early estimate" };
 
-/** Accelio's brief: the week's best moves, ranked, each with its ₹ and why. */
-export function BriefCard({ brief, limit, showAllHref }: { brief: BrainBrief; limit?: number; showAllHref?: string }) {
+/**
+ * Accelio's brief: the week's best moves, ranked, each with its ₹ and why.
+ * `sample` is for the website, where the card shows a made-up salon: the
+ * buttons are shown but lead nowhere (a visitor has no app to open).
+ */
+export function BriefCard({ brief, limit, showAllHref, sample = false }: { brief: BrainBrief; limit?: number; showAllHref?: string; sample?: boolean }) {
   const actions = limit ? brief.actions.slice(0, limit) : brief.actions;
   return (
     <Card className="border-brand-200 bg-gradient-to-b from-brand-50/70 to-white">
@@ -78,13 +83,20 @@ export function BriefCard({ brief, limit, showAllHref }: { brief: BrainBrief; li
                       </ul>
                     </details>
                   </div>
-                  <Link
-                    href={a.href}
-                    className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-brand-700 hover:bg-brand-50"
-                  >
-                    <span className="hidden sm:inline">{a.cta}</span>
-                    <ArrowRight className="h-4 w-4" aria-label={a.cta} />
-                  </Link>
+                  {sample ? (
+                    <span className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-brand-700">
+                      <span className="hidden sm:inline">{a.cta}</span>
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </span>
+                  ) : (
+                    <Link
+                      href={a.href}
+                      className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-brand-700 hover:bg-brand-50"
+                    >
+                      <span className="hidden sm:inline">{a.cta}</span>
+                      <ArrowRight className="h-4 w-4" aria-label={a.cta} />
+                    </Link>
+                  )}
                 </div>
               </li>
             );
