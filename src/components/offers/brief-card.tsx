@@ -75,7 +75,7 @@ export function BriefCard({ brief, limit, showAllHref, sample = false }: { brief
                       <span>{CONFIDENCE[a.confidence]}</span>
                     </div>
                     <details className="mt-1 text-xs text-muted-foreground">
-                      <summary className="cursor-pointer font-medium text-brand-700">Why?</summary>
+                      <summary className="-my-3 cursor-pointer py-3 font-medium text-brand-700">Why?</summary>
                       <ul className="mt-1 list-disc space-y-1 pl-4">
                         {a.why.map((w) => (
                           <li key={w}>{w}</li>

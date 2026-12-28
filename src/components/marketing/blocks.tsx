@@ -274,6 +274,7 @@ export function Step({
   visual,
   flip = false,
   facts,
+  as: Heading = "h3",
 }: {
   n: number;
   title: string;
@@ -282,13 +283,15 @@ export function Step({
   visual: React.ReactNode;
   flip?: boolean;
   facts?: string[];
+  /** "h2" where the steps come straight after the page's headline, so no heading level is skipped. */
+  as?: "h2" | "h3";
 }) {
   return (
     <div className="grid items-center gap-8 py-10 sm:py-14 lg:grid-cols-2 lg:gap-14">
       <InView className={flip ? "lg:order-2" : ""}>
         <div className={flip ? "mv-right" : "mv-left"}>
           <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-brand-600 text-lg font-semibold text-white">{n}</span>
-          <h3 className="mt-4 text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h3>
+          <Heading className="mt-4 text-2xl font-semibold tracking-tight sm:text-3xl">{title}</Heading>
           {hi && (
             <p className="mt-1 text-muted-foreground" lang="hi">
               {hi}

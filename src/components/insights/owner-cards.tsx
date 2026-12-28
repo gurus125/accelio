@@ -15,7 +15,7 @@ const pct = (n: number | null | undefined) => (n == null ? "—" : `${Math.round
 export function Why({ children }: { children: React.ReactNode }) {
   return (
     <details className="mt-2 text-xs text-muted-foreground">
-      <summary className="cursor-pointer font-medium text-brand-700">Why?</summary>
+      <summary className="-my-3 cursor-pointer py-3 font-medium text-brand-700">Why?</summary>
       <div className="mt-1 space-y-1">{children}</div>
     </details>
   );

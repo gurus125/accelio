@@ -155,7 +155,10 @@ export default function WhyAccelioPage() {
           ))}
         </div>
         <p className="mv-up mt-6 text-center text-sm text-muted-foreground" style={delay(4)}>
-          {formatPlanPrice(PLANS.starter)} a month is the price of about {Math.round(PLANS.starter.priceInPaise / 100 / 250)} haircuts at ₹250. <a href="/pricing" className="font-semibold text-brand-700 hover:underline">See what each plan includes →</a>
+          {formatPlanPrice(PLANS.starter)} a month is the price of about {Math.round(PLANS.starter.priceInPaise / 100 / 250)} haircuts at ₹250.{" "}
+          <a href="/pricing" className="inline-flex min-h-11 items-center font-semibold text-brand-700 hover:underline">
+            See what each plan includes →
+          </a>
         </p>
       </Band>
 

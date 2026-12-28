@@ -59,6 +59,7 @@ export default function WhatsappRemindersPage() {
 
       <section className="container">
         <Step
+          as="h2"
           n={1}
           title="Consent comes first, on the bill itself"
           hi={claim("consent").hi}
@@ -69,6 +70,7 @@ export default function WhatsappRemindersPage() {
         </Step>
 
         <Step
+          as="h2"
           n={2}
           flip
           title="Each customer has their own clock"
@@ -82,6 +84,7 @@ export default function WhatsappRemindersPage() {
         </Step>
 
         <Step
+          as="h2"
           n={3}
           title="You approve with one tap each morning"
           hi="सुबह एक टैप, और रिमाइंडर चले जाते हैं।"
@@ -92,6 +95,7 @@ export default function WhatsappRemindersPage() {
         </Step>
 
         <Step
+          as="h2"
           n={4}
           flip
           title="Accelio picks who is worth a message"
