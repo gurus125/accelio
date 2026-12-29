@@ -1,8 +1,11 @@
 import Link from "next/link";
 import { MigrationNotice, MiniBars, Panel, Stat, rupees } from "@/components/admin/bits";
 import { loadOverview } from "@/lib/admin/queries";
+import { requireAdmin } from "@/lib/admin/auth";
 
 export default async function AdminOverview() {
+  // Next.js renders a page alongside its layout: the page checks for itself before reading anything.
+  await requireAdmin();
   const o = await loadOverview();
   if ("error" in o) return <MigrationNotice error={o.error} />;
   const paise = (p: number) => rupees(p / 100);
