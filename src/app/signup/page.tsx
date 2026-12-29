@@ -12,7 +12,7 @@ import { AuthError } from "@/components/auth/auth-error";
 import { CheckEmailNotice } from "@/components/auth/check-email-notice";
 import { createClient } from "@/lib/supabase/client";
 import { getAuthErrorMessage } from "@/lib/auth/errors";
-import { Wordmark } from "@/components/brand/logo";
+import { WordmarkWithTagline } from "@/components/brand/logo";
 
 const MIN_PASSWORD_LENGTH = 8;
 
@@ -95,7 +95,7 @@ function SignupForm() {
       <div className="flex min-h-screen items-center justify-center bg-muted/30 px-4 py-10">
         <div className="w-full max-w-sm">
           <Link href="/" className="mb-8 flex min-h-11 items-center justify-center gap-2">
-            <Wordmark className="h-7" />
+            <WordmarkWithTagline className="h-7" center />
           </Link>
           <CheckEmailNotice
             title="Check your email"
@@ -117,7 +117,7 @@ function SignupForm() {
     <div className="flex min-h-screen items-center justify-center bg-muted/30 px-4 py-10">
       <div className="w-full max-w-sm">
         <Link href="/" className="mb-8 flex min-h-11 items-center justify-center gap-2">
-          <Wordmark className="h-7" />
+          <WordmarkWithTagline className="h-7" center />
         </Link>
 
         <div className="rounded-2xl border border-border bg-white p-7 shadow-card">

@@ -46,6 +46,7 @@ export const SITE_PAGES: SitePage[] = [
 
 /** Parts of the site a search engine has no business in: the app itself, private share links, the API. */
 export const PRIVATE_PATHS = [
+  "/admin",
   "/api/",
   "/i/",
   "/studio",

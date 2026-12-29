@@ -216,5 +216,11 @@ Step 3: easiest
 - [x] Every website claim has a reason and takes its numbers from the product's constants (`src/lib/marketing/claims.ts`); tests fail if they drift or if a page uses a word Accelio can't back up. No invented customer counts, testimonials or promises.
 - [x] Scroll animations in CSS only (transform/opacity, off for reduced motion, nothing hidden without JavaScript).
 
+### Admin panel and tagline (founder, 29 Dec 2026: "build the accelio admin panel to manage accelio from backend", tagline "Accelerate your business")
+- [x] `/admin` for Accelio staff (migration 0049): roles owner / support / viewer, first admin from `PLATFORM_ADMIN_EMAILS`, admins managed in the panel; every change in an audit log.
+- [x] Overview, salons (search, filters, CSV), salon page (plan, free messages, free month, suspend, automations, analysis, notes), users (block login), plans & payments, WhatsApp, system health, platform settings (announcement in every app, emergency WhatsApp stop), audit log.
+- [x] Suspension and the WhatsApp stop enforced in the WhatsApp client; suspended salons see a notice in the app.
+- [x] Tagline "Accelerate your business": page titles, homepage, footer, login/signup, app description, logo files with the tagline in `public/brand`.
+
 ### Later (do not start without founder approval)
 Register photo import (AI vision), referrals, birthdays, season campaigns, booking link, direct billing-software integrations.

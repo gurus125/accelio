@@ -8,7 +8,7 @@ const origin = siteOrigin();
 
 export const metadata: Metadata = {
   ...(origin ? { metadataBase: new URL(origin) } : {}),
-  title: "Accelio — Bring your customers back",
+  title: "Accelio — Accelerate your business",
   description:
     "The free billing counter for salons and beauty parlours that brings customers back on WhatsApp and shows the money it recovered.",
   applicationName: "Accelio",

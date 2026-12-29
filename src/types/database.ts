@@ -32,6 +32,9 @@ export interface BusinessRow {
    * business, regardless of each automation's own status. Never cleared
    * automatically. */
   automations_paused_at: string | null;
+  /** Migration 0049: set by an Accelio admin; the app shows a notice and no WhatsApp leaves the salon's number. */
+  suspended_at?: string | null;
+  suspended_reason?: string | null;
   /** Milestone 1 — IANA zone for every "today"/date/hour decision
    * (migration 0017). Defaults to Asia/Kolkata; read it via
    * `getBusinessTimeZone()` so a missing/invalid value falls back safely. */

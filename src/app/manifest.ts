@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Accelio — billing counter",
     short_name: "Accelio",
-    description: "Free billing counter for salons and parlours that brings customers back on WhatsApp.",
+    description: "Accelerate your business. Free billing counter for salons and parlours that brings customers back on WhatsApp.",
     start_url: "/counter?source=home-screen",
     scope: "/",
     display: "standalone",

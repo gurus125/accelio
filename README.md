@@ -276,6 +276,41 @@ exact text that will go out, and why.
 - **Salon-type pages**: `/for/mens-salon`, `/for/unisex-salon`, `/for/beauty-parlour` (content in `src/lib/marketing/segments.ts`; return days come from the counter's presets). Linked from the homepage cards, the menu and the footer.
 - **Real stories**: add them to `src/lib/marketing/stories.ts` (with the owner's permission and their money-back numbers, labelled estimated). The homepage section stays hidden while the list is empty. Never invent one.
 
+## Accelio admin panel (migration 0049)
+
+`/admin` is for the people who run Accelio, not for salons. Anyone else gets "not found".
+
+**Getting in:** set `PLATFORM_ADMIN_EMAILS` (your login email) in Vercel, apply migration 0049, sign in, open `/admin`. Add more people at `/admin/admins`.
+
+| Role | Can |
+|---|---|
+| Owner | everything, including adding admins and the platform switches |
+| Support | look at everything; change a salon's plan, extend its free month, give free WhatsApp messages, suspend it, pause its automations, re-run its analysis, add notes, block a login |
+| Viewer | look only |
+
+| Page | What it shows / does |
+|---|---|
+| Overview | salons, active salons, bills today, billing through Accelio, MRR, top-ups, free months, overdue payments, WhatsApp sent and failed, signups and bills per day |
+| Salons | search by name, owner email, phone, city or ID; filter by plan and state (billed this week, idle 14 days, free month, overdue, WhatsApp error, suspended, demo); sort; download as CSV |
+| Salon page | plan and status, numbers, bills per day, logins, WhatsApp number and templates, top-ups, Razorpay events, failed messages, owner updates, notes, and every admin change to it; actions: plan, free messages, free month, suspend, automations, analysis |
+| Users | every login with its salons, last sign-in; block or unblock a login |
+| Plans & payments | paid and given plans, Razorpay events (and unprocessed ones), top-ups |
+| WhatsApp | connected numbers, template statuses, failed sends (7 days) |
+| System health | automation runs and failures, owner updates, salons analysed today, which settings are configured (never their values) |
+| Platform settings (owner) | an announcement strip shown in every salon's app; an emergency stop for all WhatsApp sending |
+| Admins (owner) | add and remove admins |
+| Audit log | every change made from the panel: who, what, when |
+
+How the switches take effect:
+
+- **Suspend a salon:** its app shows "Your Accelio account is paused" instead of the counter, and no WhatsApp leaves its number. Customers and bills are kept.
+- **Emergency WhatsApp stop:** every send from every salon is refused until switched back on.
+- Both are checked inside the one function that calls WhatsApp (`src/lib/whatsapp/client.ts`). If the check can't run (no service key, migration not applied) sending carries on as before.
+- **A plan given by an admin** (Starter or Growth for N days) is not linked to Razorpay. When the days end the salon shows as expired: set it to Free from its page, or they subscribe. A salon paying through Razorpay can't be changed here (change it in Razorpay).
+- **Free messages** are added to the current billing month like a top-up (`whatsapp_topups`, pack `admin_credit`, ₹0).
+
+Security: the admin tables have row-level security on with no policies, and the admin database functions can only be called with the service-role key, so no salon can read or call them. Every action re-checks the admin's role and writes to `admin_audit_log`.
+
 ## Website pages, claims and worked examples
 
 The website is several pages, each explaining one part of Accelio with animations and worked examples.
@@ -518,6 +553,8 @@ What the database and server now enforce, whatever a browser sends:
 ## Environment variables
 
 `NEXT_PUBLIC_APP_URL` (optional): your public address (e.g. `https://accelio.in`) for links inside WhatsApp messages, and for the website's sitemap, robots.txt and canonical links (Vercel's production address is used when it is not set).
+
+`PLATFORM_ADMIN_EMAILS` (needed for `/admin`): comma-separated login emails that are always admin owners. Add more admins from `/admin/admins`.
 
 `NEXT_PUBLIC_SUPPORT_WHATSAPP` (optional): your support WhatsApp number for the "Stuck? WhatsApp us" button (or set `SITE.whatsapp` in `src/lib/site-config.ts`).
 
