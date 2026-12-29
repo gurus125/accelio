@@ -63,7 +63,7 @@ const ok = (c: boolean, label: string) => eq(c, true, label);
   ok(layout.includes("await requireAdmin()"), "every admin page goes through the admin check (in the layout)");
   const pages = ["page.tsx", "salons/page.tsx", "salons/[id]/page.tsx", "users/page.tsx", "billing/page.tsx", "whatsapp/page.tsx", "system/page.tsx", "settings/page.tsx", "admins/page.tsx", "audit/page.tsx"];
   for (const p of pages) ok(fs.existsSync(path.join(process.cwd(), "src/app/admin", p)), `admin page ${p} exists`);
-  for (const p of pages.filter((x) => x !== "page.tsx" && x !== "salons/page.tsx")) {
+  for (const p of pages) {
     ok(fs.readFileSync(path.join(process.cwd(), "src/app/admin", p), "utf8").includes("requireAdmin("), `${p} checks the admin itself too`);
   }
   const actions = fs.readFileSync(path.join(process.cwd(), "src/lib/admin/actions.ts"), "utf8");

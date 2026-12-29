@@ -2,6 +2,7 @@ import Link from "next/link";
 import { MigrationNotice, Pill, Table, ago, rupees, td } from "@/components/admin/bits";
 import { inputClass } from "@/components/admin/action-form";
 import { SALON_PAGE_SIZE, loadSalonList } from "@/lib/admin/queries";
+import { requireAdmin } from "@/lib/admin/auth";
 
 const STATES = [
   ["", "All"],
@@ -16,6 +17,7 @@ const STATES = [
 
 export default async function AdminSalons(props: { searchParams: Promise<{ q?: string; plan?: string; state?: string; sort?: string; page?: string }> }) {
   const sp = await props.searchParams;
+  await requireAdmin();
   const page = Math.max(1, Number(sp.page) || 1);
   const res = await loadSalonList({ search: sp.q, plan: sp.plan, state: sp.state, sort: sp.sort, page });
   if ("error" in res) return <MigrationNotice error={res.error} />;

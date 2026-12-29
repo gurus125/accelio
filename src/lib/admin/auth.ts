@@ -17,7 +17,11 @@ export interface PlatformAdmin {
  * readable with the server's service-role key.
  */
 export const getPlatformAdmin = cache(async (): Promise<PlatformAdmin | null> => {
-  if (!isSupabaseConfigured || !process.env.SUPABASE_SERVICE_ROLE_KEY) return null;
+  if (!isSupabaseConfigured) return null;
+  if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    console.warn("[admin] SUPABASE_SERVICE_ROLE_KEY is not set: the admin panel can't open. Add it to .env.local (or Vercel) and restart.");
+    return null;
+  }
   const user = await getAuthUser();
   if (!user?.email) return null;
   let tableRole: string | null = null;
