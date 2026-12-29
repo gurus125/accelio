@@ -14,7 +14,7 @@ import { StickyCta } from "@/components/marketing/sticky-cta";
 import { StoriesSection } from "@/components/marketing/home/stories-section";
 import { ClaimsRow, ExploreSection } from "@/components/marketing/home/explore-section";
 
-const TITLE = "Accelio: free billing counter for salons and parlours that brings customers back";
+const TITLE = "Accelio: accelerate your business. The free billing counter for salons and parlours that brings customers back";
 const DESCRIPTION =
   "Bill a regular in a few seconds on any phone. Accelio sends the bill on WhatsApp, reminds each customer when they're due, and shows you the money it brought back. Made in Kolkata.";
 

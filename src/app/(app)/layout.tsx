@@ -6,6 +6,7 @@ import { BUSINESS } from "@/lib/mock-data";
 import { getAuthUser, getCurrentMembership } from "@/lib/business/queries";
 import { createClient } from "@/lib/supabase/server";
 import { BillingStatusBanner } from "@/components/billing/billing-status-banner";
+import { PlatformAnnouncement, SuspendedNotice } from "@/components/layout/platform-banners";
 import type { BusinessMemberRole } from "@/types/database";
 import { ScreenLanguageProvider } from "@/components/i18n/screen-language";
 import { WhatsAppUs } from "@/components/help/whatsapp-us";
@@ -31,6 +32,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   let screenLanguage: ScreenLanguage = "en";
   let localFirst = false;
   let hasLeads = false;
+  let suspended: { reason: string | null } | null = null;
 
   if (isSupabaseConfigured) {
     const user = await getAuthUser();
@@ -49,6 +51,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       businessName = membership.business.name;
       role = membership.role;
       businessId = membership.business.id;
+      if (membership.business.suspended_at) suspended = { reason: membership.business.suspended_reason ?? null };
       if (isScreenLanguage(membership.business.screen_language)) screenLanguage = membership.business.screen_language;
       localFirst = membership.business.screen_language_first === true;
       // Leads show in the menu only once the salon has some (the website widget).
@@ -63,8 +66,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <div className="flex min-h-screen bg-muted/20 print:bg-white">
       <Sidebar businessName={businessName ?? BUSINESS.name} email={email} role={role} hasLeads={hasLeads} />
       <div className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0 print:pb-0">
-        {businessId && role && <BillingStatusBanner businessId={businessId} isOwner={role === "owner"} />}
-        {children}
+        {isSupabaseConfigured && <PlatformAnnouncement />}
+        {suspended ? (
+          <SuspendedNotice reason={suspended.reason} />
+        ) : (
+          <>
+            {businessId && role && <BillingStatusBanner businessId={businessId} isOwner={role === "owner"} />}
+            {children}
+          </>
+        )}
       </div>
       <MobileNav role={role} hasLeads={hasLeads} />
       <WhatsAppUs />

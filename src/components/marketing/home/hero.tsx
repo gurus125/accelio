@@ -18,7 +18,7 @@ export function Hero() {
         <div className="animate-fade-in-up">
           <span className="mb-5 inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-white/80 px-3 py-1 text-xs font-semibold text-amber-800">
             <MapPin className="h-3.5 w-3.5" />
-            Made in Kolkata for salons & beauty parlours
+            Accelerate your business · made in Kolkata for salons & parlours
           </span>
           <h1 className="text-4xl font-semibold leading-[1.08] tracking-tight sm:text-5xl lg:text-[3.4rem]">
             The free billing counter that{" "}

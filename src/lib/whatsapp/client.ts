@@ -91,7 +91,27 @@ function mapMetaErrorToFriendlyMessage(status: number, json: unknown): string {
   return "WhatsApp temporarily couldn't process the message.";
 }
 
+/**
+ * Accelio's admin switches (migration 0049): nothing is sent while all
+ * WhatsApp is paused from the admin panel, or from a suspended salon's
+ * number. If the check itself can't run (no service key on a local run,
+ * migration not applied yet), sending goes ahead as before.
+ */
+async function sendingBlocked(phoneNumberId: string): Promise<string | null> {
+  if (!process.env.SUPABASE_SERVICE_ROLE_KEY) return null;
+  try {
+    const { createAdminClient } = await import("@/lib/supabase/admin");
+    const { data, error } = await createAdminClient().rpc("whatsapp_send_allowed", { p_phone_number_id: phoneNumberId });
+    if (error || data !== false) return null;
+    return "WhatsApp sending is paused for this salon by Accelio.";
+  } catch {
+    return null;
+  }
+}
+
 export async function sendWhatsAppText(phoneNumberId: string, params: SendTextParams): Promise<MetaSendResult> {
+  const blocked = await sendingBlocked(phoneNumberId);
+  if (blocked) return { ok: false, error: blocked };
   return callMetaSendApi(phoneNumberId, {
     messaging_product: "whatsapp",
     to: params.to,
@@ -115,6 +135,8 @@ export async function sendWhatsAppTemplate(
   phoneNumberId: string,
   params: SendTemplateParams
 ): Promise<MetaSendResult> {
+  const blocked = await sendingBlocked(phoneNumberId);
+  if (blocked) return { ok: false, error: blocked };
   return callMetaSendApi(phoneNumberId, {
     messaging_product: "whatsapp",
     to: params.to,

@@ -11,7 +11,7 @@ import { AuthError } from "@/components/auth/auth-error";
 import { createClient } from "@/lib/supabase/client";
 import { safeNextPath } from "@/lib/safe-redirect";
 import { getAuthErrorMessage } from "@/lib/auth/errors";
-import { Wordmark } from "@/components/brand/logo";
+import { WordmarkWithTagline } from "@/components/brand/logo";
 
 function LoginForm() {
   const router = useRouter();
@@ -57,7 +57,7 @@ function LoginForm() {
   return (
     <div className="w-full max-w-sm">
       <Link href="/" className="mb-8 flex min-h-11 items-center justify-center gap-2">
-        <Wordmark className="h-7" />
+        <WordmarkWithTagline className="h-7" center />
       </Link>
 
       <div className="rounded-2xl border border-border bg-white p-7 shadow-card">
