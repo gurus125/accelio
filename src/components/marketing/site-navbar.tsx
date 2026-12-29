@@ -2,9 +2,10 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Menu, Sparkles, X } from "lucide-react";
+import { Menu, X } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { Wordmark } from "@/components/brand/logo";
 
 /** The bar on a computer. */
 const NAV_LINKS = [
@@ -50,10 +51,7 @@ export function SiteNavbar() {
     >
       <div className="container flex h-16 items-center justify-between">
         <Link prefetch={false} href="/" className="group flex min-h-11 items-center gap-2" onClick={() => setOpen(false)}>
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-500 text-white transition-transform duration-200 group-hover:scale-105">
-            <Sparkles className="h-4 w-4" />
-          </div>
-          <span className="text-lg font-semibold tracking-tight">Accelio</span>
+          <Wordmark className="h-7" />
         </Link>
 
         <nav className="hidden items-center gap-5 text-sm font-medium text-muted-foreground lg:flex xl:gap-7">

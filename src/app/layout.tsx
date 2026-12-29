@@ -13,11 +13,18 @@ export const metadata: Metadata = {
     "The free billing counter for salons and beauty parlours that brings customers back on WhatsApp and shows the money it recovered.",
   applicationName: "Accelio",
   appleWebApp: { capable: true, title: "Accelio", statusBarStyle: "default" },
-  icons: { icon: "/icons/icon-192.png", apple: "/icons/apple-touch-icon.png" },
+  icons: {
+    icon: [
+      { url: "/icons/favicon-32.png", sizes: "32x32", type: "image/png" },
+      { url: "/icons/favicon-48.png", sizes: "48x48", type: "image/png" },
+      { url: "/brand/accelio-icon.svg", type: "image/svg+xml" },
+    ],
+    apple: "/icons/apple-touch-icon.png",
+  },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#2f52e0",
+  themeColor: "#3b6ef6",
   width: "device-width",
   initialScale: 1,
 };

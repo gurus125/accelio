@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { T } from "@/components/i18n/screen-language";
 import { navGroups } from "./nav-items";
@@ -12,6 +11,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { LogoutButton } from "@/components/auth/logout-button";
 import type { BusinessMemberRole } from "@/types/database";
+import { Wordmark } from "@/components/brand/logo";
 
 interface SidebarProps {
   /** Business name to display — the real business row once signed in, or
@@ -33,10 +33,7 @@ export function Sidebar({ businessName = BUSINESS.name, email, role, hasLeads = 
   return (
     <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-border bg-white md:flex print:!hidden">
       <div className="flex h-16 items-center gap-2 px-5">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-500 text-white transition-transform duration-200 hover:scale-105">
-          <Sparkles className="h-4 w-4" />
-        </div>
-        <span className="text-lg font-semibold tracking-tight">Accelio</span>
+        <Wordmark className="h-7" />
       </div>
 
       <nav className="flex-1 space-y-4 overflow-y-auto px-3 py-2" aria-label="Main menu">

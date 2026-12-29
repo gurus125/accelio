@@ -1,10 +1,11 @@
 import Link from "next/link";
-import { Sparkles, ArrowRight, Check } from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { PLAN_ORDER, PLANS, formatPlanPrice } from "@/lib/billing/plans";
 import { Reveal } from "@/components/marketing/reveal";
+import { Wordmark } from "@/components/brand/logo";
 
 export const metadata = {
   title: "Pricing — Accelio",
@@ -32,10 +33,7 @@ export default function PricingPage() {
       <header className="sticky top-0 z-30 border-b border-border/80 bg-white/90 backdrop-blur">
         <div className="container flex h-16 items-center justify-between">
           <Link prefetch={false} href="/" className="flex min-h-11 items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-500 text-white">
-              <Sparkles className="h-4 w-4" />
-            </div>
-            <span className="text-lg font-semibold tracking-tight">Accelio</span>
+            <Wordmark className="h-7" />
           </Link>
           <div className="flex items-center gap-3">
             <Link prefetch={false} href="/login" className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">
@@ -217,10 +215,7 @@ export default function PricingPage() {
       <footer className="border-t border-border/80 py-8">
         <div className="container flex flex-col items-center justify-between gap-4 text-sm text-muted-foreground sm:flex-row">
           <div className="flex items-center gap-2">
-            <div className="flex h-6 w-6 items-center justify-center rounded-md bg-brand-500 text-white">
-              <Sparkles className="h-3 w-3" />
-            </div>
-            <span className="font-medium text-foreground">Accelio</span>
+            <Wordmark className="h-5" />
           </div>
           <p>© 2026 Accelio. Made in Kolkata.</p>
         </div>
