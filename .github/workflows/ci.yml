@@ -1,0 +1,53 @@
+# Accelio CI: every pull request and every push to main must pass the same
+# checks CLAUDE.md asks for before a PR (install, types, lint, build, page
+# size budget, all tests in four time zones).
+#
+# Needs no secrets: the build and the tests never call Supabase, WhatsApp,
+# Razorpay or OpenAI. Deployment stays with Vercel.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install (npm ci)
+        run: npm ci
+
+      - name: Type check
+        run: npx tsc --noEmit
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Tests (every test file, four time zones)
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Page size budget
+        run: npm run budget

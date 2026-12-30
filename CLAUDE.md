@@ -32,7 +32,7 @@ Inventory, payroll, appointment calendar, multi-branch, customer-facing app, mar
 
 1. Create a branch `milestone-N-short-name` from `main`.
 2. Commit in small, clearly described steps.
-3. Before opening the PR run: `npm ci`, `npx tsc --noEmit`, `npm run lint`, `npm run build`, `npm run budget` (page size limit), and all test scripts. All must pass.
+3. Before opening the PR run: `npm ci`, `npx tsc --noEmit`, `npm run lint`, `npm run build`, `npm run budget` (page size limit), and all test scripts. All must pass. The same checks run in GitHub Actions (`.github/workflows/ci.yml`) on every PR.
 4. Open a PR (do not merge) with: what changed, migrations to apply (in order), new env variables, how to test manually, and anything you could not verify.
 5. Update the checklist in this file (tick done items) in the same PR.
 
@@ -221,6 +221,9 @@ Step 3: easiest
 - [x] Overview, salons (search, filters, CSV), salon page (plan, free messages, free month, suspend, automations, analysis, notes), users (block login), plans & payments, WhatsApp, system health, platform settings (announcement in every app, emergency WhatsApp stop), audit log.
 - [x] Suspension and the WhatsApp stop enforced in the WhatsApp client; suspended salons see a notice in the app.
 - [x] Tagline "Accelerate your business": page titles, homepage, footer, login/signup, app description, logo files with the tagline in `public/brand`.
+
+### CI (founder, 30 Dec 2026: "build the ci pipeline")
+- [x] GitHub Actions (`.github/workflows/ci.yml`): on every pull request and push to `main`: `npm ci`, type check, lint, all tests in four time zones, build, page size budget. No secrets needed; deployment stays with Vercel.
 
 ### Later (do not start without founder approval)
 Register photo import (AI vision), referrals, birthdays, season campaigns, booking link, direct billing-software integrations.
