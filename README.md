@@ -276,6 +276,23 @@ exact text that will go out, and why.
 - **Salon-type pages**: `/for/mens-salon`, `/for/unisex-salon`, `/for/beauty-parlour` (content in `src/lib/marketing/segments.ts`; return days come from the counter's presets). Linked from the homepage cards, the menu and the footer.
 - **Real stories**: add them to `src/lib/marketing/stories.ts` (with the owner's permission and their money-back numbers, labelled estimated). The homepage section stays hidden while the list is empty. Never invent one.
 
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every pull request and every push to `main`:
+
+| Step | Command |
+|---|---|
+| Install | `npm ci` |
+| Type check | `npx tsc --noEmit` |
+| Lint | `npm run lint` |
+| Tests (every `scripts/*-tests.ts`, four time zones) | `npm test` |
+| Build | `npm run build` |
+| Page size budget | `npm run budget` |
+
+It needs no secrets. Deployment is still Vercel's: a merge into `main` deploys, and each PR gets a preview. Migrations are still applied by hand in Supabase.
+
+To block merging when a check fails: GitHub → Settings → Branches → add a rule for `main` → "Require status checks to pass before merging" → pick **Checks**.
+
 ## Accelio admin panel (migration 0049)
 
 `/admin` is for the people who run Accelio, not for salons. Anyone else gets "not found".
